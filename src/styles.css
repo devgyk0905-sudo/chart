@@ -2003,3 +2003,21 @@ kbd {
 .ifs-count {
   margin-left: auto;
 }
+
+/* Object tree: drawings picked together */
+.ot-item.grouped {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.ot-groupbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  font-size: 12px;
+}
+.ot-groupbar span {
+  flex: 1;
+}

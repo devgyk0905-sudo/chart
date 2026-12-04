@@ -27,6 +27,8 @@ export interface ObjectTreeHost {
   paste(): void;
   /** Picks another symbol's saved drawings and adds them here, without opening that chart. */
   importFromSymbol(): void;
+  /** Drawings picked together; dragging one of them on the chart moves them all. */
+  setGroup(ids: string[]): void;
 }
 
 const svg = (body: string, size = 16) =>
@@ -100,6 +102,35 @@ export class ObjectTree {
 
   onToggle?: (open: boolean) => void;
 
+  private group = new Set<string>();
+  private lastPicked: string | null = null;
+
+  /** Click: select one. Ctrl/⌘+click: add or remove. Shift+click: everything between. */
+  private pick(id: string, e: MouseEvent): void {
+    if (e.shiftKey && this.lastPicked) {
+      const order = [...this.list.querySelectorAll<HTMLElement>('.ot-item')].map((r) => r.dataset.id ?? '');
+      const a = order.indexOf(this.lastPicked);
+      const b = order.indexOf(id);
+      if (a >= 0 && b >= 0) for (const x of order.slice(Math.min(a, b), Math.max(a, b) + 1)) this.group.add(x);
+      if (this.group.size === 0) this.group.add(id);
+    } else if (e.ctrlKey || e.metaKey) {
+      if (this.group.size === 0 && this.lastPicked && this.lastPicked !== id) this.group.add(this.lastPicked);
+      this.group.has(id) ? this.group.delete(id) : this.group.add(id);
+    } else {
+      this.group.clear();
+      this.host.select(id);
+    }
+    this.lastPicked = id;
+    this.groupChanged();
+  }
+
+  private groupChanged(): void {
+    const ids = new Set(this.host.items().map((i) => i.id));
+    for (const id of [...this.group]) if (!ids.has(id)) this.group.delete(id);
+    this.host.setGroup([...this.group]);
+    this.refresh();
+  }
+
   refresh(): void {
     if (!this.open) return;
     const items = this.host.items().slice().reverse();
@@ -113,7 +144,26 @@ export class ObjectTree {
     }
     for (const item of items.filter((i) => !i.folder || !known.has(i.folder))) rows.push(this.itemRow(item, folders, false, false));
     if (rows.length === 0) rows.push(h('p', { class: 'ot-empty' }, '이 종목에 그린 드로잉이 없습니다.'));
-    this.list.replaceChildren(...rows);
+    const live = new Set(items.map((i) => i.id));
+    const picked = [...this.group].filter((id) => live.has(id)).length;
+    const head =
+      picked > 1
+        ? [
+            h(
+              'div',
+              { class: 'ot-groupbar' },
+              h('span', {}, `${picked}개 선택 · 차트에서 그중 하나의 선을 끌면 함께 움직입니다`),
+              h('button', {
+                class: 'btn small btn-ghost',
+                onclick: () => {
+                  this.group.clear();
+                  this.groupChanged();
+                },
+              }, '선택 해제'),
+            ),
+          ]
+        : [];
+    this.list.replaceChildren(...head, ...rows);
   }
 
   private folderRow(f: DrawingFolder, count: number): HTMLElement {
@@ -127,7 +177,22 @@ export class ObjectTree {
         onclick: () => this.updateFolder(f.id, { collapsed: !f.collapsed }),
       }),
       h('span', { class: 'ot-icon', html: TREE_ICONS.folder }),
-      h('span', { class: 'ot-name', title: '더블클릭으로 이름 바꾸기', ondblclick: () => void this.renameFolder(f) }, `${f.name} (${count})`),
+      h(
+        'span',
+        {
+          class: 'ot-name',
+          title: '더블클릭: 이름 바꾸기 · Ctrl+클릭: 폴더 안 드로잉 모두 고르기',
+          ondblclick: () => void this.renameFolder(f),
+          onclick: (e: MouseEvent) => {
+            if (!(e.ctrlKey || e.metaKey)) return;
+            const ids = this.host.items().filter((i) => i.folder === f.id).map((i) => i.id);
+            const all = ids.every((id) => this.group.has(id));
+            for (const id of ids) all ? this.group.delete(id) : this.group.add(id);
+            this.groupChanged();
+          },
+        },
+        `${f.name} (${count})`,
+      ),
       h('button', { class: 'ot-btn', title: '이름 바꾸기', 'aria-label': '이름 바꾸기', html: svg('<path d="M4 20h4L19 9l-4-4L4 16z"/>'), onclick: () => void this.renameFolder(f) }),
       h('button', {
         class: 'ot-btn',
@@ -178,8 +243,9 @@ export class ObjectTree {
     const row = h(
       'div',
       {
-        class: `ot-row ot-item${nested ? ' nested' : ''}${item.hidden || folderHidden ? ' is-hidden' : ''}`,
+        class: `ot-row ot-item${nested ? ' nested' : ''}${item.hidden || folderHidden ? ' is-hidden' : ''}${this.group.has(item.id) ? ' grouped' : ''}`,
         draggable: 'true',
+        dataset: { id: item.id },
         ondragstart: (e: DragEvent) => {
           this.dragId = item.id;
           e.dataTransfer?.setData('text/plain', item.id);
@@ -189,7 +255,7 @@ export class ObjectTree {
         },
       },
       h('span', { class: 'ot-icon', html: tool?.icon ?? '' }),
-      h('span', { class: 'ot-name', title: label, onclick: () => this.host.select(item.id) }, label),
+      h('span', { class: 'ot-name', title: `${label}\nCtrl+클릭: 여러 개 고르기 · Shift+클릭: 범위 고르기`, onclick: (e: MouseEvent) => this.pick(item.id, e) }, label),
       h('button', { class: 'ot-btn', title: '설정', 'aria-label': '설정', html: svg('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>'), onclick: () => this.host.edit(item.id) }),
       h('span', { class: 'ot-move' }, h('span', { class: 'ot-btn', html: TREE_ICONS.move }), move),
       h('button', {

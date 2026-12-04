@@ -2,7 +2,7 @@ import { init, type Chart, type DeepPartial, type Overlay, type OverlayEvent, ty
 import { APP } from './config';
 import { createDataLoader } from './chart/loader';
 import { getIndicatorDef, registerCustomIndicators } from './chart/indicators';
-import { DRAWING_TOOLS, defaultFibExtLevels, defaultFibLevels, defaultFibLog, saveDefaultFibLog, registerCustomOverlays, saveDefaultFibExtLevels, saveDefaultFibLevels, setSelectedOverlay } from './chart/overlays';
+import { DRAWING_TOOLS, defaultFibExtLevels, defaultFibLevels, defaultFibLog, saveDefaultFibLog, registerCustomOverlays, saveDefaultFibExtLevels, saveDefaultFibLevels, setSelectedOverlay, channelMoveStart, channelMoving } from './chart/overlays';
 import { defaultStyle, resolveStyle, saveDefaultStyle, type DrawingStyle } from './chart/drawingStyle';
 import { editDrawingStyle } from './ui/styleEditor';
 import { DrawbarGroups, FavoritesBar } from './ui/drawbarGroups';
@@ -193,6 +193,9 @@ export class App {
     copyAll: () => this.copyDrawings(false),
     paste: () => this.pasteDrawings(),
     importFromSymbol: () => this.openImportFromSymbol(),
+    setGroup: (ids) => {
+      this.group = new Set(ids);
+    },
     select: (id) => this.focusDrawing(id),
   });
   private magnet = false;
@@ -692,7 +695,20 @@ export class App {
       onDrawEnd: (e: OverlayEvent<unknown>) => {
         void this.finishDrawing(e.overlay);
       },
-      onPressedMoveEnd: () => this.saveDrawings(),
+      onPressedMoveStart: (e: OverlayEvent<unknown>) => {
+        if (e.overlay.name === 'parallelStraightLine') channelMoveStart(e as never);
+        this.startGroupMove(e);
+        return false;
+      },
+      onPressedMoving: (e: OverlayEvent<unknown>) => {
+        if (e.overlay.name === 'parallelStraightLine') channelMoving(e as never);
+        this.groupMoving(e);
+        return false;
+      },
+      onPressedMoveEnd: () => {
+        this.groupMove = null;
+        this.saveDrawings();
+      },
       onRemoved: (e: OverlayEvent<unknown>) => {
         if (this.selectedDrawing === e.overlay.id) this.selectedDrawing = null;
         if (this.pendingDrawing === e.overlay.id) {
@@ -749,6 +765,46 @@ export class App {
       (sel: Overlay) => sel.onSelected?.({ overlay: sel, chart: this.chart } as never),
       (des: Overlay) => des.onDeselected?.({ overlay: des, chart: this.chart } as never),
     );
+  }
+
+  /** Drawings picked together in the object tree (Ctrl/Shift+click); dragging one moves them all. */
+  private group = new Set<string>();
+  private groupMove: { lead: { x: number; y: number }; others: Array<{ id: string; px: Array<{ x: number; y: number }> }> } | null = null;
+
+  private toPixels(points: ReadonlyArray<unknown>): Array<{ x: number; y: number }> {
+    const px = this.chart.convertToPixel(points as never, { paneId: CANDLE_PANE });
+    return ((Array.isArray(px) ? px : [px]) as Array<{ x?: number; y?: number }>).map((p) => ({ x: p.x ?? NaN, y: p.y ?? NaN }));
+  }
+
+  private startGroupMove(e: OverlayEvent<unknown>): void {
+    this.groupMove = null;
+    const key = (e.figure as { key?: string } | undefined)?.key ?? '';
+    // Dragging a point or a channel handle reshapes that drawing only.
+    if (this.group.size < 2 || !this.group.has(e.overlay.id) || key.includes('point') || key.startsWith('ch_')) return;
+    const lead = this.toPixels(e.overlay.points.slice(0, 1))[0];
+    if (!lead || !Number.isFinite(lead.x)) return;
+    const others: Array<{ id: string; px: Array<{ x: number; y: number }> }> = [];
+    for (const id of this.group) {
+      if (id === e.overlay.id) continue;
+      const o = this.chart.getOverlays({ id })[0];
+      if (!o || o.lock) continue;
+      others.push({ id, px: this.toPixels(o.points) });
+    }
+    this.groupMove = { lead, others };
+  }
+
+  private groupMoving(e: OverlayEvent<unknown>): void {
+    const g = this.groupMove;
+    if (!g) return;
+    const now = this.toPixels(e.overlay.points.slice(0, 1))[0];
+    if (!now || !Number.isFinite(now.x)) return;
+    const dx = now.x - g.lead.x;
+    const dy = now.y - g.lead.y;
+    for (const o of g.others) {
+      const pts = this.chart.convertFromPixel(o.px.map((p) => ({ x: p.x + dx, y: p.y + dy })), { paneId: CANDLE_PANE });
+      const list = (Array.isArray(pts) ? pts : [pts]) as Array<{ timestamp?: number; value?: number }>;
+      if (list.every((p) => typeof p.timestamp === 'number' && typeof p.value === 'number')) this.chart.overrideOverlay({ id: o.id, points: list as never });
+    }
   }
 
   startTool(overlayName: string): void {
