@@ -132,7 +132,7 @@ export class DrawbarGroups {
             class: 'tool-more',
             title: `${g.label} 도구 모두 보기`,
             'aria-label': `${g.label} 도구 모두 보기`,
-            html: '<svg viewBox="0 0 6 6" width="6" height="6" aria-hidden="true"><path d="M6 0v6H0z" fill="currentColor"/></svg>',
+            html: '<svg viewBox="0 0 6 6" width="9" height="9" aria-hidden="true"><path d="M6 0v6H0z" fill="currentColor"/></svg>',
             onclick: (e: Event) => {
               e.stopPropagation();
               openList();
