@@ -16,6 +16,9 @@
  */
 import { inflateRawSync } from 'node:zlib';
 
+/** Vercel: calls are spaced out for KIS's per-second limit, so long histories need more than the default time. */
+export const maxDuration = 60;
+
 const BASE = 'https://openapi.koreainvestment.com:9443';
 const KST = 9 * 3600_000;
 const DAY = 86_400_000;
@@ -57,8 +60,21 @@ async function getToken(): Promise<string> {
 
 let lastCall = 0;
 async function kis(path: string, trId: string, params: Record<string, string>): Promise<any> {
-  // Stay well under the per-second limit when one request makes several calls.
-  const wait = lastCall + 70 - Date.now();
+  // KIS limits calls per second per app (new apps get a lower limit), and several relay instances can
+  // run at once. Space calls out here and retry the "too many per second" answer a few times.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await kisOnce(path, trId, params);
+    } catch (e) {
+      const busy = e instanceof Error && /초당|EGW00201/.test(e.message);
+      if (!busy || attempt >= 5) throw e;
+      await new Promise((r) => setTimeout(r, 300 + attempt * 300 + Math.random() * 200));
+    }
+  }
+}
+
+async function kisOnce(path: string, trId: string, params: Record<string, string>): Promise<any> {
+  const wait = lastCall + 260 - Date.now();
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
   lastCall = Date.now();
   const t = await getToken();
@@ -174,7 +190,7 @@ async function minuteBars(code: string, tf: string, before: number, limit: numbe
   const ones: Bar[] = [];
   // Walk back from `before`: each call returns up to 120 one-minute bars ending at the given date and time.
   let cursor = Math.min(before - 1, Date.now());
-  for (let i = 0; i < 40 && ones.length < want; i++) {
+  for (let i = 0; i < 25 && ones.length < want; i++) {
     const d = new Date(cursor + KST);
     const date = d.toISOString().slice(0, 10).replace(/-/g, '');
     const hms = d.toISOString().slice(11, 19).replace(/:/g, '');

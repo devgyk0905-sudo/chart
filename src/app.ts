@@ -288,6 +288,7 @@ export class App {
     this.chart = chart;
     this.chart.setStyles(chartStyles(this.layout.theme));
     this.applyCanvas();
+    this.installFreePan();
     this.chart.setOffsetRightDistance(60);
     applyChartType(this.chart, this.chartStyle().type);
     applyPriceScale(this.chart, this.chartStyle().scale);
@@ -568,6 +569,7 @@ export class App {
     this.lastPrice = null;
     this.el.price.textContent = '';
     this.persistLayout();
+    this.autoFitPrice();
     this.chart.setSymbol(this.symbolInfo());
     this.restoreDrawings();
     this.updateHeader();
@@ -584,6 +586,7 @@ export class App {
     this.cancelTool();
     this.layout = { ...this.layout, timeframe: id };
     this.persistLayout();
+    this.autoFitPrice();
     this.chart.setPeriod(tf.period);
     this.applyDrawingVisibility();
     this.updateHeader();
@@ -1125,8 +1128,62 @@ export class App {
     return gear;
   }
 
+  /** The candle pane's price axes (more than one when a compared symbol has its own). */
+  private candleYAxes(): Array<{ getAutoCalcTickFlag(): boolean; setAutoCalcTickFlag(v: boolean): void; getRange(): { from: number; to: number } }> {
+    const pane = (this.chart as unknown as { getDrawPaneById?: (id: string) => { getYAxisComponents?: () => unknown[] } | null }).getDrawPaneById?.(CANDLE_PANE);
+    return (pane?.getYAxisComponents?.() ?? []) as ReturnType<App['candleYAxes']>;
+  }
+
+  /** Price axis follows the visible bars again. */
+  private autoFitPrice(): void {
+    const axes = this.candleYAxes().filter((a) => !a.getAutoCalcTickFlag());
+    if (axes.length === 0) return;
+    for (const a of axes) a.setAutoCalcTickFlag(true);
+    (this.chart as unknown as { layout?: (o: object) => void }).layout?.({ measureWidth: true, update: true, buildYAxisTick: true });
+  }
+
+  /**
+   * TradingView-style panning: dragging empty chart space moves it up and down as well as
+   * sideways. The engine only pans vertically once the price axis is in manual mode, so a press
+   * on the price area switches it to manual; if the press did not move the chart (a click, or a
+   * drawing was dragged), auto-fit comes back. Auto-fit also returns on a new symbol or
+   * timeframe and from the scale menu's reset.
+   */
+  private installFreePan(): void {
+    const el = this.el.chart;
+    el.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (e.button !== 0 || this.pendingDrawing) return;
+        const axes = this.candleYAxes();
+        const axis = axes[0];
+        const root = this.chart.getSize(CANDLE_PANE);
+        const main = this.chart.getSize(CANDLE_PANE, 'main');
+        if (!axis || !root || !main || !axis.getAutoCalcTickFlag()) return;
+        const box = el.getBoundingClientRect();
+        const x = e.clientX - box.left;
+        const y = e.clientY - box.top;
+        if (x < main.left || x > main.left + main.width || y < root.top || y > root.top + root.height) return;
+        const before = axis.getRange();
+        const from = before.from;
+        const to = before.to;
+        for (const a of axes) a.setAutoCalcTickFlag(false);
+        const up = () => {
+          window.removeEventListener('pointerup', up, true);
+          window.removeEventListener('pointercancel', up, true);
+          const after = axis.getRange();
+          if (Math.abs(after.from - from) < 1e-9 && Math.abs(after.to - to) < 1e-9) this.autoFitPrice();
+        };
+        window.addEventListener('pointerup', up, true);
+        window.addEventListener('pointercancel', up, true);
+      },
+      true,
+    );
+  }
+
   /** Fits the price axis to the visible bars again (undoes a manual drag of the scale). */
   private resetPriceScale(): void {
+    this.autoFitPrice();
     applyPriceScale(this.chart, this.chartStyle().scale);
     this.chart.scrollToRealTime();
   }

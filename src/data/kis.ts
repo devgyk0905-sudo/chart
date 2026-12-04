@@ -75,6 +75,9 @@ const POPULAR: SymbolMeta[] = [
   { code: '000660', name: 'SK하이닉스', market: 'KOSPI', group: 'ST' },
 ].map(kisMeta);
 
+/** Gap between relay calls from this browser. */
+export const KIS_GAP_MS = 250;
+
 export interface KisOptions {
   fetch?: FetchLike;
   base?: string;
@@ -111,9 +114,23 @@ export class KisSource implements DataSource {
     return isKisIndex(symbol) ? ['1D', '1W', '1M', '6M'] : this.timeframes;
   }
 
+  /** KIS allows only a few calls per second per app, so relay calls go out one at a time. */
+  private queue: Promise<unknown> = Promise.resolve();
+
   private get(params: Record<string, string>, opts: { search?: boolean; noCache?: boolean } = {}): Promise<unknown> {
     const passcode = this.keys()?.passcode;
     if (!passcode) throw missingKeyError(this.name);
+    const run = () => this.send(params, opts, passcode);
+    const next = this.queue.then(run, run);
+    // Keep a short gap after each call; a failed call must not stop the ones behind it.
+    this.queue = next.then(
+      () => new Promise((r) => setTimeout(r, KIS_GAP_MS)),
+      () => new Promise((r) => setTimeout(r, KIS_GAP_MS)),
+    );
+    return next;
+  }
+
+  private send(params: Record<string, string>, opts: { search?: boolean; noCache?: boolean }, passcode: string): Promise<unknown> {
     return requestJson({
       url: `${this.base}?${new URLSearchParams(params).toString()}`,
       provider: this.name,
