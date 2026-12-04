@@ -107,6 +107,9 @@ const TIMEFRAME_NAMES: Record<string, TimeframeId> = {
   '1W': '1W',
   w: '1W',
   '1w': '1W',
+  M: '1M',
+  '1M': '1M',
+  '6M': '6M',
 };
 
 /** Kandle timeframe for a script timeframe string ("60", "240", "D", "1W", "4h"...), or null. */
@@ -121,6 +124,10 @@ export function periodOf(tf: TimeframeId): string {
       return 'D';
     case '1W':
       return 'W';
+    case '1M':
+      return 'M';
+    case '6M':
+      return '6M';
     default:
       return String(getTimeframe(tf)!.ms / 60_000);
   }

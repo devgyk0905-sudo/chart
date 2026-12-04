@@ -1,3 +1,5 @@
+import { withHalfYears } from './halfYear';
+import { KisSource } from './kis';
 import { AlpacaSource } from './alpaca';
 import { BinanceSource } from './binance';
 import { BybitSource } from './bybit';
@@ -14,12 +16,13 @@ import { APP } from '../config';
 
 /** Keyless crypto exchanges first, then providers that need the user's own free key, then imported files. */
 export const SOURCES: readonly DataSource[] = [
-  new BinanceSource(),
+  withHalfYears(new BinanceSource()),
   new CoinbaseSource(),
-  new BybitSource(),
-  new OkxSource(),
+  withHalfYears(new BybitSource()),
+  withHalfYears(new OkxSource()),
   new KrakenSource(),
-  new TwelveDataSource(),
+  new KisSource(),
+  withHalfYears(new TwelveDataSource()),
   new AlpacaSource(),
   new PolygonSource(),
   new CsvSource(),

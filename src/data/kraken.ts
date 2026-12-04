@@ -20,6 +20,9 @@ const INTERVALS: Record<TimeframeId, number> = {
   '4h': 240,
   '1D': 1440,
   '1W': 1440,
+  // Not offered for Kraken (not in `timeframes`).
+  '1M': 1440,
+  '6M': 1440,
 };
 
 export const KRAKEN_MAX_BARS = 720;

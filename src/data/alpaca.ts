@@ -35,6 +35,9 @@ const TIMEFRAMES: Record<TimeframeId, string> = {
   '1D': '1Day',
   // Built from daily bars so weeks start on Monday like everywhere else in the app.
   '1W': '1Day',
+  // Monthly timeframes are not offered for Alpaca (not in `timeframes`).
+  '1M': '1Day',
+  '6M': '1Day',
 };
 
 export const ALPACA_MAX_LIMIT = 10_000;

@@ -180,7 +180,7 @@ describe('CSV storage and source', () => {
     const d = store.save('Data', parseCsv(dailyCsv(30)));
     const source = new CsvSource(() => store);
     expect(await source.listSymbols()).toEqual([{ symbol: 'DATA', base: 'Data', quote: '', name: 'Data', pricePrecision: 2, volumePrecision: 0 }]);
-    expect(source.timeframesFor('DATA')).toEqual(['1D', '1W']);
+    expect(source.timeframesFor('DATA')).toEqual(['1D', '1W', '1M', '6M']);
     expect(datasetTimeframes({ timeframe: '15m' })).toEqual(['15m', '1h', '4h', '1D', '1W']);
     const latest = await source.fetchCandles('DATA', '1D', { limit: 10 });
     expect(latest.map((c) => c.time)).toEqual(Array.from({ length: 10 }, (_, i) => D0 + (20 + i) * DAY));
@@ -191,7 +191,7 @@ describe('CSV storage and source', () => {
     // 2024-01-01 is a Monday, so 30 days make 4 full weeks and 2 days.
     expect(weekly.map((c) => c.time)).toEqual([0, 1, 2, 3, 4].map((w) => D0 + w * 7 * DAY));
     expect(weekly[0]).toMatchObject({ open: 100, high: 108.5, low: 99, close: 107.25, volume: 7021 });
-    await expect(source.fetchCandles('DATA', '1h')).rejects.toThrow('Data has 1D bars, so it can be shown in 1D, 1W');
+    await expect(source.fetchCandles('DATA', '1h')).rejects.toThrow('Data has 날 bars, so it can be shown in 날, 주, 달, 6달');
     await expect(source.fetchCandles('GONE', '1D')).rejects.toThrow(/No imported dataset GONE/);
     expect(d.symbol).toBe('DATA');
   });

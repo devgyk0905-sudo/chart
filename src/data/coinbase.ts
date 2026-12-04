@@ -34,6 +34,9 @@ const GRANULARITY: Record<TimeframeId, Granularity> = {
   '4h': { native: 3600, factor: 4 },
   '1D': { native: 86400, factor: 1 },
   '1W': { native: 86400, factor: 7 },
+  // Not offered for Coinbase (not in `timeframes`).
+  '1M': { native: 86400, factor: 30 },
+  '6M': { native: 86400, factor: 182 },
 };
 
 /** Parses one row of GET /products/{id}/candles: [time (s), low, high, open, close, volume]. */

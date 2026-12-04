@@ -18,6 +18,9 @@ const INTERVALS: Record<TimeframeId, string> = {
   '4h': '4h',
   '1D': '1d',
   '1W': '1w',
+  '1M': '1M',
+  // 6M is built from 1M bars by withHalfYears().
+  '6M': '1M',
 };
 
 export const BINANCE_MAX_LIMIT = 1000;
@@ -107,7 +110,7 @@ export interface BinanceOptions {
 export class BinanceSource implements DataSource {
   readonly id = 'binance';
   readonly name = 'Binance';
-  readonly timeframes: readonly TimeframeId[] = ['1m', '5m', '15m', '1h', '4h', '1D', '1W'];
+  readonly timeframes: readonly TimeframeId[] = ['1m', '5m', '15m', '1h', '4h', '1D', '1W', '1M', '6M'];
 
   private readonly fetchFn: FetchLike;
   private readonly wsFactory: WebSocketFactory;

@@ -136,9 +136,11 @@ export function medianSpacing(times: readonly number[]): number {
  */
 export function detectTimeframe(spacing: number): { timeframe: TimeframeId; resampled: boolean } | null {
   if (!(spacing > 0)) return null;
-  const exact = TIMEFRAMES.find((tf) => Math.abs(tf.ms - spacing) <= tf.ms * 0.01);
+  // Calendar months are never detected from spacing; daily files can still be shown as months.
+  const fixed = TIMEFRAMES.filter((tf) => tf.period.type !== 'month');
+  const exact = fixed.find((tf) => Math.abs(tf.ms - spacing) <= tf.ms * 0.01);
   if (exact) return { timeframe: exact.id, resampled: false };
-  const up = TIMEFRAMES.find((tf) => tf.ms > spacing && tf.ms % spacing === 0);
+  const up = fixed.find((tf) => tf.ms > spacing && tf.ms % spacing === 0);
   return up ? { timeframe: up.id, resampled: true } : null;
 }
 

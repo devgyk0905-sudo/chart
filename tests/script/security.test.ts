@@ -50,7 +50,8 @@ describe('request.security timeframes', () => {
     expect(requestTimeframe('W')).toBe('1W');
     expect(requestTimeframe('5')).toBe('5m');
     expect(requestTimeframe('15m')).toBe('15m');
-    expect(requestTimeframe('1M')).toBeNull();
+    expect(requestTimeframe('1M')).toBe('1M');
+    expect(requestTimeframe('2M')).toBeNull();
     expect(requestTimeframe('30')).toBeNull();
   });
 });
@@ -173,7 +174,7 @@ describe('request.security with other series', () => {
     expect(got.every((v) => Number.isNaN(v))).toBe(true);
     const failing = fakeFeeds({}, { 'binance|NOPE|1D': 'Binance responded 400' }).feeds;
     const e = engineFor('plot(request.security("NOPE", "D", close))', BTC_1H, failing);
-    expect(e.run(CANDLES).error?.message).toBe('Could not load NOPE 1D: Binance responded 400');
+    expect(e.run(CANDLES).error?.message).toBe('Could not load NOPE 날: Binance responded 400');
   });
 
   it('takes the last lower-timeframe bar that closed inside each chart bar', () => {

@@ -29,6 +29,8 @@ const INTERVALS: Record<TimeframeId, string> = {
   '4h': '4h',
   '1D': '1day',
   '1W': '1week',
+  '1M': '1month',
+  '6M': '1month',
 };
 
 export const TWELVEDATA_MAX_OUTPUT = 5000;
@@ -186,7 +188,7 @@ export interface TwelveDataOptions {
 export class TwelveDataSource implements DataSource {
   readonly id = 'twelvedata';
   readonly name = 'Twelve Data';
-  readonly timeframes: readonly TimeframeId[] = ['1m', '5m', '15m', '1h', '4h', '1D', '1W'];
+  readonly timeframes: readonly TimeframeId[] = ['1m', '5m', '15m', '1h', '4h', '1D', '1W', '1M', '6M'];
   readonly markets = ['stock', 'etf', 'forex', 'crypto'] as const;
   readonly freshness = 'live' as const;
   readonly auth: SourceAuth = {

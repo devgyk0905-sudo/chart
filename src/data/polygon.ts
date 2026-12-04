@@ -22,6 +22,9 @@ const RANGES: Record<TimeframeId, { multiplier: number; timespan: string }> = {
   '1D': { multiplier: 1, timespan: 'day' },
   // Polygon weeks start on Sunday; build Monday weeks from days like the other sources.
   '1W': { multiplier: 1, timespan: 'day' },
+  // Monthly timeframes are not offered for Polygon (not in `timeframes`).
+  '1M': { multiplier: 1, timespan: 'day' },
+  '6M': { multiplier: 1, timespan: 'day' },
 };
 
 export const POLYGON_PER_MINUTE = 5;

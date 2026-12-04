@@ -26,7 +26,7 @@ export const TIMEFRAME_KINDS: ReadonlyArray<{ id: string; label: string }> = [
   { id: 'hour', label: '시간봉' },
   { id: 'day', label: '일봉' },
   { id: 'week', label: '주봉' },
-  { id: 'month', label: '월봉' },
+  { id: 'month', label: '달봉 (달·6달)' },
 ];
 
 const SWATCHES = ['#ffffff', '#f23645', '#ff9800', '#ffeb3b', '#4caf50', '#089981', '#00bcd4', '#2962ff', '#9c27b0', '#e91e63', '#787b86', '#000000'];

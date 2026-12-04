@@ -328,18 +328,20 @@ plotchar(tf == timeframe.period and sym == syminfo.tickerid, "same", "x")`);
     const choices = inputChoices(tf)!;
     expect(choices.map((c) => [c.value, c.label])).toEqual([
       ['', 'Chart'],
-      ['1', '1m'],
-      ['5', '5m'],
-      ['15', '15m'],
-      ['60', '1H'],
-      ['240', '4H'],
-      ['D', '1D'],
-      ['W', '1W'],
+      ['1', '1분'],
+      ['5', '5분'],
+      ['15', '15분'],
+      ['60', '1시'],
+      ['240', '4시'],
+      ['D', '날'],
+      ['W', '주'],
+      ['M', '달'],
+      ['6M', '6달'],
     ]);
     // Any spelling of a timeframe selects its entry.
-    expect(selectedChoice(tf, choices, 'D')?.label).toBe('1D');
-    expect(selectedChoice(tf, choices, '1D')?.label).toBe('1D');
-    expect(selectedChoice(tf, choices, '4h')?.label).toBe('4H');
+    expect(selectedChoice(tf, choices, 'D')?.label).toBe('날');
+    expect(selectedChoice(tf, choices, '1D')?.label).toBe('날');
+    expect(selectedChoice(tf, choices, '4h')?.label).toBe('4시');
     expect(selectedChoice(tf, choices, '')?.label).toBe('Chart');
     // Symbols are typed.
     expect(inputChoices(sym)).toBeNull();
@@ -349,9 +351,9 @@ plotchar(tf == timeframe.period and sym == syminfo.tickerid, "same", "x")`);
     const e = compile('indicator("t")\ntf = input.timeframe("240", "TF", options = ["60", "240", "1D"])\nplot(close)');
     const def = e.inputs[0];
     expect(inputChoices(def)!.map((c) => [c.value, c.label])).toEqual([
-      ['60', '1H'],
-      ['240', '4H'],
-      ['1D', '1D'],
+      ['60', '1시'],
+      ['240', '4시'],
+      ['1D', '날'],
     ]);
     expect(validateInput(def, 'D')).toBe('1D');
     expect(validateInput(def, '15')).toBe('240');
