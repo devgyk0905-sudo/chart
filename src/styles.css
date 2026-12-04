@@ -2181,3 +2181,6 @@ kbd {
   font-size: 11px;
   color: var(--muted);
 }
+.fib-cell input.se-color.locked {
+  pointer-events: none;
+}

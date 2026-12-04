@@ -153,7 +153,7 @@ export function editDrawingStyle(
       const rows: HTMLElement[] = [];
       const own = style as DrawingStyle & { oneColor?: boolean };
       if (s.oneColor === undefined) s.oneColor = own.oneColor ?? false;
-      rows.push(h('div', { class: 'se-row' }, check('트렌드라인', s.trend !== false, (v) => (s.trend = v)), h('div', { class: 'se-inline' }, colorInput(s.trendColor ?? '#8a929e', (v) => (s.trendColor = v)), dashSelect(s.trendDash ?? 'dashed', (v) => (s.trendDash = v)))));
+      rows.push(h('div', { class: 'se-row' }, check('트렌드라인 (두 점을 잇는 점선)', s.trend !== false, (v) => (s.trend = v)), h('div', { class: 'se-inline' }, colorInput(s.trendColor ?? '#8a929e', (v) => (s.trendColor = v)), dashSelect(s.trendDash ?? 'dashed', (v) => (s.trendDash = v)))));
       rows.push(h('div', { class: 'se-row' }, h('span', { class: 'se-label' }, '레벨 라인'), h('div', { class: 'se-inline' }, select<number>([[1, '1px'], [2, '2px'], [3, '3px'], [4, '4px']], s.width ?? 1, (v) => (s.width = v)), dashSelect(s.dash ?? 'solid', (v) => (s.dash = v)))));
       const ext = s.extendLeft && s.extendRight ? 'both' : s.extendLeft ? 'left' : s.extendRight ? 'right' : 'none';
       rows.push(h('div', { class: 'se-row' }, h('span', { class: 'se-label' }, '확장'), select<string>([['none', '늘리지 않기'], ['right', '라인 오른쪽 늘리기'], ['left', '라인 왼쪽 늘리기'], ['both', '양쪽 늘리기']], ext, (v) => {
@@ -166,11 +166,16 @@ export function editDrawingStyle(
           ...slots.map((slot, i) => {
             const on = h('input', { type: 'checkbox', checked: slot.on }) as HTMLInputElement;
             const num = h('input', { class: 'text-input fib-num', type: 'number', step: 'any', value: String(slot.level), disabled: !slot.on }) as HTMLInputElement;
-            const col = colorInput(slot.color, (v) => (slot.color = v));
+            // With 한가지 색만 쓰기 on, each swatch shows that colour and is locked; the level's own
+            // colour is kept and comes back when it is turned off.
+            const col = colorInput(s.oneColor ? (s.color ?? '#ffffff') : slot.color, (v) => (slot.color = v), s.oneColor ? '한가지 색만 쓰기가 켜져 있습니다' : '');
             col.disabled = !slot.on;
+            // Locked, not disabled: a disabled colour box turns grey and would hide the one colour.
+            col.classList.toggle('locked', !!s.oneColor);
             on.addEventListener('change', () => {
               slot.on = on.checked;
-              num.disabled = col.disabled = !on.checked;
+              num.disabled = !on.checked;
+              col.disabled = !on.checked;
             });
             num.addEventListener('input', () => {
               const v = Number(num.value);
@@ -182,8 +187,8 @@ export function editDrawingStyle(
         );
       };
       paintGrid();
+      rows.push(h('div', { class: 'se-row' }, check('한가지 색만 쓰기', !!s.oneColor, (v) => { s.oneColor = v; paintGrid(); }), colorInput(s.color ?? '#ffffff', (v) => { s.color = v; if (s.oneColor) paintGrid(); })));
       rows.push(grid);
-      rows.push(h('div', { class: 'se-row' }, check('한가지 색만 쓰기', !!s.oneColor, (v) => (s.oneColor = v)), colorInput(s.color ?? '#ffffff', (v) => (s.color = v))));
       const range = h('input', { type: 'range', min: 0, max: 100, step: 1, value: String(s.fillOpacity ?? 6), class: 'se-range' }) as HTMLInputElement;
       const out = h('span', { class: 'se-range-val' }, `${s.fillOpacity ?? 6}%`);
       range.addEventListener('input', () => {
