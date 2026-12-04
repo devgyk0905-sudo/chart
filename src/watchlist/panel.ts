@@ -123,6 +123,40 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
   const empty = h('p', { class: 'wl-empty muted' }, '종목이 없습니다. + 버튼으로 지금 차트의 종목을 추가하거나, 검색 버튼으로 찾아 추가하세요.');
   const detail = h('div', { class: 'wl-detail' });
   const noteSection = createNotesSection();
+  // Symbol details and notes sit in a bottom part whose height the user drags from the line above it.
+  const SPLIT_KEY = 'scandle.wl.split';
+  const bottom = h('div', { class: 'wl-bottom' }, detail, noteSection.el);
+  const applySplit = (px: number | null) => {
+    if (px === null) {
+      bottom.style.height = '';
+      bottom.classList.remove('sized');
+      return;
+    }
+    bottom.style.height = `${px}px`;
+    bottom.classList.add('sized');
+  };
+  const savedSplit = Number(localStorage.getItem(SPLIT_KEY));
+  applySplit(savedSplit > 0 ? savedSplit : null);
+  const splitter = h('div', { class: 'wl-splitter', title: '위아래로 끌어 관심종목과 아래 칸의 크기 조절 (더블클릭: 원래대로)', role: 'separator', 'aria-orientation': 'horizontal' });
+  splitter.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    splitter.setPointerCapture(e.pointerId);
+    const startY = e.clientY;
+    const startH = bottom.getBoundingClientRect().height;
+    const max = () => root.getBoundingClientRect().height - 140;
+    const move = (ev: PointerEvent) => applySplit(Math.max(60, Math.min(max(), startH - (ev.clientY - startY))));
+    const up = () => {
+      splitter.removeEventListener('pointermove', move);
+      splitter.removeEventListener('pointerup', up);
+      localStorage.setItem(SPLIT_KEY, String(Math.round(bottom.getBoundingClientRect().height)));
+    };
+    splitter.addEventListener('pointermove', move);
+    splitter.addEventListener('pointerup', up);
+  });
+  splitter.addEventListener('dblclick', () => {
+    localStorage.removeItem(SPLIT_KEY);
+    applySplit(null);
+  });
   const notes = h('div', { class: 'wl-notes muted' });
   const addCurrent = h('button', {
     class: 'icon-btn tiny',
@@ -176,8 +210,8 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
     ),
     h('div', { class: 'wl-cols muted' }, h('span', {}, '심볼'), h('span', {}, '현재가'), h('span', { title: '목록 아래 설명 참고' }, '변동')),
     h('div', { class: 'wl-scroll' }, list, empty, notes),
-    detail,
-    noteSection.el,
+    splitter,
+    bottom,
   );
   const button = h(
     'button',
