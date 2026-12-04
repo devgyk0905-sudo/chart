@@ -290,7 +290,7 @@ export function createScriptPanel(opts: ScriptPanelOptions): ScriptPanel {
     target = NEW_TARGET;
     refreshTargets();
     setSource(ex.source);
-    setMessage(`Loaded "${ex.name}". Press Ctrl+Enter (Cmd+Enter on Mac) to add it to the chart.`);
+    setMessage(`Loaded "${ex.name}". Ctrl+Enter(맥은 Cmd+Enter) 또는 실행 버튼으로 차트에 추가합니다.`);
     saveDraft();
     view.focus();
   });

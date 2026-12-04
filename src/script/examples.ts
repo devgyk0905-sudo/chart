@@ -6,6 +6,100 @@ export interface ScriptExample {
 
 export const EXAMPLES: readonly ScriptExample[] = [
   {
+    name: 'Dioni 근사판',
+    source: `// Dioni 근사판 — 트레이딩뷰 "Dioni-V6 SD Edition"(소스 비공개)의 화면과 설정을 보고 비슷하게 만든 지표.
+// 원본과 같은 계산이라는 보장은 없습니다. 이평선 종류, 추세 색 조건, 신호 조건은 추측입니다.
+//@version=5
+indicator("Dioni 근사판", overlay=true, max_lines_count=500)
+
+maType = input.string("EMA", "MA 종류 (원본 불명, 추측)", options=["EMA", "SMA", "WMA", "HMA", "RMA"])
+
+len1  = input.int(200, "1st MA period - Dioni", minval=1, group="1st MA")
+show1 = input.bool(true, "Show 1st MA", group="1st MA")
+
+len2  = input.int(10, "2nd MA period - Short trend", minval=1, group="2nd MA")
+tf2   = input.timeframe("60", "Timeframe for 2nd MA (기본 1시간)", group="2nd MA")
+show2 = input.bool(true, "Show 2nd MA", group="2nd MA")
+
+len3  = input.int(50, "3rd MA period - Short trend", minval=1, group="3rd MA")
+show3 = input.bool(true, "Show 3rd MA", group="3rd MA")
+
+len4  = input.int(200, "4th MA period", minval=1, group="4th MA")
+tf4   = input.timeframe("240", "Timeframe for 4th MA (기본 4시간)", group="4th MA")
+show4 = input.bool(false, "Show 4th MA", group="4th MA")
+
+len5  = input.int(200, "5th MA period", minval=1, group="5th MA")
+tf5   = input.timeframe("D", "Timeframe for 5th MA (기본 1일)", group="5th MA")
+show5 = input.bool(false, "Show 5th MA", group="5th MA")
+
+useChartTf = input.bool(false, "모든 MA를 현재 차트 시간대로 계산", group="공통")
+showBg     = input.bool(true, "Show Line background - black line", group="공통")
+showSig    = input.bool(true, "Dioni 신호 (▲▼)", group="공통")
+showTd     = input.bool(true, "TD Numbers", group="공통")
+showSr     = input.bool(true, "Support&Resistance", group="공통")
+
+upColor  = input.color(#00e676, "Uptrend - green")
+dnColor  = input.color(#ff5252, "Downtrend - red")
+revColor = input.color(#ffeb3b, "Reversing trend - yellow")
+bgColor  = input.color(#2a2e39, "Line background")
+ma3Color = input.color(#5b6cf0, "3rd MA")
+
+ma(src, len) =>
+    maType == "SMA" ? ta.sma(src, len) : maType == "WMA" ? ta.wma(src, len) : maType == "HMA" ? ta.hma(src, len) : maType == "RMA" ? ta.rma(src, len) : ta.ema(src, len)
+
+// Trend colour (추측): rising with price above -> green, falling with price below -> red, otherwise yellow.
+trendColor(m) =>
+    m > m[1] and close > m ? upColor : m < m[1] and close < m ? dnColor : revColor
+
+m1 = ma(close, len1)
+m2 = useChartTf ? ma(close, len2) : request.security(syminfo.tickerid, tf2, ma(close, len2))
+m3 = ma(close, len3)
+m4 = useChartTf ? ma(close, len4) : request.security(syminfo.tickerid, tf4, ma(close, len4))
+m5 = useChartTf ? ma(close, len5) : request.security(syminfo.tickerid, tf5, ma(close, len5))
+
+plot(show1 and showBg ? m1 : na, "1st MA Background", bgColor, 6)
+plot(show1 ? m1 : na, "1st MA", trendColor(m1), 2)
+plot(show2 ? m2 : na, "2nd MA", trendColor(m2), 1)
+plot(show3 and showBg ? m3 : na, "3rd MA Background", bgColor, 5)
+plot(show3 ? m3 : na, "3rd MA", ma3Color, 2)
+plot(show4 and showBg ? m4 : na, "4th MA Background", bgColor, 6)
+plot(show4 ? m4 : na, "4th MA", trendColor(m4), 2)
+plot(show5 and showBg ? m5 : na, "5th MA Background", bgColor, 6)
+plot(show5 ? m5 : na, "5th MA", trendColor(m5), 2)
+
+// Signals (추측): 1st = the short-trend MA turning, 2nd = price crossing the 3rd MA.
+turnUp   = m2 > m2[1] and m2[1] <= m2[2]
+turnDown = m2 < m2[1] and m2[1] >= m2[2]
+plotshape(showSig and turnUp, "Dioni-1st Long Signal", shape.triangleup, location.belowbar, #4caf50, size=size.small)
+plotshape(showSig and turnDown, "Dioni-1st Short Signal", shape.triangledown, location.abovebar, #ff5252, size=size.small)
+plotshape(showSig and ta.crossover(close, m3), "Dioni-2nd Long Signal", shape.triangleup, location.belowbar, #3f3f9f, size=size.tiny)
+plotshape(showSig and ta.crossunder(close, m3), "Dioni-2nd Short Signal", shape.triangledown, location.abovebar, #c6e04d, size=size.tiny)
+
+// TD Sequential setup: closes above/below the close four bars earlier; 1, 8 and 9 are marked.
+var int sellCount = 0
+var int buyCount = 0
+sellCount := close > close[4] ? (sellCount >= 9 ? 1 : sellCount + 1) : 0
+buyCount  := close < close[4] ? (buyCount >= 9 ? 1 : buyCount + 1) : 0
+plotshape(showTd and sellCount == 1, "TD Numbers", shape.circle, location.abovebar, #4caf50, text="1", textcolor=#4caf50, size=size.auto)
+plotshape(showTd and sellCount == 8, "TD Numbers", shape.circle, location.abovebar, #4caf50, text="8", textcolor=#4caf50, size=size.auto)
+plotshape(showTd and sellCount == 9, "TD Numbers", shape.circle, location.abovebar, #4caf50, text="9", textcolor=#4caf50, size=size.auto)
+plotshape(showTd and buyCount == 1, "TD Numbers", shape.circle, location.belowbar, #ff5252, text="1", textcolor=#2962ff, size=size.auto)
+plotshape(showTd and buyCount == 8, "TD Numbers", shape.circle, location.belowbar, #ff5252, text="8", textcolor=#2962ff, size=size.auto)
+plotshape(showTd and buyCount == 9, "TD Numbers", shape.circle, location.belowbar, #ff5252, text="9", textcolor=#2962ff, size=size.auto)
+
+// Support & resistance (TD setup trend): a finished buy setup's highest high is resistance,
+// a finished sell setup's lowest low is support. Kept until the next finished setup.
+var float resistance = na
+var float support = na
+if buyCount == 9
+    resistance := ta.highest(high, 9)
+if sellCount == 9
+    support := ta.lowest(low, 9)
+plot(showSr ? resistance : na, "Support&Resistance", #ff5252, 2, plot.style_circles)
+plot(showSr ? support : na, "Support&Resistance", #00e676, 2, plot.style_circles)
+`,
+  },
+  {
     name: 'Kzx | RSI + Div',
     source: `// Kzx | RSI + Div — K-zax의 원본(Pine v4, MPL 2.0)을 s.candle 스크립트(Pine v5 문법)로 옮긴 것.
 // This source code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
