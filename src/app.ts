@@ -8,6 +8,8 @@ import { editDrawingStyle } from './ui/styleEditor';
 import { DrawbarGroups, FavoritesBar } from './ui/drawbarGroups';
 import { EXAMPLES } from './script/examples';
 import { SelectionBar } from './ui/selectionBar';
+import { canvasStyles, loadCanvas, saveCanvas, type CanvasSettings } from './chart/canvasSettings';
+import { openChartSettings } from './ui/canvasDialog';
 import { ObjectTree, TREE_ICONS } from './ui/objectTree';
 import { CHART_TYPE_LABELS, nextChartType, parseChartStyleChange, type ChartStyle } from './chart/chartStyle';
 import { applyChartType, applyPriceScale, registerChartTypes } from './chart/chartStyleRender';
@@ -120,6 +122,8 @@ export class App {
     }
   })();
   private allHidden = false;
+  private canvas: CanvasSettings = loadCanvas();
+  private scaleMenu: HTMLElement | null = null;
   private shownSelection: string | null = null;
   private readonly selBar = new SelectionBar({
     info: (id) => {
@@ -286,6 +290,7 @@ export class App {
     if (!chart) throw new Error('Chart failed to initialise');
     this.chart = chart;
     this.chart.setStyles(chartStyles(this.layout.theme));
+    this.applyCanvas();
     this.chart.setOffsetRightDistance(60);
     applyChartType(this.chart, this.chartStyle().type);
     applyPriceScale(this.chart, this.chartStyle().scale);
@@ -398,7 +403,7 @@ export class App {
       this.updateDrawbar();
     };
     this.renderDrawbar();
-    const workspace = h('main', { class: 'workspace' }, this.el.drawbar, h('div', { class: 'chart-wrap' }, this.el.chart, this.el.loading, this.keyCover.el, this.favBar.el, this.selBar.el), this.objectTree.el, this.renderSideRail());
+    const workspace = h('main', { class: 'workspace' }, this.el.drawbar, h('div', { class: 'chart-wrap' }, this.el.chart, this.el.loading, this.keyCover.el, this.favBar.el, this.selBar.el, this.renderScaleGear()), this.objectTree.el, this.renderSideRail());
     this.root.replaceChildren(topbar, workspace, this.el.toasts);
   }
 
@@ -997,12 +1002,89 @@ export class App {
     if (this.chart) {
       this.chart.setStyles(theme);
       this.chart.setStyles(chartStyles(theme));
+      this.applyCanvas();
       applyChartType(this.chart, this.chartStyle().type);
     }
     if (persist) {
       this.layout = { ...this.layout, theme };
       this.persistLayout();
     }
+  }
+
+  /** The user's canvas settings (background, grid, crosshair, axes, candle colours) for the dark theme. */
+  private applyCanvas(): void {
+    const dark = (this.layout.theme ?? 'dark') === 'dark';
+    this.el.chart.style.background = dark ? this.canvas.background : '';
+    if (!this.chart) return;
+    if (dark) this.chart.setStyles(canvasStyles(this.canvas));
+    const position = this.canvas.scaleLeft ? 'left' : 'right';
+    const panes = new Set<string>(['candle_pane', ...this.chart.getIndicators().map((i) => i.paneId)]);
+    for (const paneId of panes) this.chart.overrideYAxis({ paneId, position });
+  }
+
+  async openChartSettings(): Promise<void> {
+    this.closeScaleMenu();
+    const result = await openChartSettings(this.canvas, this.chartStyle().scale);
+    if (!result) return;
+    this.canvas = result.canvas;
+    saveCanvas(this.canvas);
+    this.chart.setStyles(chartStyles(this.layout.theme));
+    this.applyCanvas();
+    applyChartType(this.chart, this.chartStyle().type);
+    if (result.scale !== this.chartStyle().scale) this.setChartStyle({ scale: result.scale });
+  }
+
+  private closeScaleMenu(): void {
+    this.scaleMenu?.remove();
+    this.scaleMenu = null;
+  }
+
+  /** Gear in the chart's bottom-right corner: scale mode, scale side and the settings dialog. */
+  private renderScaleGear(): HTMLElement {
+    const gear = h('button', {
+      class: 'scale-gear',
+      title: '스케일·차트 설정',
+      'aria-label': '스케일·차트 설정',
+      html: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>',
+      onclick: (e: Event) => {
+        e.stopPropagation();
+        if (this.scaleMenu) {
+          this.closeScaleMenu();
+          return;
+        }
+        const cur = this.chartStyle().scale;
+        const item = (label: string, on: boolean, key: string, act: () => void) =>
+          h('button', { class: `sm-item${on ? ' on' : ''}`, onclick: () => (this.closeScaleMenu(), act()) }, h('span', { class: 'sm-check' }, on ? '✓' : ''), h('span', { class: 'sm-label' }, label), h('span', { class: 'sm-key' }, key));
+        const menu = h(
+          'div',
+          { class: 'scale-menu', role: 'menu' },
+          item('가격 스케일 초기화', false, 'Alt+R', () => this.resetPriceScale()),
+          h('div', { class: 'sm-sep' }),
+          item('레귤러', cur === 'normal', '', () => this.setChartStyle({ scale: 'normal' })),
+          item('퍼센트', cur === 'percent', '', () => this.setChartStyle({ scale: 'percent' })),
+          item('로그', cur === 'log', '', () => this.setChartStyle({ scale: 'log' })),
+          h('div', { class: 'sm-sep' }),
+          item(this.canvas.scaleLeft ? '스케일 오른쪽으로 옮기기' : '스케일 왼쪽으로 옮기기', false, '', () => {
+            this.canvas = { ...this.canvas, scaleLeft: !this.canvas.scaleLeft };
+            saveCanvas(this.canvas);
+            this.applyCanvas();
+          }),
+          h('div', { class: 'sm-sep' }),
+          item('차트 설정…', false, '', () => void this.openChartSettings()),
+        );
+        menu.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+        this.el.chart.parentElement?.append(menu);
+        this.scaleMenu = menu;
+        setTimeout(() => document.addEventListener('pointerdown', () => this.closeScaleMenu(), { once: true }), 0);
+      },
+    });
+    return gear;
+  }
+
+  /** Fits the price axis to the visible bars again (undoes a manual drag of the scale). */
+  private resetPriceScale(): void {
+    applyPriceScale(this.chart, this.chartStyle().scale);
+    this.chart.scrollToRealTime();
   }
 
   // ---------------------------------------------------------------- chart type and scale
