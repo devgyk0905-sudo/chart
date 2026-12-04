@@ -705,7 +705,7 @@ export class App {
         this.chart.removeOverlay({ id: overlay.id });
         return;
       }
-      this.chart.overrideOverlay({ id: overlay.id, extendData: { ...((overlay.extendData ?? {}) as DrawingExt), text } });
+      this.setExtendData(overlay.id, { ...((overlay.extendData ?? {}) as DrawingExt), text });
     }
     const ext = { ...((this.chart.getOverlays({ id: overlay.id })[0]?.extendData ?? overlay.extendData ?? {}) as DrawingExt) };
     let changed = false;
@@ -723,7 +723,7 @@ export class App {
       ext.style = defaultStyle(overlay.name);
       changed = true;
     }
-    if (changed) this.chart.overrideOverlay({ id: overlay.id, extendData: ext });
+    if (changed) this.setExtendData(overlay.id, ext);
     if (this.allLocked) this.chart.overrideOverlay({ id: overlay.id, lock: true });
     this.saveDrawings();
   }
@@ -760,7 +760,8 @@ export class App {
       if (result.fibLog !== undefined) saveDefaultFibLog(result.fibLog);
       if (result.levels && name === 'fibExtension') saveDefaultFibExtLevels(result.levels);
     }
-    this.chart.overrideOverlay({ id, extendData: next, ...(result.points ? { points: result.points } : {}) });
+    this.setExtendData(id, next);
+    if (result.points) this.chart.overrideOverlay({ id, points: result.points });
     this.applyDrawingVisibility();
     this.saveDrawings();
     this.selBar.refresh();
@@ -941,12 +942,21 @@ export class App {
     this.updateDrawbar();
   }
 
+  /**
+   * Replaces a drawing's extendData. The chart engine merges overrides into the old object
+   * (removed keys stay, arrays keep their tail), so clear it first, then set the new one.
+   */
+  private setExtendData(id: string, ext: DrawingExt): void {
+    this.chart.overrideOverlay({ id, extendData: null });
+    this.chart.overrideOverlay({ id, extendData: ext });
+  }
+
   private patchDrawing(id: string, patch: Partial<DrawingExt>): void {
     const o = this.chart.getOverlays({ id })[0];
     if (!o) return;
     const ext: DrawingExt = { ...((o.extendData ?? {}) as DrawingExt), ...patch };
     for (const k of Object.keys(ext) as Array<keyof DrawingExt>) if (ext[k] === undefined) delete ext[k];
-    this.chart.overrideOverlay({ id, extendData: ext });
+    this.setExtendData(id, ext);
     this.applyDrawingVisibility();
     this.saveDrawings();
   }

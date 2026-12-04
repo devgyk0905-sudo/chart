@@ -244,9 +244,10 @@ export class ObjectTree {
   }
 
   private toggleAll(): void {
+    // Like TradingView: if anything is hidden, show everything; if all are shown, hide everything.
     const items = this.host.items();
-    const anyVisible = items.some((i) => !i.hidden);
-    for (const i of items) this.host.setHidden(i.id, anyVisible);
+    const hideAll = items.every((i) => !i.hidden);
+    for (const i of items) this.host.setHidden(i.id, hideAll);
     this.refresh();
   }
 }
