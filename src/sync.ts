@@ -1,0 +1,292 @@
+/**
+ * Cloud sync (api/sync.ts): what this browser keeps in local storage — drawings, folders,
+ * watchlist, layout, canvas and tool settings, imported CSV data — is copied to the user's own
+ * Upstash database and back, so every browser and phone shows the same charts.
+ *
+ * Each key carries the time it last changed here; the newer side wins, key by key. API keys, the
+ * relay passcode, caches and the drawing clipboard stay in this browser.
+ */
+import { h } from './ui/dom';
+import { createModal } from './ui/modal';
+
+const META_KEY = 'scandle.sync.meta';
+const DIRTY_KEY = 'scandle.sync.dirty';
+const OFF_KEY = 'scandle.sync.off';
+const PASS_KEY = 'kandle:apikey:kis';
+const ENDPOINT = '/api/sync';
+/** Vercel functions accept bodies up to about 4.5 MB; stay well under it per request. */
+const MAX_BATCH_CHARS = 3_000_000;
+
+export function isSyncedKey(key: string): boolean {
+  if (key.startsWith('kandle:')) {
+    return !/^kandle:(apikey|symbols\d*|probe|agent|side-panel)(:|$)/.test(key);
+  }
+  if (key.startsWith('kandle.')) return true;
+  if (key.startsWith('scandle.')) return !/^scandle\.(sync\.|drawing-clipboard|selbar\.pos)/.test(key);
+  return false;
+}
+
+type Status = 'off' | 'idle' | 'syncing' | 'error';
+let status: Status = 'off';
+let lastError = '';
+let lastSynced = 0;
+const listeners = new Set<() => void>();
+const setStatus = (s: Status, err = '') => {
+  status = s;
+  lastError = err;
+  if (s === 'idle') lastSynced = Date.now();
+  for (const fn of listeners) fn();
+};
+
+const ls = () => window.localStorage;
+const readJson = <T>(key: string, fallback: T): T => {
+  try {
+    return (JSON.parse(ls().getItem(key) ?? 'null') as T) ?? fallback;
+  } catch {
+    return fallback;
+  }
+};
+
+let meta: Record<string, number> = {};
+let dirty = new Set<string>();
+let applying = false;
+let pushTimer = 0;
+const rawSet = Storage.prototype.setItem;
+const rawRemove = Storage.prototype.removeItem;
+
+const saveMeta = () => rawSet.call(ls(), META_KEY, JSON.stringify(meta));
+const saveDirty = () => rawSet.call(ls(), DIRTY_KEY, JSON.stringify([...dirty]));
+
+export function syncPasscode(): string | null {
+  return readJson<{ passcode?: string }>(PASS_KEY, {}).passcode || null;
+}
+
+const enabled = () => !!syncPasscode() && ls().getItem(OFF_KEY) !== '1';
+
+function touched(key: string): void {
+  if (applying || !isSyncedKey(key)) return;
+  meta[key] = Date.now();
+  dirty.add(key);
+  saveMeta();
+  saveDirty();
+  if (enabled()) {
+    clearTimeout(pushTimer);
+    pushTimer = window.setTimeout(() => void push(), 1500);
+  }
+}
+
+/** Notices every change the app makes to local storage. */
+function watchStorage(): void {
+  Storage.prototype.setItem = function (key: string, value: string) {
+    const before = this === ls() ? this.getItem(key) : null;
+    rawSet.call(this, key, value);
+    if (this === ls() && before !== value) touched(key);
+  };
+  Storage.prototype.removeItem = function (key: string) {
+    const had = this === ls() && this.getItem(key) !== null;
+    rawRemove.call(this, key);
+    if (had) touched(key);
+  };
+}
+
+async function call(method: 'GET' | 'POST', body?: unknown): Promise<any> {
+  const res = await fetch(ENDPOINT, {
+    method,
+    headers: { 'x-scandle-passcode': syncPasscode() ?? '', ...(body ? { 'content-type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(json?.error ?? `동기화 서버 오류 (${res.status})`);
+  return json;
+}
+
+let pushing: Promise<void> | null = null;
+async function push(): Promise<void> {
+  if (!enabled() || dirty.size === 0) return;
+  if (pushing) return pushing;
+  pushing = (async () => {
+    setStatus('syncing');
+    try {
+      const keys = [...dirty];
+      let batch: Record<string, { t: number; v: string | null }> = {};
+      let size = 0;
+      const flush = async () => {
+        if (Object.keys(batch).length === 0) return;
+        await call('POST', { items: batch });
+        for (const k of Object.keys(batch)) if ((meta[k] ?? 0) <= batch[k].t) dirty.delete(k);
+        saveDirty();
+        batch = {};
+        size = 0;
+      };
+      for (const k of keys) {
+        const v = ls().getItem(k);
+        const len = (v?.length ?? 0) + k.length + 40;
+        if (size + len > MAX_BATCH_CHARS) await flush();
+        batch[k] = { t: meta[k] ?? Date.now(), v };
+        size += len;
+      }
+      await flush();
+      setStatus('idle');
+    } catch (e) {
+      setStatus('error', e instanceof Error ? e.message : String(e));
+    } finally {
+      pushing = null;
+    }
+  })();
+  return pushing;
+}
+
+/** Takes newer items from the cloud and queues local ones the cloud lacks. Returns the keys that changed here. */
+async function pull(): Promise<string[]> {
+  if (!enabled()) return [];
+  setStatus('syncing');
+  try {
+    const { items } = (await call('GET')) as { items: Record<string, { t: number; v: string | null }> };
+    const changed: string[] = [];
+    applying = true;
+    try {
+      for (const [k, it] of Object.entries(items ?? {})) {
+        if (!isSyncedKey(k) || dirty.has(k)) continue;
+        if (it.t > (meta[k] ?? 0)) {
+          if (it.v === null) rawRemove.call(ls(), k);
+          else rawSet.call(ls(), k, it.v);
+          meta[k] = it.t;
+          changed.push(k);
+        }
+      }
+    } finally {
+      applying = false;
+    }
+    // What only this browser has (a first sync, or edits made offline) goes up.
+    for (let i = 0; i < ls().length; i++) {
+      const k = ls().key(i);
+      if (!k || !isSyncedKey(k)) continue;
+      const remote = items?.[k];
+      if (!remote || (meta[k] ?? 0) > remote.t) {
+        if (!meta[k]) meta[k] = Date.now();
+        dirty.add(k);
+      }
+    }
+    saveMeta();
+    saveDirty();
+    setStatus('idle');
+    void push();
+    return changed;
+  } catch (e) {
+    setStatus('error', e instanceof Error ? e.message : String(e));
+    return [];
+  }
+}
+
+/** Another device's chart position alone is no reason to reload this one. */
+const worthReload = (keys: string[]) => keys.some((k) => !/^kandle:(layout|multichart)$/.test(k));
+
+/**
+ * Starts sync before the app reads local storage, so it opens with the latest charts. Waits at
+ * most `waitMs` for the cloud; a slow network just means this session starts from local data.
+ */
+export async function startSync(waitMs = 4000): Promise<void> {
+  meta = readJson<Record<string, number>>(META_KEY, {});
+  dirty = new Set(readJson<string[]>(DIRTY_KEY, []));
+  watchStorage();
+  if (!enabled()) {
+    setStatus('off');
+    return;
+  }
+  await Promise.race([pull(), new Promise((r) => setTimeout(r, waitMs))]);
+  // Back in the tab: take what other devices changed meanwhile, reloading when this chart changed.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      void push();
+      return;
+    }
+    void pull().then((keys) => {
+      if (worthReload(keys)) window.location.reload();
+    });
+  });
+  window.addEventListener('pagehide', () => void push());
+  window.addEventListener('online', () => void push());
+}
+
+/** Topbar button: cloud state, and the dialog to turn sync on or sync now. */
+export function createSyncButton(): HTMLElement {
+  const btn = h('button', { class: 'icon-btn sync-btn', 'aria-label': '클라우드 동기화' }) as HTMLButtonElement;
+  const paint = () => {
+    const icons: Record<Status, string> = { off: '☁︎', idle: '☁︎', syncing: '⟳', error: '⚠' };
+    btn.textContent = icons[status];
+    btn.classList.toggle('on', status === 'idle' || status === 'syncing');
+    btn.classList.toggle('err', status === 'error');
+    btn.title =
+      status === 'off'
+        ? '클라우드 동기화 꺼짐 (눌러서 켜기)'
+        : status === 'error'
+          ? `동기화 오류: ${lastError}`
+          : status === 'syncing'
+            ? '동기화 중…'
+            : `동기화됨 ${lastSynced ? new Date(lastSynced).toLocaleTimeString() : ''}`;
+  };
+  listeners.add(paint);
+  paint();
+  btn.addEventListener('click', () => openSyncDialog());
+  return btn;
+}
+
+function openSyncDialog(): void {
+  const modal = createModal('클라우드 동기화', {
+    className: 'modal-small',
+    onClose: () => {
+      listeners.delete(paint);
+      modal.root.remove();
+    },
+  });
+  const pass = h('input', { class: 'text-input', type: 'password', placeholder: '접속 비밀번호 (SCANDLE_PASSCODE)', autocomplete: 'off' }) as HTMLInputElement;
+  pass.value = syncPasscode() ?? '';
+  const state = h('p', { class: 'small' });
+  const paint = () => {
+    state.textContent =
+      status === 'off'
+        ? '꺼져 있습니다.'
+        : status === 'error'
+          ? `오류: ${lastError}`
+          : status === 'syncing'
+            ? '동기화 중…'
+            : `켜져 있습니다. 마지막 동기화 ${lastSynced ? new Date(lastSynced).toLocaleString() : '-'}`;
+  };
+  listeners.add(paint);
+  paint();
+  const turnOn = async () => {
+    const value = pass.value.trim();
+    if (!value) return;
+    const current = readJson<Record<string, string>>(PASS_KEY, {});
+    rawSet.call(ls(), PASS_KEY, JSON.stringify({ ...current, passcode: value }));
+    rawRemove.call(ls(), OFF_KEY);
+    const keys = await pull();
+    if (status === 'idle' && keys.length > 0) {
+      state.textContent = '다른 기기의 차트를 받았습니다. 새로고침합니다…';
+      setTimeout(() => window.location.reload(), 800);
+    }
+  };
+  modal.body.append(
+    h('p', { class: 'muted small' }, '드로잉·폴더·관심종목·설정·불러온 CSV를 내 Vercel 저장소에 올려, 다른 브라우저와 휴대폰에서도 같은 차트를 봅니다. 한투에 넣은 접속 비밀번호와 같은 비밀번호입니다. API 키는 올리지 않습니다.'),
+    pass,
+    state,
+    h(
+      'div',
+      { class: 'modal-actions' },
+      ...(enabled()
+        ? [
+            h('button', {
+              class: 'btn btn-ghost',
+              onclick: () => {
+                rawSet.call(ls(), OFF_KEY, '1');
+                setStatus('off');
+              },
+            }, '끄기'),
+            h('button', { class: 'btn btn-primary', onclick: () => void turnOn() }, '지금 동기화'),
+          ]
+        : [h('button', { class: 'btn btn-primary', onclick: () => void turnOn() }, '켜기')]),
+    ),
+  );
+  modal.open();
+  pass.focus();
+}

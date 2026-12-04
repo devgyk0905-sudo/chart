@@ -2034,3 +2034,15 @@ kbd {
 .ot-groupbar span {
   flex: 1;
 }
+
+/* Cloud sync button */
+.sync-btn {
+  font-size: 15px;
+  color: var(--muted);
+}
+.sync-btn.on {
+  color: var(--accent);
+}
+.sync-btn.err {
+  color: #f23645;
+}

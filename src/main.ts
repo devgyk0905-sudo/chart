@@ -8,6 +8,7 @@ import { openSharedView, type SharedView } from './share/view';
 import { browserStorage, type KeyValueStorage } from './store/layout';
 import { h } from './ui/dom';
 import { watchForUpdates } from './update';
+import { startSync } from './sync';
 
 const root = document.getElementById('app');
 if (!root) throw new Error('Missing #app element');
@@ -64,7 +65,10 @@ if (embed.embed) {
   showFramed(root);
 } else {
   const storage = browserStorage();
-  openLink(storage)
+  // Cloud sync first, so the app opens with the charts saved on other devices.
+  startSync()
+    .catch(() => undefined)
+    .then(() => openLink(storage))
     .then(async ({ view, error }) => {
       const app = new App(root, view?.storage ?? storage, view);
       await app.start();

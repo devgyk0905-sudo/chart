@@ -14,6 +14,7 @@ import { ObjectTree, TREE_ICONS } from './ui/objectTree';
 import { CHART_TYPE_LABELS, nextChartType, parseChartStyleChange, type ChartStyle } from './chart/chartStyle';
 import { applyChartType, applyPriceScale, registerChartTypes } from './chart/chartStyleRender';
 import { SOURCES, cachedSymbols, getSource, loadSymbols } from './data/sources';
+import { createSyncButton } from './sync';
 import { backfillFor, setBackfill } from './data/backfill';
 import { SeriesFeeds } from './data/feeds';
 import { CSV_SOURCE_ID, csvStore } from './data/csv';
@@ -2098,6 +2099,7 @@ export class App {
     const status = this.root.querySelector('.topbar .status');
     const button = createDataSourcesButton();
     status?.before(button);
+    status?.before(createSyncButton());
     this.topbar.add({ id: 'data', el: button });
     keyStore().onChange((sourceId) => {
       if (sourceId === this.layout.source) this.chart.resetData();
