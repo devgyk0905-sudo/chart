@@ -53,6 +53,9 @@ const SECTION_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none
 
 const newSectionId = () => `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 
+const EXPORT_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg>';
+const IMPORT_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg>';
+
 /** The watchlist column on the right of the charts, and its topbar button. */
 export function createWatchlistPanel(options: WatchlistPanelOptions) {
   const { controller } = options;
@@ -72,6 +75,30 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
       else options.toast(`${item.symbol} is already in the watchlist`);
     },
   });
+  const exportList = () => {
+    const data = { app: 's.candle', kind: 'watchlist', exportedAt: new Date().toISOString(), ...controller.exportConfig() };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const a = h('a', { href: URL.createObjectURL(blob), download: `관심종목-${new Date().toISOString().slice(0, 10)}.json` }) as HTMLAnchorElement;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  const importList = () => {
+    const input = h('input', { type: 'file', accept: '.json,application/json' }) as HTMLInputElement;
+    input.addEventListener('change', async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      try {
+        const raw = JSON.parse(await file.text());
+        if (!window.confirm(`지금 관심종목을 '${file.name}'의 목록으로 바꿉니다. 계속할까요?`)) return;
+        const n = controller.importConfig(raw);
+        if (n > 0) options.toast(`관심종목 ${n}개를 불러왔습니다`);
+        else options.toast('불러올 종목이 없습니다', 'error');
+      } catch {
+        options.toast('관심종목 파일을 읽지 못했습니다', 'error');
+      }
+    });
+    input.click();
+  };
   const root = h(
     'aside',
     { class: 'wl-panel', 'aria-label': 'Watchlist', hidden: !controller.open },
@@ -82,6 +109,8 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
       addCurrent,
       h('button', { class: 'icon-btn tiny', title: '섹션 추가', 'aria-label': '섹션 추가', html: SECTION_ICON, onclick: () => void addSection() }),
       h('button', { class: 'icon-btn tiny', title: 'Search for a symbol to add', 'aria-label': 'Search for a symbol to add', html: ICONS.search, onclick: () => options.search() }),
+      h('button', { class: 'icon-btn tiny', title: '관심종목 파일로 내보내기 (기록·백업)', 'aria-label': '관심종목 내보내기', html: EXPORT_ICON, onclick: () => exportList() }),
+      h('button', { class: 'icon-btn tiny', title: '관심종목 파일 불러오기 (지금 목록을 바꿉니다)', 'aria-label': '관심종목 불러오기', html: IMPORT_ICON, onclick: () => importList() }),
       h('button', { class: 'icon-btn tiny', title: 'Hide watchlist (Alt+W)', 'aria-label': 'Hide watchlist', html: ICONS.close, onclick: () => controller.setOpen(false) }),
     ),
     h('div', { class: 'wl-cols muted' }, h('span', {}, '심볼'), h('span', {}, '현재가'), h('span', { title: '목록 아래 설명 참고' }, '변동')),

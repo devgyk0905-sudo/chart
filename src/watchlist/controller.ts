@@ -3,7 +3,7 @@ import { computeChange, type Ticker, type TickerFeed } from '../data/tickers';
 import type { TimeframeId } from '../data/timeframes';
 import type { DataSource, StreamStatus } from '../data/types';
 import type { KeyValueStorage } from '../store/layout';
-import { addItem, itemKey, loadWatchlist, moveItem, removeItem, saveWatchlist, type WatchItem, type WatchlistConfig, type WatchSection } from './store';
+import { addItem, itemKey, loadWatchlist, moveItem, removeItem, saveWatchlist, type WatchItem, type WatchlistConfig, type WatchSection, sanitizeWatchlist } from './store';
 
 /**
  * What a row's change is measured against.
@@ -189,6 +189,24 @@ export class WatchlistController {
     };
     this.persist();
     this.emit();
+  }
+
+  /** The whole list as a file-friendly object (for 내보내기). */
+  exportConfig(): WatchlistConfig {
+    return JSON.parse(JSON.stringify(this.config)) as WatchlistConfig;
+  }
+
+  /** Replaces the whole list, keeping the panel open state. Returns how many rows were taken. */
+  importConfig(raw: unknown): number {
+    const next = sanitizeWatchlist(raw, (id) => !!this.deps.source(id));
+    if (next.items.length === 0) return 0;
+    this.config = { ...next, open: this.config.open };
+    this.quotes.clear();
+    this.polledAt.clear();
+    this.persist();
+    this.sync();
+    this.emit();
+    return next.items.length;
   }
 
   move(from: number, to: number): void {
