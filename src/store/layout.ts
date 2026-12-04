@@ -35,6 +35,8 @@ export interface DrawingRecord {
   hideOn?: string[];
   /** Cannot be moved until unlocked. */
   locked?: boolean;
+  /** Fibonacci levels spaced by ratio (log scale) instead of by price. */
+  fibLog?: boolean;
 }
 
 /** A folder in the object tree, per symbol. */
@@ -163,6 +165,7 @@ export function sanitizeDrawings(raw: unknown): DrawingRecord[] {
       if (kinds.length > 0) record.hideOn = [...new Set(kinds)];
     }
     if (r.locked === true) record.locked = true;
+    if (r.fibLog === true) record.fibLog = true;
     out.push(record);
   }
   return out;

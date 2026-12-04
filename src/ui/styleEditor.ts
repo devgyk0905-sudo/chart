@@ -17,6 +17,8 @@ export interface StyleEditResult {
   hideOn: string[];
   /** Use this look for new drawings of the same tool. */
   makeDefault: boolean;
+  /** Fibonacci levels by ratio (log scale); only for Fibonacci tools. */
+  fibLog?: boolean;
 }
 
 export const TIMEFRAME_KINDS: ReadonlyArray<{ id: string; label: string }> = [
@@ -105,7 +107,7 @@ function toLocalInput(ts: number): string {
 export function editDrawingStyle(
   name: string,
   style: DrawingStyle,
-  extra: { levels?: number[]; text?: string; points?: DrawingPointValue[]; hideOn?: string[]; precision?: number },
+  extra: { levels?: number[]; text?: string; points?: DrawingPointValue[]; hideOn?: string[]; precision?: number; fibLog?: boolean },
 ): Promise<StyleEditResult | null> {
   const caps = styleCaps(name);
   let s: DrawingStyle = { ...style };
@@ -115,6 +117,7 @@ export function editDrawingStyle(
   let levelsText = (extra.levels ?? []).join(', ');
   let text = extra.text ?? '';
   let makeDefault = true;
+  let fibLog = extra.fibLog ?? false;
 
   return new Promise((resolve) => {
     let settled = false;
@@ -184,6 +187,7 @@ export function editDrawingStyle(
         ta.value = levelsText;
         ta.addEventListener('input', () => (levelsText = ta.value));
         rows.push(h('div', { class: 'se-row col' }, h('span', { class: 'se-label' }, '레벨 (쉼표로 구분)'), ta));
+        rows.push(h('div', { class: 'se-row' }, h('span', { class: 'se-label' }, '계산 방식'), check('로그 스케일 기준 레벨 (TradingView와 같음)', fibLog, (v) => (fibLog = v))));
       }
       rows.push(check('이 설정을 새로 그리는 같은 도구에도 적용', makeDefault, (v) => (makeDefault = v)));
       return rows;
@@ -302,7 +306,7 @@ export function editDrawingStyle(
                 }
                 levels = parsed;
               }
-              finish({ style: s, levels, text: caps.text ? text.trim() : undefined, points: points.length ? points : undefined, hideOn: [...hideOn], makeDefault });
+              finish({ style: s, levels, text: caps.text ? text.trim() : undefined, points: points.length ? points : undefined, hideOn: [...hideOn], makeDefault, fibLog: caps.levels ? fibLog : undefined });
             },
           },
           '확인',

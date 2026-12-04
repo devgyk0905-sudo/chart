@@ -100,6 +100,25 @@ export function defaultFibLevels(): number[] {
   return [...STANDARD_FIB_LEVELS];
 }
 
+const FIB_LOG_KEY = 'kandle.fib.log';
+
+/** New Fibonacci drawings use log-based levels unless the user turned that off. */
+export function defaultFibLog(): boolean {
+  try {
+    return window.localStorage.getItem(FIB_LOG_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+export function saveDefaultFibLog(on: boolean): void {
+  try {
+    window.localStorage.setItem(FIB_LOG_KEY, on ? '1' : '0');
+  } catch {
+    /* storage unavailable */
+  }
+}
+
 export const STANDARD_FIB_EXT_LEVELS: readonly number[] = [0, 0.382, 0.618, 1, 1.272, 1.618, 2, 2.618];
 const FIB_EXT_DEFAULTS_KEY = 'kandle.fibext.levels';
 
@@ -251,11 +270,14 @@ export function registerCustomOverlays(): void {
       ];
       const levels = (overlay.extendData as { levels?: number[] } | undefined)?.levels ?? defaultFibLevels();
       const FIB_LEVELS: Array<[number, string]> = levels.map((l, i) => [l, fibColor(l, i)]);
+      // Log-based levels (TradingView's "fib levels based on log scale") space the levels by ratio, not by price.
+      const logBased = !!(overlay.extendData as { fibLog?: boolean } | undefined)?.fibLog && v1 > 0 && v2 > 0;
+      const priceAt = (lv: number) => (logBased ? Math.exp(Math.log(v2) + (Math.log(v1) - Math.log(v2)) * lv) : v2 + (v1 - v2) * lv);
       FIB_LEVELS.forEach(([level, color], i) => {
         // Level 0 sits at the second point (the move's end), level 1 at the first.
         // Prices are spaced evenly; their position comes from the axis, so a log scale puts them where the price is.
-        const value = v2 + (v1 - v2) * level;
-        const yOf = (lv: number) => (yAxis ? yAxis.convertToPixel(v2 + (v1 - v2) * lv) : b.y + (a.y - b.y) * lv);
+        const value = priceAt(level);
+        const yOf = (lv: number) => (yAxis ? yAxis.convertToPixel(priceAt(lv)) : b.y + (a.y - b.y) * lv);
         const y = yOf(level);
         const next = FIB_LEVELS[i + 1];
         if (next) {
@@ -437,7 +459,8 @@ export function registerCustomOverlays(): void {
       const precision = chart.getSymbol()?.pricePrecision ?? 2;
       const levels = (overlay.extendData as { levels?: number[] } | undefined)?.levels ?? defaultFibExtLevels();
       const startX = Math.min(c.x, b.x);
-      const rows = levels.map((level, i) => ({ level, value: v3 + (v2 - v1) * level, color: fibColor(level, i) }));
+      const logBased = !!(overlay.extendData as { fibLog?: boolean } | undefined)?.fibLog && v1 > 0 && v2 > 0 && v3 > 0;
+      const rows = levels.map((level, i) => ({ level, value: logBased ? v3 * Math.pow(v2 / v1, level) : v3 + (v2 - v1) * level, color: fibColor(level, i) }));
       rows.forEach((row, i) => {
         const y = yAxis.convertToPixel(row.value);
         const next = rows[i + 1];

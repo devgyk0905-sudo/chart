@@ -2,7 +2,7 @@ import { init, type Chart, type DeepPartial, type Overlay, type OverlayEvent, ty
 import { APP } from './config';
 import { createDataLoader } from './chart/loader';
 import { getIndicatorDef, registerCustomIndicators } from './chart/indicators';
-import { DRAWING_TOOLS, defaultFibExtLevels, defaultFibLevels, registerCustomOverlays, saveDefaultFibExtLevels, saveDefaultFibLevels } from './chart/overlays';
+import { DRAWING_TOOLS, defaultFibExtLevels, defaultFibLevels, defaultFibLog, saveDefaultFibLog, registerCustomOverlays, saveDefaultFibExtLevels, saveDefaultFibLevels } from './chart/overlays';
 import { defaultStyle, resolveStyle, saveDefaultStyle, type DrawingStyle } from './chart/drawingStyle';
 import { editDrawingStyle } from './ui/styleEditor';
 import { DrawbarGroups, FavoritesBar } from './ui/drawbarGroups';
@@ -53,6 +53,7 @@ interface DrawingExt {
   style?: DrawingStyle;
   hideOn?: string[];
   locked?: boolean;
+  fibLog?: boolean;
 }
 
 const ICON_LOCK = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
@@ -705,10 +706,12 @@ export class App {
     let changed = false;
     if (overlay.name === 'fibRetracement' && !ext.levels) {
       ext.levels = defaultFibLevels();
+      ext.fibLog = defaultFibLog();
       changed = true;
     }
     if (overlay.name === 'fibExtension' && !ext.levels) {
       ext.levels = defaultFibExtLevels();
+      ext.fibLog = defaultFibLog();
       changed = true;
     }
     if (STYLED.has(overlay.name) && !ext.style) {
@@ -735,6 +738,7 @@ export class App {
         .map((p) => ({ timestamp: p.timestamp as number, value: p.value as number })),
       hideOn: ext.hideOn,
       precision: this.meta?.pricePrecision,
+      fibLog: ext.fibLog,
     });
     if (!result) return;
     if (name === 'textNote' && result.text === '') {
@@ -743,10 +747,12 @@ export class App {
     }
     const next: DrawingExt = { ...ext, style: result.style, hideOn: result.hideOn.length > 0 ? result.hideOn : undefined };
     if (result.levels) next.levels = result.levels;
+    if (result.fibLog !== undefined) next.fibLog = result.fibLog || undefined;
     if (name === 'textNote' && result.text) next.text = result.text;
     if (result.makeDefault) {
       saveDefaultStyle(name, result.style);
       if (result.levels && name === 'fibRetracement') saveDefaultFibLevels(result.levels);
+      if (result.fibLog !== undefined) saveDefaultFibLog(result.fibLog);
       if (result.levels && name === 'fibExtension') saveDefaultFibExtLevels(result.levels);
     }
     this.chart.overrideOverlay({ id, extendData: next, ...(result.points ? { points: result.points } : {}) });
@@ -797,6 +803,7 @@ export class App {
         if (ext.style) record.style = ext.style;
         if (ext.hideOn && ext.hideOn.length > 0) record.hideOn = ext.hideOn;
         if (ext.locked) record.locked = true;
+        if (ext.fibLog) record.fibLog = true;
         return record;
       });
   }
@@ -967,8 +974,8 @@ export class App {
         groupId: DRAWINGS_GROUP,
         points: r.points,
         extendData:
-          r.text || r.hidden || r.folder || r.levels || r.style || r.hideOn || r.locked
-            ? { text: r.text, hidden: r.hidden, folder: r.folder, levels: r.levels, style: r.style, hideOn: r.hideOn, locked: r.locked }
+          r.text || r.hidden || r.folder || r.levels || r.style || r.hideOn || r.locked || r.fibLog
+            ? { text: r.text, hidden: r.hidden, folder: r.folder, levels: r.levels, style: r.style, hideOn: r.hideOn, locked: r.locked, fibLog: r.fibLog }
             : undefined,
         visible: this.drawingVisible(r),
         lock: this.allLocked || !!r.locked,
