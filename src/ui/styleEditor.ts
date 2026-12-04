@@ -1,4 +1,4 @@
-import { DRAWING_TOOLS, parseFibLevels } from '../chart/overlays';
+import { DRAWING_TOOLS, parseFibLevels, type FibSlot } from '../chart/overlays';
 import { WAVE_DEGREES, sanitizeStyle, styleCaps, type DrawingStyle, type LineDash, type WaveDegree } from '../chart/drawingStyle';
 import { h } from './dom';
 import { createModal, promptText } from './modal';
@@ -19,6 +19,8 @@ export interface StyleEditResult {
   makeDefault: boolean;
   /** Fibonacci levels by ratio (log scale); only for Fibonacci tools. */
   fibLog?: boolean;
+  /** Fibonacci level grid (TradingView's 24 slots). */
+  fibSlots?: FibSlot[];
 }
 
 export const TIMEFRAME_KINDS: ReadonlyArray<{ id: string; label: string }> = [
@@ -107,7 +109,7 @@ function toLocalInput(ts: number): string {
 export function editDrawingStyle(
   name: string,
   style: DrawingStyle,
-  extra: { levels?: number[]; text?: string; points?: DrawingPointValue[]; hideOn?: string[]; precision?: number; fibLog?: boolean },
+  extra: { levels?: number[]; text?: string; points?: DrawingPointValue[]; hideOn?: string[]; precision?: number; fibLog?: boolean; fibSlots?: FibSlot[] },
 ): Promise<StyleEditResult | null> {
   const caps = styleCaps(name);
   let s: DrawingStyle = { ...style };
@@ -118,6 +120,8 @@ export function editDrawingStyle(
   let text = extra.text ?? '';
   let makeDefault = true;
   let fibLog = extra.fibLog ?? false;
+  const slots: FibSlot[] = (extra.fibSlots ?? []).map((x) => ({ ...x }));
+  const isFib = caps.levels && slots.length > 0;
 
   return new Promise((resolve) => {
     let settled = false;
@@ -132,7 +136,75 @@ export function editDrawingStyle(
     const panel = h('div', { class: 'se-form' });
     const error = h('p', { class: 'se-error', hidden: true });
 
+    const select = <T extends string | number>(options: Array<[T, string]>, value: T, onChange: (v: T) => void) => {
+      const el = h('select', { class: 'text-input se-select' }, ...options.map(([v, t]) => h('option', { value: String(v), selected: v === value }, t))) as HTMLSelectElement;
+      el.addEventListener('change', () => onChange(options.find(([v]) => String(v) === el.value)![0]));
+      return el;
+    };
+    const colorInput = (value: string, onChange: (v: string) => void, title = '') => {
+      const el = h('input', { type: 'color', class: 'se-color', value, title }) as HTMLInputElement;
+      el.addEventListener('input', () => onChange(el.value));
+      return el;
+    };
+    const dashSelect = (value: LineDash, onChange: (v: LineDash) => void) => select<LineDash>([['solid', '실선'], ['dashed', '파선'], ['dotted', '점선']], value, onChange);
+
+    /** TradingView's 피보나치 모습 tab. */
+    const fibTab = (): HTMLElement[] => {
+      const rows: HTMLElement[] = [];
+      const own = style as DrawingStyle & { oneColor?: boolean };
+      if (s.oneColor === undefined) s.oneColor = own.oneColor ?? false;
+      rows.push(h('div', { class: 'se-row' }, check('트렌드라인', s.trend !== false, (v) => (s.trend = v)), h('div', { class: 'se-inline' }, colorInput(s.trendColor ?? '#8a929e', (v) => (s.trendColor = v)), dashSelect(s.trendDash ?? 'dashed', (v) => (s.trendDash = v)))));
+      rows.push(h('div', { class: 'se-row' }, h('span', { class: 'se-label' }, '레벨 라인'), h('div', { class: 'se-inline' }, select<number>([[1, '1px'], [2, '2px'], [3, '3px'], [4, '4px']], s.width ?? 1, (v) => (s.width = v)), dashSelect(s.dash ?? 'solid', (v) => (s.dash = v)))));
+      const ext = s.extendLeft && s.extendRight ? 'both' : s.extendLeft ? 'left' : s.extendRight ? 'right' : 'none';
+      rows.push(h('div', { class: 'se-row' }, h('span', { class: 'se-label' }, '확장'), select<string>([['none', '늘리지 않기'], ['right', '라인 오른쪽 늘리기'], ['left', '라인 왼쪽 늘리기'], ['both', '양쪽 늘리기']], ext, (v) => {
+        s.extendLeft = v === 'left' || v === 'both';
+        s.extendRight = v === 'right' || v === 'both';
+      })));
+      const grid = h('div', { class: 'fib-grid' });
+      const paintGrid = () => {
+        grid.replaceChildren(
+          ...slots.map((slot, i) => {
+            const on = h('input', { type: 'checkbox', checked: slot.on }) as HTMLInputElement;
+            const num = h('input', { class: 'text-input fib-num', type: 'number', step: 'any', value: String(slot.level), disabled: !slot.on }) as HTMLInputElement;
+            const col = colorInput(slot.color, (v) => (slot.color = v));
+            col.disabled = !slot.on;
+            on.addEventListener('change', () => {
+              slot.on = on.checked;
+              num.disabled = col.disabled = !on.checked;
+            });
+            num.addEventListener('input', () => {
+              const v = Number(num.value);
+              if (num.value !== '' && Number.isFinite(v)) slot.level = v;
+            });
+            return h('div', { class: 'fib-cell', dataset: { i: String(i) } }, on, num, col);
+          }),
+          h('button', { class: 'btn btn-ghost btn-tiny', onclick: () => { slots.push({ level: 0, on: true, color: '#787b86' }); paintGrid(); } }, '+ 레벨 추가'),
+        );
+      };
+      paintGrid();
+      rows.push(grid);
+      rows.push(h('div', { class: 'se-row' }, check('한가지 색만 쓰기', !!s.oneColor, (v) => (s.oneColor = v)), colorInput(s.color ?? '#ffffff', (v) => (s.color = v))));
+      const range = h('input', { type: 'range', min: 0, max: 100, step: 1, value: String(s.fillOpacity ?? 6), class: 'se-range' }) as HTMLInputElement;
+      const out = h('span', { class: 'se-range-val' }, `${s.fillOpacity ?? 6}%`);
+      range.addEventListener('input', () => {
+        s.fillOpacity = Number(range.value);
+        out.textContent = `${range.value}%`;
+      });
+      rows.push(h('div', { class: 'se-row' }, check('배경', s.background !== false, (v) => (s.background = v)), h('div', { class: 'se-range-wrap' }, range, out)));
+      rows.push(check('리버스', !!s.reverse, (v) => (s.reverse = v)));
+      rows.push(check('가격', s.showPrices !== false, (v) => (s.showPrices = v)));
+      rows.push(h('div', { class: 'se-row' }, check('레벨', s.showLevels !== false, (v) => (s.showLevels = v)), select<'value' | 'percent'>([['value', '밸류'], ['percent', '퍼센트']], s.levelFormat ?? 'value', (v) => (s.levelFormat = v))));
+      rows.push(h('div', { class: 'se-row' }, h('span', { class: 'se-label' }, '라벨'), h('div', { class: 'se-inline' },
+        select<'left' | 'center' | 'right'>([['left', '왼쪽'], ['center', '센터'], ['right', '오른쪽']], s.labelH ?? 'left', (v) => (s.labelH = v)),
+        select<'top' | 'middle' | 'bottom'>([['top', '위'], ['middle', '미들'], ['bottom', '아래']], s.labelV ?? 'top', (v) => (s.labelV = v)))));
+      rows.push(h('div', { class: 'se-row' }, h('span', { class: 'se-label' }, '폰트 크기'), select<number>([10, 11, 12, 14, 16, 20, 24].map((n) => [n, String(n)] as [number, string]), s.fontSize ?? 11, (v) => (s.fontSize = v))));
+      rows.push(check('로그 스케일에 따른 피보나치 레벨', fibLog, (v) => (fibLog = v)));
+      rows.push(check('이 설정을 새로 그리는 같은 도구에도 적용', makeDefault, (v) => (makeDefault = v)));
+      return rows;
+    };
+
     const styleTab = (): HTMLElement[] => {
+      if (isFib) return fibTab();
       const rows: HTMLElement[] = [];
       if (caps.text) {
         const ta = h('textarea', { class: 'text-input', rows: 2, maxlength: 280 }) as HTMLTextAreaElement;
@@ -296,7 +368,15 @@ export function editDrawingStyle(
             class: 'btn btn-primary',
             onclick: () => {
               let levels: number[] | undefined;
-              if (caps.levels) {
+              if (isFib) {
+                levels = slots.filter((x) => x.on).map((x) => x.level).sort((a, b) => a - b);
+                if (levels.length === 0) {
+                  error.textContent = '레벨을 하나 이상 켜 주세요.';
+                  error.hidden = false;
+                  showTab('style');
+                  return;
+                }
+              } else if (caps.levels) {
                 const parsed = parseFibLevels(levelsText);
                 if (!parsed) {
                   error.textContent = '레벨을 숫자로 입력해 주세요. 예: 0, 0.382, 0.5, 0.618, 1, 1.618';
@@ -306,7 +386,7 @@ export function editDrawingStyle(
                 }
                 levels = parsed;
               }
-              finish({ style: s, levels, text: caps.text ? text.trim() : undefined, points: points.length ? points : undefined, hideOn: [...hideOn], makeDefault, fibLog: caps.levels ? fibLog : undefined });
+              finish({ style: s, levels, text: caps.text ? text.trim() : undefined, points: points.length ? points : undefined, hideOn: [...hideOn], makeDefault, fibLog: caps.levels ? fibLog : undefined, fibSlots: isFib ? slots : undefined });
             },
           },
           '확인',

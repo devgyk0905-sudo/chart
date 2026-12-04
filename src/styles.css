@@ -2108,3 +2108,35 @@ kbd {
 .legend-btn.on {
   color: #f7c948;
 }
+
+/* Fibonacci level grid in the drawing settings */
+.fib-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 14px;
+  margin: 6px 0 10px;
+}
+.fib-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.fib-cell .fib-num {
+  width: 100%;
+  min-width: 0;
+}
+.fib-cell input:disabled {
+  opacity: 0.4;
+}
+.se-inline {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.se-inline .se-select {
+  min-width: 96px;
+}
+.se-modal .modal-body {
+  max-height: 80vh;
+  overflow: auto;
+}

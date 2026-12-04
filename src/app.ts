@@ -2,7 +2,7 @@ import { init, type Chart, type DeepPartial, type Overlay, type OverlayEvent, ty
 import { APP } from './config';
 import { createDataLoader } from './chart/loader';
 import { getIndicatorDef, registerCustomIndicators } from './chart/indicators';
-import { DRAWING_TOOLS, defaultFibExtLevels, defaultFibLevels, defaultFibLog, saveDefaultFibLog, registerCustomOverlays, saveDefaultFibExtLevels, saveDefaultFibLevels, setSelectedOverlay, channelMoveStart, channelMoving } from './chart/overlays';
+import { DRAWING_TOOLS, defaultFibExtLevels, defaultFibLevels, defaultFibLog, saveDefaultFibLog, registerCustomOverlays, saveDefaultFibExtLevels, saveDefaultFibLevels, saveDefaultFibSlots, slotsOf, defaultFibSlots, type FibSlot, setSelectedOverlay, channelMoveStart, channelMoving } from './chart/overlays';
 import { defaultStyle, resolveStyle, saveDefaultStyle, type DrawingStyle } from './chart/drawingStyle';
 import { editDrawingStyle } from './ui/styleEditor';
 import { DrawbarGroups, FavoritesBar } from './ui/drawbarGroups';
@@ -62,6 +62,7 @@ interface DrawingExt {
   hideOn?: string[];
   locked?: boolean;
   fibLog?: boolean;
+  fibSlots?: FibSlot[];
 }
 
 const ICON_LOCK = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
@@ -932,14 +933,12 @@ export class App {
     }
     const ext = { ...((this.chart.getOverlays({ id: overlay.id })[0]?.extendData ?? overlay.extendData ?? {}) as DrawingExt) };
     let changed = false;
-    if (overlay.name === 'fibRetracement' && !ext.levels) {
-      ext.levels = defaultFibLevels();
+    if ((overlay.name === 'fibRetracement' || overlay.name === 'fibExtension') && !ext.levels && !ext.fibSlots) {
+      // New Fibonacci drawings take the saved level grid and look (TradingView's 기본 설정).
+      ext.fibSlots = defaultFibSlots(overlay.name);
+      ext.levels = ext.fibSlots.filter((x) => x.on).map((x) => x.level).sort((a, b) => a - b);
       ext.fibLog = defaultFibLog();
-      changed = true;
-    }
-    if (overlay.name === 'fibExtension' && !ext.levels) {
-      ext.levels = defaultFibExtLevels();
-      ext.fibLog = defaultFibLog();
+      if (!ext.style) ext.style = defaultStyle(overlay.name);
       changed = true;
     }
     if (STYLED.has(overlay.name) && !ext.style) {
@@ -967,6 +966,7 @@ export class App {
       hideOn: ext.hideOn,
       precision: this.meta?.pricePrecision,
       fibLog: ext.fibLog,
+      fibSlots: name === 'fibRetracement' || name === 'fibExtension' ? slotsOf(name, ext) : undefined,
     });
     if (!result) return;
     if (name === 'textNote' && result.text === '') {
@@ -976,12 +976,14 @@ export class App {
     const next: DrawingExt = { ...ext, style: result.style, hideOn: result.hideOn.length > 0 ? result.hideOn : undefined };
     if (result.levels) next.levels = result.levels;
     if (result.fibLog !== undefined) next.fibLog = result.fibLog || undefined;
+    if (result.fibSlots) next.fibSlots = result.fibSlots;
     if (name === 'textNote' && result.text) next.text = result.text;
     if (result.makeDefault) {
       saveDefaultStyle(name, result.style);
       if (result.levels && name === 'fibRetracement') saveDefaultFibLevels(result.levels);
       if (result.fibLog !== undefined) saveDefaultFibLog(result.fibLog);
       if (result.levels && name === 'fibExtension') saveDefaultFibExtLevels(result.levels);
+      if (result.fibSlots) saveDefaultFibSlots(name, result.fibSlots);
     }
     this.setExtendData(id, next);
     if (result.points) this.chart.overrideOverlay({ id, points: result.points });

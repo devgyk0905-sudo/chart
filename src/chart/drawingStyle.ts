@@ -14,6 +14,22 @@ export interface DrawingStyle {
   extendRight?: boolean;
   middle?: boolean;
   degree?: WaveDegree;
+  // Fibonacci (TradingView's 모습 tab)
+  /** Paint every level with `color` instead of each level's own colour. */
+  oneColor?: boolean;
+  /** Bands between levels, at fillOpacity. */
+  background?: boolean;
+  reverse?: boolean;
+  showPrices?: boolean;
+  showLevels?: boolean;
+  levelFormat?: 'value' | 'percent';
+  labelH?: 'left' | 'center' | 'right';
+  labelV?: 'top' | 'middle' | 'bottom';
+  fontSize?: number;
+  /** Dashed line joining the drawing's points. */
+  trend?: boolean;
+  trendColor?: string;
+  trendDash?: LineDash;
 }
 
 export interface StyleCaps {
@@ -45,6 +61,26 @@ export function styleCaps(name: string): StyleCaps {
   };
 }
 
+const FIB_BASE: DrawingStyle = {
+  color: '#ffffff',
+  oneColor: false,
+  width: 1,
+  dash: 'solid',
+  extendRight: true,
+  background: true,
+  fill: '#2962ff',
+  fillOpacity: 6,
+  showPrices: true,
+  showLevels: true,
+  levelFormat: 'value',
+  labelH: 'left',
+  labelV: 'top',
+  fontSize: 11,
+  trend: true,
+  trendColor: '#8a929e',
+  trendDash: 'dashed',
+};
+
 const BASE: Record<string, DrawingStyle> = {
   segment: { color: '#2962ff', width: 1, dash: 'solid' },
   parallelStraightLine: { color: '#2962ff', width: 1, dash: 'solid', fill: '#2962ff', fillOpacity: 12, middle: true },
@@ -62,8 +98,8 @@ const BASE: Record<string, DrawingStyle> = {
   curve: { color: '#2962ff', width: 1, dash: 'solid' },
   brush: { color: '#2962ff', width: 2, dash: 'solid' },
   // No colour of its own: each level keeps its own colour until the user picks one for the whole drawing.
-  fibRetracement: { width: 1, dash: 'solid', extendRight: true },
-  fibExtension: { width: 1, dash: 'solid', extendRight: true },
+  fibRetracement: FIB_BASE,
+  fibExtension: FIB_BASE,
   arrowUp: { color: '#22ab94' },
   arrowDown: { color: '#f23645' },
 };
@@ -108,6 +144,13 @@ export function sanitizeStyle(raw: unknown): DrawingStyle | undefined {
   if (r.dash === 'solid' || r.dash === 'dashed' || r.dash === 'dotted') s.dash = r.dash;
   if (typeof r.fillOpacity === 'number' && r.fillOpacity >= 0 && r.fillOpacity <= 100) s.fillOpacity = Math.round(r.fillOpacity);
   for (const k of ['extendLeft', 'extendRight', 'middle'] as const) if (typeof r[k] === 'boolean') s[k] = r[k] as boolean;
+  for (const k of ['oneColor', 'background', 'reverse', 'showPrices', 'showLevels', 'trend'] as const) if (typeof r[k] === 'boolean') s[k] = r[k] as boolean;
+  if (r.levelFormat === 'value' || r.levelFormat === 'percent') s.levelFormat = r.levelFormat;
+  if (r.labelH === 'left' || r.labelH === 'center' || r.labelH === 'right') s.labelH = r.labelH;
+  if (r.labelV === 'top' || r.labelV === 'middle' || r.labelV === 'bottom') s.labelV = r.labelV;
+  if (typeof r.fontSize === 'number' && r.fontSize >= 8 && r.fontSize <= 40) s.fontSize = Math.round(r.fontSize);
+  if (typeof r.trendColor === 'string' && HEX.test(r.trendColor)) s.trendColor = r.trendColor;
+  if (r.trendDash === 'solid' || r.trendDash === 'dashed' || r.trendDash === 'dotted') s.trendDash = r.trendDash;
   if (typeof r.degree === 'string' && ['plain', 'paren', 'circle', 'upper', 'lower'].includes(r.degree)) s.degree = r.degree as WaveDegree;
   return Object.keys(s).length > 0 ? s : undefined;
 }

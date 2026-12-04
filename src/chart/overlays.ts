@@ -278,9 +278,8 @@ function fibColor(level: number, i: number): string {
 }
 
 /**
- * Level lines, labels and bands of a Fibonacci drawing. With no colour chosen each level has its own
- * colour (TradingView's default); a colour picked for the drawing paints every level. Lines run
- * between the drawing's points unless extended left or right.
+ * Level lines, labels and bands of a Fibonacci drawing, styled like TradingView's 모습 tab: one
+ * colour or each level's own, background bands, label position and content, font size, extension.
  */
 function fibLevelFigures(
   name: string,
@@ -291,42 +290,136 @@ function fibLevelFigures(
   precision: number,
 ): OverlayFigure[] {
   const st = resolveStyle(name, ext);
-  const own = (ext as { style?: { color?: string; fill?: string; fillOpacity?: number } } | undefined)?.style;
+  const own = (ext as { style?: { color?: string; oneColor?: boolean } } | undefined)?.style;
+  const one = own?.oneColor ?? own?.color !== undefined;
   const left = st.extendLeft ? 0 : span.left;
   const right = st.extendRight ? width : span.right;
   const ls = lineStyles(st);
-  const hexA = (hex: string, a: number) => {
-    const n = parseInt(hex.slice(1), 16);
-    return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+  const toRgba = (c: string, a: number) => {
+    if (c.startsWith('#')) {
+      const n = parseInt(c.slice(1), 16);
+      return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+    }
+    return c.replace('rgb(', 'rgba(').replace(')', `, ${a})`);
   };
   const figures: OverlayFigure[] = [];
+  const opacity = (st.fillOpacity ?? 6) / 100;
+  const font = st.fontSize ?? 11;
   rows.forEach((row, i) => {
-    const color = own?.color ?? row.color;
+    const color = one ? (st.color ?? '#ffffff') : row.color;
     const next = rows[i + 1];
-    if (next) {
-      const band = own?.fill ? hexA(own.fill, (own.fillOpacity ?? 6) / 100) : color.startsWith('#') ? hexA(color, 0.06) : color.replace('rgb(', 'rgba(').replace(')', ', 0.06)');
-      if (!own?.fill || (own.fillOpacity ?? 6) > 0) {
-        figures.push({
-          type: 'rect',
-          ignoreEvent: true,
-          attrs: { x: left, y: Math.min(row.y, next.y), width: Math.max(0, right - left), height: Math.abs(next.y - row.y) },
-          styles: { style: 'fill', color: band },
-        });
-      }
+    if (next && st.background !== false && opacity > 0) {
+      figures.push({
+        type: 'rect',
+        ignoreEvent: true,
+        attrs: { x: left, y: Math.min(row.y, next.y), width: Math.max(0, right - left), height: Math.abs(next.y - row.y) },
+        styles: { style: 'fill', color: toRgba(color, opacity) },
+      });
     }
     figures.push({
       type: 'line',
       attrs: { coordinates: [{ x: left, y: row.y }, { x: right, y: row.y }] },
       styles: { ...ls, color },
     });
-    figures.push({
-      type: 'text',
-      ignoreEvent: true,
-      attrs: { x: left + 4, y: row.y - 2, text: `${row.level} (${row.value.toFixed(precision)})`, align: 'left', baseline: 'bottom' },
-      styles: { color, size: 11, backgroundColor: 'transparent', paddingLeft: 0, paddingRight: 0, paddingTop: 0, paddingBottom: 0, borderSize: 0 },
-    });
+    const lvl = st.levelFormat === 'percent' ? `${+(row.level * 100).toFixed(2)}%` : `${row.level}`;
+    const price = row.value.toFixed(precision);
+    const text = st.showLevels !== false && st.showPrices !== false ? `${lvl} (${price})` : st.showLevels !== false ? lvl : st.showPrices !== false ? price : '';
+    if (text) {
+      const h = st.labelH ?? 'left';
+      const v = st.labelV ?? 'top';
+      figures.push({
+        type: 'text',
+        ignoreEvent: true,
+        attrs: {
+          x: h === 'left' ? left + 4 : h === 'right' ? right - 4 : (left + right) / 2,
+          y: v === 'top' ? row.y - 2 : v === 'bottom' ? row.y + 2 : row.y,
+          text,
+          align: h,
+          baseline: v === 'top' ? 'bottom' : v === 'bottom' ? 'top' : 'middle',
+        },
+        styles: { color, size: font, backgroundColor: v === 'middle' ? 'rgba(19,23,34,0.85)' : 'transparent', paddingLeft: 2, paddingRight: 2, paddingTop: 0, paddingBottom: 0, borderSize: 0 },
+      });
+    }
   });
   return figures;
+}
+
+/** The dashed line through a Fibonacci drawing's points, when its 트렌드라인 is on. */
+function fibTrend(name: string, ext: unknown, pts: Array<{ x: number; y: number }>): OverlayFigure[] {
+  const st = resolveStyle(name, ext);
+  if (st.trend === false) return [];
+  const dash = st.trendDash ?? 'dashed';
+  return [{
+    type: 'line',
+    attrs: { coordinates: pts },
+    styles: { style: dash === 'solid' ? 'solid' : 'dashed', dashedValue: dash === 'dotted' ? [1, 3] : [6, 4], color: st.trendColor ?? 'rgba(138, 146, 158, 0.8)', size: 1 },
+  }];
+}
+
+/** One row of TradingView's level grid: the ratio, whether it is drawn, and its colour. */
+export interface FibSlot {
+  level: number;
+  on: boolean;
+  color: string;
+}
+
+const hexOf = (rgb: string) => {
+  const m = rgb.match(/\d+/g);
+  return m ? '#' + m.slice(0, 3).map((n) => Number(n).toString(16).padStart(2, '0')).join('') : '#787b86';
+};
+
+// TradingView's 24 level slots, switched on as in the user's own TradingView settings.
+const RETRACE_SLOTS: Array<[number, boolean]> = [
+  [0, false], [0.236, true], [0.382, true], [0.5, true], [0.618, true], [0.786, true], [1, true], [1.618, true], [2.618, true], [3.618, true],
+  [1.09, false], [1.272, true], [0.886, true], [1.13, false], [1.236, true], [1.382, true], [3, true], [2, true], [4, false], [4.272, false],
+  [4.414, false], [4.618, true], [4.764, false],
+];
+const EXT_SLOTS: Array<[number, boolean]> = [
+  [0, true], [0.236, true], [0.382, true], [0.5, true], [0.618, true], [0.786, true], [1, true], [1.618, true], [2.618, true], [3.618, true],
+  [4.236, true], [1.272, true], [1.236, true], [1.382, true], [0.884, true], [2, true], [3, false], [3.272, false], [3.414, false], [4, false],
+  [4.272, false], [4.414, false], [4.618, false], [4.764, false],
+];
+
+const SLOTS_KEY = (name: string) => `kandle.fib.slots.${name}`;
+
+export function sanitizeSlots(raw: unknown): FibSlot[] | null {
+  if (!Array.isArray(raw)) return null;
+  const out: FibSlot[] = [];
+  for (const r of raw) {
+    const o = r as Partial<FibSlot>;
+    if (typeof o?.level !== 'number' || !Number.isFinite(o.level) || Math.abs(o.level) > 100) continue;
+    out.push({ level: o.level, on: o.on !== false, color: typeof o.color === 'string' && /^#[0-9a-f]{6}$/i.test(o.color) ? o.color : hexOf(fibColor(o.level, out.length)) });
+  }
+  return out.length ? out : null;
+}
+
+/** The level grid a new drawing of this tool starts with. */
+export function defaultFibSlots(name: string): FibSlot[] {
+  try {
+    const saved = sanitizeSlots(JSON.parse(window.localStorage.getItem(SLOTS_KEY(name)) ?? 'null'));
+    if (saved) return saved;
+  } catch {
+    /* storage unavailable */
+  }
+  const base = name === 'fibExtension' ? EXT_SLOTS : RETRACE_SLOTS;
+  return base.map(([level, on], i) => ({ level, on, color: hexOf(fibColor(level, i)) }));
+}
+
+export function saveDefaultFibSlots(name: string, slots: FibSlot[]): void {
+  try {
+    window.localStorage.setItem(SLOTS_KEY(name), JSON.stringify(slots));
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+/** A drawing's grid: its own, else built from its plain level list (older drawings), else the tool's default. */
+export function slotsOf(name: string, ext: unknown): FibSlot[] {
+  const e = ext as { fibSlots?: unknown; levels?: number[] } | undefined;
+  const own = sanitizeSlots(e?.fibSlots);
+  if (own) return own;
+  if (e?.levels?.length) return e.levels.map((level, i) => ({ level, on: true, color: hexOf(fibColor(level, i)) }));
+  return defaultFibSlots(name);
 }
 
 /** Parses "0, 0.382, 0.618, 1.618" into sorted unique levels; null when nothing valid is there. */
@@ -650,21 +743,18 @@ export function registerCustomOverlays(): void {
       if (v1 === undefined || v2 === undefined) return [];
       const precision = chart.getSymbol()?.pricePrecision ?? 2;
       const startX = Math.min(a.x, b.x);
-      const figures: OverlayFigure[] = [
-        {
-          type: 'line',
-          attrs: { coordinates: [a, b] },
-          styles: { style: 'dashed', color: 'rgba(138, 146, 158, 0.7)' },
-        },
-      ];
-      const levels = (overlay.extendData as { levels?: number[] } | undefined)?.levels ?? defaultFibLevels();
+      const figures: OverlayFigure[] = fibTrend('fibRetracement', overlay.extendData, [a, b]);
+      const slots = slotsOf('fibRetracement', overlay.extendData).filter((x) => x.on).sort((p, q) => p.level - q.level);
+      const levels = slots.map((x) => x.level);
+      const reverse = !!resolveStyle('fibRetracement', overlay.extendData).reverse;
       // Log-based levels (TradingView's "fib levels based on log scale") space the levels by ratio, not by price.
       const logBased = !!(overlay.extendData as { fibLog?: boolean } | undefined)?.fibLog && v1 > 0 && v2 > 0;
-      const priceAt = (lv: number) => (logBased ? Math.exp(Math.log(v2) + (Math.log(v1) - Math.log(v2)) * lv) : v2 + (v1 - v2) * lv);
-      // Level 0 sits at the second point (the move's end), level 1 at the first.
+      // Level 0 sits at the second point (the move's end), level 1 at the first; 리버스 swaps them.
+      const [p0, p1] = reverse ? [v1, v2] : [v2, v1];
+      const priceAt = (lv: number) => (logBased ? Math.exp(Math.log(p0) + (Math.log(p1) - Math.log(p0)) * lv) : p0 + (p1 - p0) * lv);
       const rows = levels.map((level, i) => {
         const value = priceAt(level);
-        return { level, value, y: yAxis ? yAxis.convertToPixel(value) : b.y + (a.y - b.y) * level, color: fibColor(level, i) };
+        return { level, value, y: yAxis ? yAxis.convertToPixel(value) : b.y + (a.y - b.y) * level, color: slots[i].color };
       });
       figures.push(...fibLevelFigures('fibRetracement', overlay.extendData, rows, { left: startX, right: Math.max(a.x, b.x) }, bounding.width, precision));
       return figures;
@@ -882,22 +972,17 @@ export function registerCustomOverlays(): void {
     createPointFigures: ({ coordinates, overlay, bounding, chart, yAxis }): OverlayFigure[] => {
       if (coordinates.length < 2) return [];
       const [a, b, c] = coordinates;
-      const figures: OverlayFigure[] = [
-        {
-          type: 'line',
-          attrs: { coordinates: c ? [a, b, c] : [a, b] },
-          styles: { style: 'dashed', color: 'rgba(138, 146, 158, 0.8)' },
-        },
-      ];
+      const figures: OverlayFigure[] = fibTrend('fibExtension', overlay.extendData, c ? [a, b, c] : [a, b]);
       const [v1, v2, v3] = overlay.points.map((p) => p.value);
       if (!c || v1 === undefined || v2 === undefined || v3 === undefined || !yAxis) return figures;
       const precision = chart.getSymbol()?.pricePrecision ?? 2;
-      const levels = (overlay.extendData as { levels?: number[] } | undefined)?.levels ?? defaultFibExtLevels();
+      const slots = slotsOf('fibExtension', overlay.extendData).filter((x) => x.on).sort((p, q) => p.level - q.level);
+      const sign = resolveStyle('fibExtension', overlay.extendData).reverse ? -1 : 1;
       const startX = Math.min(c.x, b.x);
       const logBased = !!(overlay.extendData as { fibLog?: boolean } | undefined)?.fibLog && v1 > 0 && v2 > 0 && v3 > 0;
-      const rows = levels.map((level, i) => {
-        const value = logBased ? v3 * Math.pow(v2 / v1, level) : v3 + (v2 - v1) * level;
-        return { level, value, y: yAxis.convertToPixel(value), color: fibColor(level, i) };
+      const rows = slots.map(({ level, color }) => {
+        const value = logBased ? v3 * Math.pow(v2 / v1, sign * level) : v3 + sign * (v2 - v1) * level;
+        return { level, value, y: yAxis.convertToPixel(value), color };
       });
       figures.push(...fibLevelFigures('fibExtension', overlay.extendData, rows, { left: startX, right: Math.max(c.x, b.x) }, bounding.width, precision));
       return figures;

@@ -87,9 +87,9 @@ export class SelectionBar {
     });
     parts.push(grip);
     if (caps.line || caps.text || caps.degree) {
-      parts.push(this.swatchButton(caps.text ? '글자 색상' : '선 색상', st.color ?? '#2962ff', (c) => this.host.setStyle(id, { color: c })));
+      parts.push(this.swatchButton(caps.text ? '글자 색상' : '선 색상', st.color ?? '#2962ff', (c) => this.host.setStyle(id, caps.levels ? { color: c, oneColor: true } : { color: c })));
     }
-    if (caps.fill) {
+    if (caps.fill && !caps.levels) {
       const opacity = st.fillOpacity ?? 12;
       parts.push(
         this.swatchButton(caps.text ? '배경 색상·투명도' : '채우기 색상·투명도', st.fill ?? st.color ?? '#2962ff', (c) => this.host.setStyle(id, { fill: c }), true, {
