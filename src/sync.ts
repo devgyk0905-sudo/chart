@@ -95,8 +95,8 @@ function watchStorage(): void {
   };
 }
 
-async function call(method: 'GET' | 'POST', body?: unknown): Promise<any> {
-  const res = await fetch(ENDPOINT, {
+async function call(method: 'GET' | 'POST', body?: unknown, fn = ''): Promise<any> {
+  const res = await fetch(fn ? `${ENDPOINT}?fn=${fn}` : ENDPOINT, {
     method,
     headers: { 'x-scandle-passcode': syncPasscode() ?? '', ...(body ? { 'content-type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
@@ -268,6 +268,46 @@ export function createSyncButton(): HTMLElement {
   return btn;
 }
 
+/** Lets the user pick a past moment and put the cloud (and this browser) back to it. */
+function historySection(state: HTMLElement): HTMLElement {
+  const box = h('div', { class: 'sync-history' });
+  const select = h('select', { class: 'text-input' }) as HTMLSelectElement;
+  const go = h('button', { class: 'btn btn-ghost', disabled: true }, '이 시점으로 되돌리기') as HTMLButtonElement;
+  const load = h('button', { class: 'btn btn-ghost' }, '이전 시점 목록 보기') as HTMLButtonElement;
+  load.addEventListener('click', async () => {
+    if (!enabled()) return;
+    load.disabled = true;
+    try {
+      const { points } = (await call('GET', undefined, 'points')) as { points: number[] };
+      select.replaceChildren(...points.map((t) => h('option', { value: String(t) }, new Date(t).toLocaleString())));
+      go.disabled = points.length === 0;
+      if (points.length === 0) state.textContent = '저장된 이전 시점이 아직 없습니다.';
+    } catch (e) {
+      state.textContent = `오류: ${e instanceof Error ? e.message : String(e)}`;
+    } finally {
+      load.disabled = false;
+    }
+  });
+  go.addEventListener('click', async () => {
+    const at = Number(select.value);
+    if (!at || !window.confirm(`${new Date(at).toLocaleString()} 직후 상태로 모든 기기를 되돌립니다. 계속할까요?`)) return;
+    go.disabled = true;
+    try {
+      await push();
+      const { restored } = (await call('POST', { at }, 'restore')) as { restored: number };
+      rawRemove.call(ls(), JOINED_KEY);
+      await pull(true);
+      state.textContent = `${restored}개 항목을 되돌렸습니다. 새로고침합니다…`;
+      setTimeout(() => window.location.reload(), 800);
+    } catch (e) {
+      state.textContent = `오류: ${e instanceof Error ? e.message : String(e)}`;
+      go.disabled = false;
+    }
+  });
+  box.append(h('p', { class: 'muted small' }, '되돌리기: 클라우드에 남은 변경 이력(항목별 최근 40개, 30일)으로 원하는 시점의 상태로 돌아갑니다. 이 기능을 넣은 뒤의 변경부터 기록됩니다.'), h('div', { class: 'modal-actions' }, load), select, h('div', { class: 'modal-actions' }, go));
+  return box;
+}
+
 function openSyncDialog(): void {
   const modal = createModal('클라우드 동기화', {
     className: 'modal-small',
@@ -279,6 +319,7 @@ function openSyncDialog(): void {
   const pass = h('input', { class: 'text-input', type: 'password', placeholder: '접속 비밀번호 (SCANDLE_PASSCODE)', autocomplete: 'off' }) as HTMLInputElement;
   pass.value = syncPasscode() ?? '';
   const state = h('p', { class: 'small' });
+  const history = historySection(state);
   const paint = () => {
     state.textContent =
       status === 'off'
@@ -363,6 +404,7 @@ function openSyncDialog(): void {
         },
       }, '덮어쓰기 전 데이터 되살리기'),
     ),
+    history,
   );
   modal.open();
   pass.focus();

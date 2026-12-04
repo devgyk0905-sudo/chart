@@ -13,6 +13,13 @@
  */
 
 const HASH = 'scandle:state';
+/** Earlier versions of each key (newest first), so the whole state can be put back to a past moment. */
+const HIST = (k: string) => `scandle:hist:${k}`;
+const HIST_KEYS = 'scandle:histkeys';
+const HIST_LEN = 40;
+const HIST_TTL = 60 * 60 * 24 * 30;
+/** Imported price data is large and replaceable; it gets no history. */
+const noHistory = (k: string) => k.includes(':csv:data');
 
 interface Item {
   t: number;
@@ -57,6 +64,35 @@ async function readBody(req: any): Promise<unknown> {
   return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
 }
 
+function remember(k: string, old: Item): unknown[][] {
+  return [
+    ['LPUSH', HIST(k), JSON.stringify(old)],
+    ['LTRIM', HIST(k), 0, HIST_LEN - 1],
+    ['EXPIRE', HIST(k), HIST_TTL],
+    ['SADD', HIST_KEYS, k],
+  ];
+}
+
+/** Every key's current item and its kept earlier versions. */
+async function everything(): Promise<Map<string, { current: Item | null; past: Item[] }>> {
+  const [flat, keys] = await redis([['HGETALL', HASH], ['SMEMBERS', HIST_KEYS]]);
+  const out = new Map<string, { current: Item | null; past: Item[] }>();
+  const list = Array.isArray(flat) ? flat : [];
+  for (let i = 0; i + 1 < list.length; i += 2) out.set(String(list[i]), { current: parseItem(list[i + 1]), past: [] });
+  const histKeys = (Array.isArray(keys) ? keys : []).map(String);
+  for (let i = 0; i < histKeys.length; i += 200) {
+    const part = histKeys.slice(i, i + 200);
+    const lists = await redis(part.map((k) => ['LRANGE', HIST(k), 0, -1]));
+    part.forEach((k, j) => {
+      const past = (Array.isArray(lists[j]) ? (lists[j] as unknown[]) : []).map(parseItem).filter((x): x is Item => !!x);
+      const entry = out.get(k) ?? { current: null, past: [] };
+      entry.past = past;
+      out.set(k, entry);
+    });
+  }
+  return out;
+}
+
 export default async function handler(req: any, res: any): Promise<void> {
   res.setHeader('cache-control', 'no-store');
   const pass = process.env.SCANDLE_PASSCODE;
@@ -73,6 +109,42 @@ export default async function handler(req: any, res: any): Promise<void> {
     return;
   }
   try {
+    const fn = String(req.query?.fn ?? new URL(req.url ?? '/', 'http://x').searchParams.get('fn') ?? '');
+    if (req.method === 'GET' && fn === 'points') {
+      // Moments that can be returned to: each time something changed, to the minute.
+      const all = await everything();
+      const times = new Set<number>();
+      for (const { current, past } of all.values()) {
+        if (current) times.add(Math.floor(current.t / 60000) * 60000);
+        for (const p of past) times.add(Math.floor(p.t / 60000) * 60000);
+      }
+      res.status(200).json({ points: [...times].sort((a, b) => b - a).slice(0, 200) });
+      return;
+    }
+    if (req.method === 'POST' && fn === 'restore') {
+      // Puts every key back as it was at the end of the chosen minute; the result is saved as a new change.
+      const body = (await readBody(req)) as { at?: number };
+      const at = Number(body.at);
+      if (!Number.isFinite(at)) {
+        res.status(400).json({ error: 'at' });
+        return;
+      }
+      const until = Math.floor(at / 60000) * 60000 + 59999;
+      const stamp = Date.now();
+      const writes: string[] = [];
+      const hist: unknown[][] = [];
+      for (const [k, { current, past }] of await everything()) {
+        if (!current || current.t <= until) continue;
+        const then = past.find((p) => p.t <= until);
+        const v = then ? then.v : null;
+        if (v === current.v) continue;
+        writes.push(k, JSON.stringify({ t: stamp, v }));
+        if (!noHistory(k)) hist.push(...remember(k, current));
+      }
+      if (writes.length) await redis([['HSET', HASH, ...writes], ...hist]);
+      res.status(200).json({ restored: writes.length / 2 });
+      return;
+    }
     if (req.method === 'GET') {
       const [flat] = await redis([['HGETALL', HASH]]);
       const items: Record<string, Item> = {};
@@ -96,11 +168,15 @@ export default async function handler(req: any, res: any): Promise<void> {
       const [current] = await redis([['HMGET', HASH, ...incoming.map(([k]) => k)]]);
       const now = Array.isArray(current) ? current : [];
       const writes: string[] = [];
+      const hist: unknown[][] = [];
       incoming.forEach(([k, it], i) => {
         const old = parseItem(now[i]);
-        if (!old || it.t > old.t) writes.push(k, JSON.stringify({ t: it.t, v: it.v }));
+        if (!old || it.t > old.t) {
+          writes.push(k, JSON.stringify({ t: it.t, v: it.v }));
+          if (old && old.v !== it.v && !noHistory(k)) hist.push(...remember(k, old));
+        }
       });
-      if (writes.length) await redis([['HSET', HASH, ...writes]]);
+      if (writes.length) await redis([['HSET', HASH, ...writes], ...hist]);
       res.status(200).json({ accepted: writes.length / 2 });
       return;
     }
