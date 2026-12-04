@@ -92,10 +92,23 @@ function ensureModal(): Modal {
     }
   };
 
+  const target = h('select', { class: 'text-input', 'aria-label': '저장할 곳' }) as HTMLSelectElement;
+  const fillTargets = () => {
+    target.replaceChildren(
+      h('option', { value: '' }, '새 데이터로 저장'),
+      ...csvStore()
+        .list()
+        .map((d) => h('option', { value: d.symbol }, `기존 데이터에 이어 붙이기: ${d.name} (${new Date(d.first).toISOString().slice(0, 10)} ~ ${new Date(d.last).toISOString().slice(0, 10)})`)),
+    );
+  };
+  target.addEventListener('change', () => {
+    nameInput.disabled = !!target.value;
+  });
+
   const save = () => {
     if (!parsed) return;
     try {
-      const dataset = csvStore().save(nameInput.value, parsed);
+      const dataset = target.value ? csvStore().merge(target.value, parsed) : csvStore().save(nameInput.value, parsed);
       m.close();
       onImported?.(CSV_SOURCE_ID, datasetMeta(dataset));
     } catch (error) {
@@ -126,6 +139,7 @@ function ensureModal(): Modal {
     ),
     h('div', { class: 'csv-row' }, h('label', { class: 'btn csv-pick' }, 'Choose file', fileInput), fileName),
     summary,
+    h('label', { class: 'ds-field' }, h('span', { class: 'small muted' }, '저장할 곳 (기간을 나눠 받은 파일은 기존 데이터에 이어 붙이기)'), target),
     h('label', { class: 'ds-field' }, h('span', { class: 'small muted' }, 'Name'), nameInput),
     h('p', { class: 'muted small csv-help' }, 'The data stays in this browser and does not update, so alerts on it never fire.'),
     h('div', { class: 'modal-actions' }, h('button', { class: 'btn', type: 'button', onclick: () => m.close() }, 'Cancel'), importBtn),
@@ -139,6 +153,8 @@ function ensureModal(): Modal {
     fileName.textContent = 'No file chosen';
     nameInput.value = '';
     nameInput.dataset.auto = '1';
+    nameInput.disabled = false;
+    fillTargets();
     importBtn.disabled = true;
     setSummary('', 'info');
   };

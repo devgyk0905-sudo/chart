@@ -234,3 +234,15 @@ describe('Investing.com exports', () => {
     expect(r.candles[1].volume).toBe(2_300_000);
   });
 });
+
+describe('joining files into one dataset', () => {
+  it('adds a later span to an imported dataset', () => {
+    const store = new CsvStore(new MemoryStorage());
+    const day = (d: number) => `2024-01-${String(d).padStart(2, '0')},1,2,0.5,1.5,10`;
+    const a = store.save('silver', parseCsv(['date,open,high,low,close,volume', day(1), day(2), day(3)].join('\n')));
+    const merged = store.merge(a.symbol, parseCsv(['date,open,high,low,close,volume', day(3), day(4), day(5)].join('\n')));
+    expect(merged.bars).toBe(5);
+    expect(store.candles(a.symbol).map((c) => new Date(c.time).getUTCDate())).toEqual([1, 2, 3, 4, 5]);
+    expect(store.list()).toHaveLength(1);
+  });
+});

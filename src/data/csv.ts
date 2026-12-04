@@ -396,6 +396,47 @@ export class CsvStore {
     return dataset;
   }
 
+  /**
+   * Adds bars to an existing dataset, for history that came in several files (Investing.com
+   * exports a limited span at a time). Where both have a bar for the same time the new one wins.
+   */
+  merge(symbol: string, parsed: CsvParseResult): CsvDataset {
+    const index = this.list();
+    const old = index.find((d) => d.symbol === symbol);
+    if (!old) throw new CsvError(`The imported dataset ${symbol} is no longer in this browser.`);
+    if (old.timeframe !== parsed.timeframe) {
+      const label = (tf: TimeframeId) => getTimeframe(tf)?.label ?? tf;
+      throw new CsvError(`${old.name} has ${label(old.timeframe)} bars and this file has ${label(parsed.timeframe)} bars; only files with the same bar size can be joined.`);
+    }
+    const byTime = new Map<number, Candle>();
+    for (const c of this.candles(symbol)) byTime.set(c.time, c);
+    for (const c of parsed.candles) byTime.set(c.time, c);
+    const merged = [...byTime.values()].sort((a, b) => a.time - b.time);
+    const encoded = encode(merged);
+    const mb = (chars: number) => (chars / 1_000_000).toFixed(1);
+    if (encoded.length > MAX_DATASET_CHARS) {
+      throw new CsvError(`Together the data needs ${mb(encoded.length)} MB, more than the ${mb(MAX_DATASET_CHARS)} MB a dataset can use in browser storage.`);
+    }
+    const dataset: CsvDataset = {
+      ...old,
+      bars: merged.length,
+      first: merged[0].time,
+      last: merged[merged.length - 1].time,
+      pricePrecision: Math.max(old.pricePrecision, parsed.pricePrecision),
+      volumePrecision: Math.max(old.volumePrecision, parsed.volumePrecision),
+      importedAt: Date.now(),
+    };
+    try {
+      this.storage.setItem(dataKey(symbol), encoded);
+      this.storage.setItem(INDEX_KEY, JSON.stringify(index.map((d) => (d.symbol === symbol ? dataset : d))));
+    } catch {
+      throw new CsvError('Browser storage is full. Delete a dataset first.');
+    }
+    this.cache.set(symbol, merged);
+    this.changed();
+    return dataset;
+  }
+
   remove(symbol: string): boolean {
     const index = this.list();
     if (!index.some((d) => d.symbol === symbol)) return false;
