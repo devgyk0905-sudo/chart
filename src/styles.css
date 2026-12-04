@@ -1765,6 +1765,9 @@ kbd {
   color: var(--muted);
   cursor: pointer;
 }
+.now-btn {
+  right: 36px;
+}
 .scale-gear:hover {
   color: var(--text);
 }

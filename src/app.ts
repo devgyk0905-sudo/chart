@@ -452,7 +452,7 @@ export class App {
       this.updateDrawbar();
     };
     this.renderDrawbar();
-    const workspace = h('main', { class: 'workspace' }, this.el.drawbar, h('div', { class: 'chart-wrap' }, this.el.chart, this.el.loading, this.keyCover.el, this.favBar.el, this.selBar.el, this.renderScaleGear()), this.objectTree.el, this.renderSideRail());
+    const workspace = h('main', { class: 'workspace' }, this.el.drawbar, h('div', { class: 'chart-wrap' }, this.el.chart, this.el.loading, this.keyCover.el, this.favBar.el, this.selBar.el, this.renderNowButton(), this.renderScaleGear()), this.objectTree.el, this.renderSideRail());
     this.root.replaceChildren(topbar, workspace, this.el.toasts);
   }
 
@@ -1378,6 +1378,16 @@ export class App {
   }
 
   /** Gear in the chart's bottom-right corner: scale mode, scale side and the settings dialog. */
+  private renderNowButton(): HTMLElement {
+    return h('button', {
+      class: 'scale-gear now-btn',
+      title: '현재가로 돌아가기 (Alt+R)',
+      'aria-label': '현재가로 돌아가기',
+      html: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h12M13 7l5 5-5 5"/><path d="M20 5v14"/></svg>',
+      onclick: () => this.goToNow(),
+    });
+  }
+
   private renderScaleGear(): HTMLElement {
     const gear = h('button', {
       class: 'scale-gear',
@@ -1442,47 +1452,42 @@ export class App {
    */
   private installFreePan(): void {
     const el = this.el.chart;
+    // Any press or wheel on the price area hands the price axis to the user: from then on it only
+    // moves when the user moves it, never re-fitting to the bars on screen. Alt+R, the 현재가로
+    // button, a new symbol or a new timeframe fit it once again.
+    const takeOver = (clientX: number, clientY: number) => {
+      const axes = this.candleYAxes();
+      const root = this.chart.getSize(CANDLE_PANE);
+      const main = this.chart.getSize(CANDLE_PANE, 'main');
+      if (!axes.length || !root || !main) return;
+      const box = el.getBoundingClientRect();
+      const x = clientX - box.left;
+      const y = clientY - box.top;
+      if (x < main.left || x > main.left + main.width || y < root.top || y > root.top + root.height) return;
+      for (const a of axes) if (a.getAutoCalcTickFlag()) a.setAutoCalcTickFlag(false);
+    };
     el.addEventListener(
       'pointerdown',
       (e) => {
         if (e.button !== 0 || this.pendingDrawing) return;
-        const axes = this.candleYAxes();
-        const axis = axes[0];
-        const root = this.chart.getSize(CANDLE_PANE);
-        const main = this.chart.getSize(CANDLE_PANE, 'main');
-        if (!axis || !root || !main || !axis.getAutoCalcTickFlag()) return;
-        const box = el.getBoundingClientRect();
-        const x = e.clientX - box.left;
-        const y = e.clientY - box.top;
-        if (x < main.left || x > main.left + main.width || y < root.top || y > root.top + root.height) return;
-        const before = axis.getRange();
-        const from = before.from;
-        const to = before.to;
-        const bars = this.chart.getVisibleRange();
-        for (const a of axes) a.setAutoCalcTickFlag(false);
-        const up = () => {
-          window.removeEventListener('pointerup', up, true);
-          window.removeEventListener('pointercancel', up, true);
-          // Auto-fit stays off once the chart itself moved, sideways included; a click or a dragged
-          // drawing leaves both the bars and the price range where they were.
-          const after = axis.getRange();
-          const barsAfter = this.chart.getVisibleRange();
-          const priceMoved = Math.abs(after.from - from) > 1e-9 || Math.abs(after.to - to) > 1e-9;
-          const barsMoved = Math.abs(barsAfter.realFrom - bars.realFrom) > 1e-6 || Math.abs(barsAfter.realTo - bars.realTo) > 1e-6;
-          if (!priceMoved && !barsMoved) this.autoFitPrice();
-        };
-        window.addEventListener('pointerup', up, true);
-        window.addEventListener('pointercancel', up, true);
+        takeOver(e.clientX, e.clientY);
       },
       true,
     );
+    el.addEventListener('wheel', (e) => takeOver(e.clientX, e.clientY), { capture: true, passive: true });
+  }
+
+  /** Back to the latest bar with the price axis fitted to it once (Alt+R). */
+  goToNow(): void {
+    this.autoFitPrice();
+    this.chart.scrollToRealTime(200);
   }
 
   /** Fits the price axis to the visible bars again (undoes a manual drag of the scale). */
   private resetPriceScale(): void {
     this.autoFitPrice();
     applyPriceScale(this.chart, this.chartStyle().scale);
-    this.chart.scrollToRealTime();
+    this.chart.scrollToRealTime(200);
   }
 
   // ---------------------------------------------------------------- chart type and scale
@@ -1601,6 +1606,11 @@ export class App {
             e.preventDefault();
             this.setTimeframe(tf);
           }
+          return;
+        }
+        if (code === 'KeyR') {
+          e.preventDefault();
+          this.goToNow();
           return;
         }
         if (code === 'KeyL') {
