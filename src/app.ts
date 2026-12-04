@@ -461,7 +461,7 @@ export class App {
       this.updateDrawbar();
     };
     this.renderDrawbar();
-    const workspace = h('main', { class: 'workspace' }, this.el.drawbar, h('div', { class: 'chart-wrap' }, this.el.chart, this.el.loading, this.keyCover.el, this.favBar.el, this.selBar.el, this.renderNowButton(), this.renderScaleGear()), this.objectTree.el, this.renderSideRail());
+    const workspace = h('main', { class: 'workspace' }, this.el.drawbar, h('div', { class: 'chart-wrap' }, this.el.chart, this.el.loading, this.keyCover.el, this.favBar.el, this.selBar.el, this.renderAutoButton(), this.renderNowButton(), this.renderScaleGear()), this.objectTree.el, this.renderSideRail());
     this.root.replaceChildren(topbar, workspace, this.el.toasts);
   }
 
@@ -1389,6 +1389,33 @@ export class App {
   }
 
   /** Gear in the chart's bottom-right corner: scale mode, scale side and the settings dialog. */
+  /**
+   * TradingView's "A": lit while the price axis follows the bars by itself. It should be dark
+   * except for a moment after a symbol loads; pressing it while lit stops that, pressing it while
+   * dark fits the axis once.
+   */
+  private renderAutoButton(): HTMLElement {
+    const btn = h('button', {
+      class: 'scale-gear auto-btn',
+      title: '가격 자동 맞춤 (켜져 있으면 눌러서 끄기, 꺼져 있으면 눌러서 한 번 맞추기)',
+      'aria-label': '가격 자동 맞춤',
+      onclick: () => {
+        if (this.candleYAxes().some((a) => a.getAutoCalcTickFlag())) this.lockPrice();
+        else {
+          this.autoFitPrice();
+          this.lockPriceSoon();
+        }
+      },
+    }, 'A');
+    window.setInterval(() => {
+      if (!this.chart) return;
+      const on = this.candleYAxes().some((a) => a.getAutoCalcTickFlag());
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-pressed', String(on));
+    }, 300);
+    return btn;
+  }
+
   private renderNowButton(): HTMLElement {
     return h('button', {
       class: 'scale-gear now-btn',

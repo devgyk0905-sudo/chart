@@ -1768,6 +1768,16 @@ kbd {
 .now-btn {
   right: 36px;
 }
+.auto-btn {
+  right: 66px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.auto-btn.on {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
 .scale-gear:hover {
   color: var(--text);
 }
