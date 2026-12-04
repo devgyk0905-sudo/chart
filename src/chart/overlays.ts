@@ -51,6 +51,10 @@ export const DRAWING_TOOLS: readonly DrawingTool[] = [
   { group: 'measure', section: '측정', overlay: 'priceRange', label: '가격 범위', shortcut: 'KeyG', icon: svg('<path d="M12 4v16M8 8l4-4 4 4M8 16l4 4 4-4"/><path d="M4 4h16M4 20h16" opacity=".5"/>') },
   { group: 'shapes', section: '도형', overlay: 'rectangle', label: '사각형', shortcut: 'KeyB', icon: svg('<rect x="4" y="6" width="16" height="12" rx="1"/>') },
   { group: 'shapes', section: '도형', overlay: 'circle', label: '원', icon: svg('<circle cx="12" cy="12" r="8"/>') },
+  { group: 'shapes', section: '자유 그리기', overlay: 'brush', label: '브러시 (누른 채로 그리기)', icon: svg('<path d="M4 18c3-1 3-6 6-6s2 5 5 4 3-7 5-8"/>') },
+  { group: 'shapes', section: '자유 그리기', overlay: 'path', label: '경로 (더블클릭으로 끝내기)', icon: svg('<path d="M3 18 9 10 14 14 20 6"/><path d="M16 6h4v4"/>') },
+  { group: 'shapes', section: '자유 그리기', overlay: 'polyline', label: '폴리라인 (더블클릭으로 닫기)', icon: svg('<path d="M4 17 8 6 15 9 20 16z"/>') },
+  { group: 'shapes', section: '자유 그리기', overlay: 'curve', label: '곡선', icon: svg('<path d="M3 18Q12 0 21 18"/>') },
   { group: 'shapes', section: '화살표', overlay: 'arrowUp', label: '위쪽 화살표', icon: svg('<path d="M12 4 5 12h4v8h6v-8h4z"/>') },
   { group: 'shapes', section: '화살표', overlay: 'arrowDown', label: '아래쪽 화살표', icon: svg('<path d="M12 20 5 12h4V4h6v8h4z"/>') },
   { group: 'text', section: '텍스트', overlay: 'textNote', label: '텍스트', shortcut: 'KeyN', icon: svg('<path d="M6 6h12M12 6v13M9 19h6"/>') },
@@ -586,6 +590,99 @@ export function registerCustomOverlays(): void {
       ];
     },
   });
+
+  // Multi-point tools: click each point, double-click to finish (KLineChart ends the drawing on double-click).
+  const OPEN_ENDED = 1_000;
+  const dropDoubleClickPoint = (cs: Coordinate[]): Coordinate[] => {
+    // A double-click adds the same point twice; keep one.
+    const out: Coordinate[] = [];
+    for (const c of cs) if (!out.length || Math.hypot(c.x - out[out.length - 1].x, c.y - out[out.length - 1].y) > 0.5) out.push(c);
+    return out;
+  };
+  registerOverlay({
+    name: 'path',
+    totalStep: OPEN_ENDED,
+    needDefaultPointFigure: true,
+    needDefaultXAxisFigure: true,
+    needDefaultYAxisFigure: true,
+    createPointFigures: ({ coordinates, overlay }): OverlayFigure[] => {
+      const cs = dropDoubleClickPoint(coordinates);
+      if (cs.length < 2) return [];
+      const st = resolveStyle('path', overlay.extendData);
+      const ls = lineStyles(st);
+      const a = cs[cs.length - 2];
+      const b = cs[cs.length - 1];
+      const ang = Math.atan2(b.y - a.y, b.x - a.x);
+      const head = 6 + (st.width ?? 1) * 2;
+      return [
+        { type: 'line', attrs: { coordinates: cs }, styles: ls },
+        {
+          type: 'line',
+          attrs: [
+            { coordinates: [b, { x: b.x - head * Math.cos(ang - 0.45), y: b.y - head * Math.sin(ang - 0.45) }] },
+            { coordinates: [b, { x: b.x - head * Math.cos(ang + 0.45), y: b.y - head * Math.sin(ang + 0.45) }] },
+          ],
+          styles: { ...ls, style: 'solid' },
+        },
+      ];
+    },
+  });
+  registerOverlay({
+    name: 'polyline',
+    totalStep: OPEN_ENDED,
+    needDefaultPointFigure: true,
+    needDefaultXAxisFigure: true,
+    needDefaultYAxisFigure: true,
+    createPointFigures: ({ coordinates, overlay }): OverlayFigure[] => {
+      const cs = dropDoubleClickPoint(coordinates);
+      if (cs.length < 2) return [];
+      const st = resolveStyle('polyline', overlay.extendData);
+      const ls = lineStyles(st);
+      const done = !(overlay as { currentStep?: number }).currentStep || (overlay as { currentStep?: number }).currentStep === -1;
+      const figures: OverlayFigure[] = [];
+      if (done && cs.length > 2 && st.fill && (st.fillOpacity ?? 0) > 0) {
+        figures.push({ type: 'polygon', attrs: { coordinates: cs }, styles: { style: 'fill', color: rgba(st.fill, st.fillOpacity ?? 0) } });
+      }
+      figures.push({ type: 'line', attrs: { coordinates: done && cs.length > 2 ? [...cs, cs[0]] : cs }, styles: ls });
+      return figures;
+    },
+  });
+  // Quadratic curve: start, end, then the bend (TradingView's curve tool takes the same three).
+  registerOverlay({
+    name: 'curve',
+    totalStep: 4,
+    needDefaultPointFigure: true,
+    needDefaultXAxisFigure: true,
+    needDefaultYAxisFigure: true,
+    createPointFigures: ({ coordinates, overlay }): OverlayFigure[] => {
+      if (coordinates.length < 2) return [];
+      const st = resolveStyle('curve', overlay.extendData);
+      const [a, b] = coordinates;
+      if (coordinates.length < 3) return [{ type: 'line', attrs: { coordinates: [a, b] }, styles: lineStyles(st) }];
+      const c = coordinates[2];
+      // The third point is where the curve passes at its middle; solve the control point for that.
+      const ctrl = { x: 2 * c.x - (a.x + b.x) / 2, y: 2 * c.y - (a.y + b.y) / 2 };
+      const pts: Coordinate[] = [];
+      for (let i = 0; i <= 40; i++) {
+        const t = i / 40;
+        const u = 1 - t;
+        pts.push({ x: u * u * a.x + 2 * u * t * ctrl.x + t * t * b.x, y: u * u * a.y + 2 * u * t * ctrl.y + t * t * b.y });
+      }
+      return [{ type: 'line', attrs: { coordinates: pts }, styles: lineStyles(st) }];
+    },
+  });
+  // Brush: press and drag; points follow the mouse until release.
+  registerOverlay({
+    name: 'brush',
+    totalStep: OPEN_ENDED,
+    drawingMode: 'continuous',
+    needDefaultPointFigure: false,
+    createPointFigures: ({ coordinates, overlay }): OverlayFigure[] => {
+      if (coordinates.length < 2) return [];
+      const st = resolveStyle('brush', overlay.extendData);
+      return [{ type: 'line', attrs: { coordinates }, styles: { ...lineStyles(st), smooth: true } }];
+    },
+  } as OverlayTemplate);
 
   registerOverlay({
     name: 'priceRange',

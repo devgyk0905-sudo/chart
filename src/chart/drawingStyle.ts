@@ -29,7 +29,7 @@ export interface StyleCaps {
 }
 
 const ELLIOTT = new Set(['elliottImpulse', 'elliottCorrection', 'elliottTriangle', 'elliottDoubleCombo', 'elliottTripleCombo']);
-const FILLED = new Set(['parallelStraightLine', 'rectangle', 'circle', 'headShoulders']);
+const FILLED = new Set(['parallelStraightLine', 'rectangle', 'circle', 'headShoulders', 'polyline']);
 const EXTENDABLE = new Set(['segment', 'parallelStraightLine']);
 
 export function styleCaps(name: string): StyleCaps {
@@ -57,6 +57,10 @@ const BASE: Record<string, DrawingStyle> = {
   elliottDoubleCombo: { color: '#089981', width: 2, degree: 'plain' },
   elliottTripleCombo: { color: '#f23645', width: 2, degree: 'plain' },
   textNote: { color: '#2f80ed' },
+  polyline: { color: '#2962ff', width: 1, dash: 'solid', fill: '#2962ff', fillOpacity: 0 },
+  path: { color: '#2962ff', width: 1, dash: 'solid' },
+  curve: { color: '#2962ff', width: 1, dash: 'solid' },
+  brush: { color: '#2962ff', width: 2, dash: 'solid' },
   arrowUp: { color: '#22ab94' },
   arrowDown: { color: '#f23645' },
 };
