@@ -315,7 +315,15 @@ export class App {
         onError: (message) => this.toast(message, 'error'),
         onLoading: (loading) => {
           this.el.loading.hidden = !loading;
-          if (!loading) this.refreshPriceFromChart();
+          if (loading) {
+            // Fresh bars on their way: let them set the price range.
+            clearTimeout(this.lockTimer);
+            for (const ax of this.candleYAxes()) ax.setAutoCalcTickFlag(true);
+          } else {
+            this.refreshPriceFromChart();
+            // A new symbol or timeframe opens fitted to its bars; after that the price axis stays put.
+            this.lockPriceSoon();
+          }
         },
         onLiveCandle: (candle) => {
           this.updatePrice(candle);
@@ -1359,6 +1367,8 @@ export class App {
     const position = this.canvas.scaleLeft ? 'left' : 'right';
     const panes = new Set<string>(['candle_pane', ...this.chart.getIndicators().map((i) => i.paneId)]);
     for (const paneId of panes) this.chart.overrideYAxis({ paneId, position });
+    // Recreating the axis turns auto-fit back on; fit once and lock again.
+    this.lockPriceSoon();
   }
 
   async openChartSettings(): Promise<void> {
@@ -1452,31 +1462,27 @@ export class App {
    * drawing was dragged), auto-fit comes back. Auto-fit also returns on a new symbol or
    * timeframe and from the scale menu's reset.
    */
+  /**
+   * The price axis never re-fits on its own (TradingView with auto-scale off): it is fitted once
+   * when a symbol or timeframe loads and by Alt+R / the 현재가로 button, and otherwise moves only
+   * when the user drags or zooms it. Any press or wheel on the chart locks it first, so a drag
+   * pans freely up and down as well as sideways.
+   */
   private installFreePan(): void {
     const el = this.el.chart;
-    // Any press or wheel on the price area hands the price axis to the user: from then on it only
-    // moves when the user moves it, never re-fitting to the bars on screen. Alt+R, the 현재가로
-    // button, a new symbol or a new timeframe fit it once again.
-    const takeOver = (clientX: number, clientY: number) => {
-      const axes = this.candleYAxes();
-      const root = this.chart.getSize(CANDLE_PANE);
-      const main = this.chart.getSize(CANDLE_PANE, 'main');
-      if (!axes.length || !root || !main) return;
-      const box = el.getBoundingClientRect();
-      const x = clientX - box.left;
-      const y = clientY - box.top;
-      if (x < main.left || x > main.left + main.width || y < root.top || y > root.top + root.height) return;
-      for (const a of axes) if (a.getAutoCalcTickFlag()) a.setAutoCalcTickFlag(false);
-    };
-    el.addEventListener(
-      'pointerdown',
-      (e) => {
-        if (e.button !== 0 || this.pendingDrawing) return;
-        takeOver(e.clientX, e.clientY);
-      },
-      true,
-    );
-    el.addEventListener('wheel', (e) => takeOver(e.clientX, e.clientY), { capture: true, passive: true });
+    el.addEventListener('pointerdown', () => this.lockPrice(), true);
+    el.addEventListener('wheel', () => this.lockPrice(), { capture: true, passive: true });
+  }
+
+  private lockPrice(): void {
+    for (const a of this.candleYAxes()) if (a.getAutoCalcTickFlag()) a.setAutoCalcTickFlag(false);
+  }
+
+  private lockTimer = 0;
+  /** Lets the engine fit the price axis to the bars once more, then locks it again. */
+  private lockPriceSoon(delay = 120): void {
+    clearTimeout(this.lockTimer);
+    this.lockTimer = window.setTimeout(() => this.lockPrice(), delay);
   }
 
   /**
@@ -1522,6 +1528,7 @@ export class App {
   goToNow(): void {
     this.autoFitPrice();
     this.chart.scrollToRealTime(200);
+    this.lockPriceSoon(450);
   }
 
   /** Fits the price axis to the visible bars again (undoes a manual drag of the scale). */
@@ -1529,6 +1536,7 @@ export class App {
     this.autoFitPrice();
     applyPriceScale(this.chart, this.chartStyle().scale);
     this.chart.scrollToRealTime(200);
+    this.lockPriceSoon(450);
   }
 
   // ---------------------------------------------------------------- chart type and scale
@@ -1542,7 +1550,10 @@ export class App {
     const current = this.chartStyle();
     const next = { ...current, ...change };
     if (next.type !== current.type) applyChartType(this.chart, next.type);
-    if (next.scale !== current.scale) applyPriceScale(this.chart, next.scale);
+    if (next.scale !== current.scale) {
+      applyPriceScale(this.chart, next.scale);
+      this.lockPriceSoon();
+    }
     this.layout = { ...this.layout, chartType: next.type, scale: next.scale };
     // A scale the user or an agent picks stays, even when the last compared symbol goes.
     if (change.scale !== undefined) delete this.layout.compareScale;
