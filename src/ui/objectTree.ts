@@ -1,0 +1,252 @@
+import { DRAWING_TOOLS } from '../chart/overlays';
+import type { DrawingFolder } from '../store/layout';
+import { h, ICONS } from './dom';
+import { promptText } from './modal';
+
+export interface TreeItem {
+  id: string;
+  name: string;
+  hidden: boolean;
+  folder?: string;
+  text?: string;
+}
+
+export interface ObjectTreeHost {
+  items(): TreeItem[];
+  folders(): DrawingFolder[];
+  setFolders(folders: DrawingFolder[]): void;
+  setHidden(id: string, hidden: boolean): void;
+  setFolder(id: string, folder: string | undefined): void;
+  remove(ids: string[]): void;
+  select(id: string): void;
+  exportAll(): void;
+  edit(id: string): void;
+  importAll(): void;
+}
+
+const svg = (body: string, size = 16) =>
+  `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+
+export const TREE_ICONS = {
+  layers: svg('<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>', 20),
+  eye: svg('<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/>'),
+  eyeOff: svg('<path d="M3 3l18 18"/><path d="M10.6 6.1A10.8 10.8 0 0 1 12 6c6.5 0 10 6 10 6a17 17 0 0 1-3.2 3.9M6.6 6.6C3.7 8.3 2 12 2 12s3.5 6 10 6c1.7 0 3.2-.4 4.4-1"/>'),
+  trash: svg('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
+  folder: svg('<path d="M3 6h6l2 2h10v11H3z"/>'),
+  folderPlus: svg('<path d="M3 6h6l2 2h10v11H3z"/><path d="M12 11v5M9.5 13.5h5"/>'),
+  move: svg('<path d="M3 6h6l2 2h10v11H3z"/><path d="M9 14h6M13 12l2 2-2 2"/>'),
+  chevron: svg('<path d="m9 6 6 6-6 6"/>', 14),
+};
+
+function newId(): string {
+  return `f${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+}
+
+/**
+ * TradingView-style object tree: every drawing on the symbol, folders to group them,
+ * eye toggles to hide them, and delete. Desktop can drag rows onto folders; every device
+ * can use the move button, which opens the system picker.
+ */
+export class ObjectTree {
+  readonly el: HTMLElement;
+  private readonly list: HTMLElement;
+  private dragId: string | null = null;
+  open = false;
+
+  constructor(private readonly host: ObjectTreeHost) {
+    this.list = h('div', { class: 'ot-list' });
+    this.el = h(
+      'section',
+      { class: 'ot-panel', 'aria-label': '오브젝트 트리', hidden: true },
+      h(
+        'header',
+        { class: 'ot-head' },
+        h('span', { class: 'ot-title' }, '오브젝트 트리'),
+        h('button', { class: 'ot-btn', title: '새 폴더', 'aria-label': '새 폴더', html: TREE_ICONS.folderPlus, onclick: () => void this.addFolder() }),
+        h('button', { class: 'ot-btn', title: '백업 파일로 내보내기 (모든 종목)', 'aria-label': '백업 내보내기', html: svg('<path d="M12 4v11M7 10l5 5 5-5"/><path d="M4 19h16"/>'), onclick: () => this.host.exportAll() }),
+        h('button', { class: 'ot-btn', title: '백업 파일 불러오기', 'aria-label': '백업 불러오기', html: svg('<path d="M12 15V4M7 9l5-5 5 5"/><path d="M4 19h16"/>'), onclick: () => this.host.importAll() }),
+        h('button', { class: 'ot-btn', title: '모두 숨기기/보이기', 'aria-label': '모두 숨기기/보이기', html: TREE_ICONS.eye, onclick: () => this.toggleAll() }),
+        h('button', { class: 'ot-btn', title: '닫기', 'aria-label': '닫기', html: ICONS.close, onclick: () => this.setOpen(false) }),
+      ),
+      this.list,
+    );
+    // Dropping on empty list space takes a drawing out of its folder.
+    this.list.addEventListener('dragover', (e) => {
+      if (this.dragId) e.preventDefault();
+    });
+    this.list.addEventListener('drop', (e) => {
+      if (!this.dragId || (e.target as HTMLElement).closest('.ot-folder')) return;
+      e.preventDefault();
+      this.host.setFolder(this.dragId, undefined);
+      this.dragId = null;
+      this.refresh();
+    });
+  }
+
+  setOpen(open: boolean): void {
+    this.open = open;
+    this.el.hidden = !open;
+    if (open) this.refresh();
+    this.onToggle?.(open);
+  }
+
+  onToggle?: (open: boolean) => void;
+
+  refresh(): void {
+    if (!this.open) return;
+    const items = this.host.items().slice().reverse();
+    const folders = this.host.folders();
+    const known = new Set(folders.map((f) => f.id));
+    const rows: HTMLElement[] = [];
+    for (const f of folders) {
+      const children = items.filter((i) => i.folder === f.id);
+      rows.push(this.folderRow(f, children.length));
+      if (!f.collapsed) for (const item of children) rows.push(this.itemRow(item, folders, true, !!f.hidden));
+    }
+    for (const item of items.filter((i) => !i.folder || !known.has(i.folder))) rows.push(this.itemRow(item, folders, false, false));
+    if (rows.length === 0) rows.push(h('p', { class: 'ot-empty' }, '이 종목에 그린 드로잉이 없습니다.'));
+    this.list.replaceChildren(...rows);
+  }
+
+  private folderRow(f: DrawingFolder, count: number): HTMLElement {
+    const row = h(
+      'div',
+      { class: `ot-row ot-folder${f.hidden ? ' is-hidden' : ''}` },
+      h('button', {
+        class: `ot-chevron${f.collapsed ? '' : ' open'}`,
+        'aria-label': f.collapsed ? '펼치기' : '접기',
+        html: TREE_ICONS.chevron,
+        onclick: () => this.updateFolder(f.id, { collapsed: !f.collapsed }),
+      }),
+      h('span', { class: 'ot-icon', html: TREE_ICONS.folder }),
+      h('span', { class: 'ot-name', title: '더블클릭으로 이름 바꾸기', ondblclick: () => void this.renameFolder(f) }, `${f.name} (${count})`),
+      h('button', { class: 'ot-btn', title: '이름 바꾸기', 'aria-label': '이름 바꾸기', html: svg('<path d="M4 20h4L19 9l-4-4L4 16z"/>'), onclick: () => void this.renameFolder(f) }),
+      h('button', {
+        class: 'ot-btn',
+        title: f.hidden ? '보이기' : '숨기기',
+        'aria-label': f.hidden ? '보이기' : '숨기기',
+        html: f.hidden ? TREE_ICONS.eyeOff : TREE_ICONS.eye,
+        onclick: () => this.updateFolder(f.id, { hidden: !f.hidden }),
+      }),
+      h('button', { class: 'ot-btn', title: '폴더 삭제', 'aria-label': '폴더 삭제', html: TREE_ICONS.trash, onclick: () => this.deleteFolder(f) }),
+    );
+    row.addEventListener('dragover', (e) => {
+      if (!this.dragId) return;
+      e.preventDefault();
+      row.classList.add('drop');
+    });
+    row.addEventListener('dragleave', () => row.classList.remove('drop'));
+    row.addEventListener('drop', (e) => {
+      if (!this.dragId) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.host.setFolder(this.dragId, f.id);
+      this.dragId = null;
+      this.refresh();
+    });
+    return row;
+  }
+
+  private itemRow(item: TreeItem, folders: DrawingFolder[], nested: boolean, folderHidden: boolean): HTMLElement {
+    const tool = DRAWING_TOOLS.find((t) => t.overlay === item.name);
+    const label = item.name === 'textNote' && item.text ? `텍스트: ${item.text}` : (tool?.label ?? item.name);
+    const move = h(
+      'select',
+      {
+        class: 'ot-move-select',
+        title: '폴더로 이동',
+        'aria-label': '폴더로 이동',
+        onchange: (e: Event) => {
+          const v = (e.target as HTMLSelectElement).value;
+          if (v === '__new') void this.addFolder(item.id);
+          else this.host.setFolder(item.id, v || undefined);
+          this.refresh();
+        },
+      },
+      h('option', { value: '', selected: !item.folder }, '폴더 없음'),
+      ...folders.map((f) => h('option', { value: f.id, selected: item.folder === f.id }, f.name)),
+      h('option', { value: '__new' }, '+ 새 폴더'),
+    );
+    const row = h(
+      'div',
+      {
+        class: `ot-row ot-item${nested ? ' nested' : ''}${item.hidden || folderHidden ? ' is-hidden' : ''}`,
+        draggable: 'true',
+        ondragstart: (e: DragEvent) => {
+          this.dragId = item.id;
+          e.dataTransfer?.setData('text/plain', item.id);
+        },
+        ondragend: () => {
+          this.dragId = null;
+        },
+      },
+      h('span', { class: 'ot-icon', html: tool?.icon ?? '' }),
+      h('span', { class: 'ot-name', title: label, onclick: () => this.host.select(item.id) }, label),
+      h('button', { class: 'ot-btn', title: '설정', 'aria-label': '설정', html: svg('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>'), onclick: () => this.host.edit(item.id) }),
+      h('span', { class: 'ot-move' }, h('span', { class: 'ot-btn', html: TREE_ICONS.move }), move),
+      h('button', {
+        class: 'ot-btn',
+        title: item.hidden ? '보이기' : '숨기기',
+        'aria-label': item.hidden ? '보이기' : '숨기기',
+        html: item.hidden ? TREE_ICONS.eyeOff : TREE_ICONS.eye,
+        onclick: () => {
+          this.host.setHidden(item.id, !item.hidden);
+          this.refresh();
+        },
+      }),
+      h('button', {
+        class: 'ot-btn',
+        title: '삭제',
+        'aria-label': '삭제',
+        html: TREE_ICONS.trash,
+        onclick: () => {
+          this.host.remove([item.id]);
+          setTimeout(() => this.refresh(), 0);
+        },
+      }),
+    );
+    return row;
+  }
+
+  private updateFolder(id: string, patch: Partial<DrawingFolder>): void {
+    this.host.setFolders(this.host.folders().map((f) => (f.id === id ? { ...f, ...patch } : f)));
+    this.refresh();
+  }
+
+  private async addFolder(moveId?: string): Promise<void> {
+    const folders = this.host.folders();
+    const name = await promptText('새 폴더 이름', `Group ${folders.length + 1}`);
+    if (!name) {
+      this.refresh();
+      return;
+    }
+    const folder: DrawingFolder = { id: newId(), name: name.trim() || `Group ${folders.length + 1}` };
+    this.host.setFolders([...folders, folder]);
+    if (moveId) this.host.setFolder(moveId, folder.id);
+    this.refresh();
+  }
+
+  private async renameFolder(f: DrawingFolder): Promise<void> {
+    const name = await promptText('폴더 이름 바꾸기', f.name);
+    if (!name || !name.trim()) return;
+    this.updateFolder(f.id, { name: name.trim() });
+  }
+
+  private deleteFolder(f: DrawingFolder): void {
+    const children = this.host.items().filter((i) => i.folder === f.id);
+    if (children.length > 0) {
+      const all = window.confirm(`"${f.name}" 폴더 안의 드로잉 ${children.length}개도 함께 지울까요?\n취소를 누르면 폴더만 지우고 드로잉은 남깁니다.`);
+      if (all) this.host.remove(children.map((c) => c.id));
+      else for (const c of children) this.host.setFolder(c.id, undefined);
+    }
+    this.host.setFolders(this.host.folders().filter((x) => x.id !== f.id));
+    setTimeout(() => this.refresh(), 0);
+  }
+
+  private toggleAll(): void {
+    const items = this.host.items();
+    const anyVisible = items.some((i) => !i.hidden);
+    for (const i of items) this.host.setHidden(i.id, anyVisible);
+    this.refresh();
+  }
+}

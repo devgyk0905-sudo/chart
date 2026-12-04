@@ -1,0 +1,633 @@
+import { registerOverlay, type Coordinate, type OverlayFigure, type OverlayTemplate } from 'klinecharts';
+import { formatWaveLabel, lineStyles, resolveStyle, rgba } from './drawingStyle';
+
+export interface DrawingTool {
+  /** Chart engine overlay name. */
+  overlay: string;
+  label: string;
+  /** KeyboardEvent.code used with Alt. */
+  shortcut?: string;
+  icon: string;
+  /** Toolbar category the tool sits in. */
+  group: DrawingGroupId;
+  /** Sub-heading inside the category menu. */
+  section: string;
+  /** Kept for drawings made before, but not offered in the toolbar. */
+  hidden?: boolean;
+}
+
+export type DrawingGroupId = 'lines' | 'fib' | 'patterns' | 'measure' | 'shapes' | 'text';
+
+export const DRAWING_GROUPS: ReadonlyArray<{ id: DrawingGroupId; label: string }> = [
+  { id: 'lines', label: '라인' },
+  { id: 'fib', label: '피보나치' },
+  { id: 'patterns', label: '패턴' },
+  { id: 'measure', label: '측정' },
+  { id: 'shapes', label: '도형' },
+  { id: 'text', label: '텍스트' },
+];
+
+const svg = (body: string) =>
+  `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+
+export const DRAWING_TOOLS: readonly DrawingTool[] = [
+  { group: 'lines', section: '라인', overlay: 'segment', label: '추세선', shortcut: 'KeyT', icon: svg('<path d="M4 19 20 5"/><circle cx="4" cy="19" r="1.6" fill="currentColor"/><circle cx="20" cy="5" r="1.6" fill="currentColor"/>') },
+  { group: 'lines', section: '라인', overlay: 'rayLine', label: '레이', shortcut: 'KeyR', icon: svg('<path d="M4 18 21 6"/><circle cx="4" cy="18" r="1.6" fill="currentColor"/>') },
+  { group: 'lines', section: '라인', overlay: 'straightLine', label: '연장선', icon: svg('<path d="M2 19 22 5"/>') },
+  { group: 'lines', section: '라인', overlay: 'horizontalStraightLine', label: '수평선', shortcut: 'KeyH', icon: svg('<path d="M2 12h20"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/>') },
+  { group: 'lines', section: '라인', overlay: 'horizontalRayLine', label: '수평 레이', shortcut: 'KeyJ', icon: svg('<path d="M6 12h16"/><circle cx="6" cy="12" r="1.6" fill="currentColor"/>') },
+  { group: 'lines', section: '라인', overlay: 'verticalStraightLine', label: '수직선', shortcut: 'KeyV', icon: svg('<path d="M12 2v20"/>') },
+  { group: 'lines', section: '채널', overlay: 'parallelStraightLine', label: '평행 채널', shortcut: 'KeyP', icon: svg('<path d="M3 16 17 4M7 20 21 8"/>') },
+  { group: 'fib', section: '피보나치', overlay: 'fibRetracement', label: '피보나치 되돌림', shortcut: 'KeyF', icon: svg('<path d="M3 5h18M3 10h18M3 14h18M3 19h18" stroke-dasharray="2 2"/><path d="M5 19 19 5"/>') },
+  { group: 'fib', section: '피보나치', overlay: 'fibExtension', label: '추세 기반 피보나치 확장', icon: svg('<path d="M3 5h18M3 10h18M3 14h18M3 19h18" stroke-dasharray="2 2"/><path d="M4 17 9 7 13 13"/>') },
+  { group: 'patterns', section: '차트 패턴', overlay: 'headShoulders', label: '헤드 앤 숄더', icon: svg('<path d="M2 18 6 11 9 15 12 5 15 15 18 11 22 18"/><path d="M4 15h16" stroke-dasharray="2 2"/>') },
+  { group: 'patterns', section: '엘리어트 파동', overlay: 'elliottImpulse', label: '엘리어트 충격 파동 (1·2·3·4·5)', shortcut: 'KeyE', icon: svg('<path d="M2 19 6 11 9 15 15 4 18 9 22 3"/>') },
+  { group: 'patterns', section: '엘리어트 파동', overlay: 'elliottCorrection', label: '엘리어트 조정 파동 (A·B·C)', shortcut: 'KeyA', icon: svg('<path d="M3 5 10 16 14 10 21 20"/>') },
+  { group: 'patterns', section: '엘리어트 파동', overlay: 'elliottTriangle', label: '엘리어트 삼각 파동 (A·B·C·D·E)', icon: svg('<path d="M2 4 6 18 10 7 14 15 18 10 22 13"/>') },
+  { group: 'patterns', section: '엘리어트 파동', overlay: 'elliottDoubleCombo', label: '엘리어트 이중 콤보 파동 (W·X·Y)', icon: svg('<path d="M3 5 9 15 14 9 21 20"/><circle cx="9" cy="15" r="1.4" fill="currentColor"/>') },
+  { group: 'patterns', section: '엘리어트 파동', overlay: 'elliottTripleCombo', label: '엘리어트 삼중 콤보 파동 (W·X·Y·X·Z)', icon: svg('<path d="M2 4 6 12 9 8 13 15 16 11 22 20"/>') },
+  { group: 'measure', section: '포지션', overlay: 'longPosition', label: '매수 포지션', shortcut: 'KeyQ', icon: svg('<rect x="4" y="4" width="16" height="7" fill="rgba(34,171,148,.35)" stroke="none"/><rect x="4" y="11" width="16" height="6" fill="rgba(242,54,69,.35)" stroke="none"/><path d="M4 11h16"/>') },
+  { group: 'measure', section: '포지션', overlay: 'shortPosition', label: '매도 포지션', icon: svg('<rect x="4" y="4" width="16" height="7" fill="rgba(242,54,69,.35)" stroke="none"/><rect x="4" y="11" width="16" height="6" fill="rgba(34,171,148,.35)" stroke="none"/><path d="M4 11h16"/>') },
+  { group: 'measure', section: '측정', overlay: 'priceRange', label: '가격 범위', shortcut: 'KeyG', icon: svg('<path d="M12 4v16M8 8l4-4 4 4M8 16l4 4 4-4"/><path d="M4 4h16M4 20h16" opacity=".5"/>') },
+  { group: 'shapes', section: '도형', overlay: 'rectangle', label: '사각형', shortcut: 'KeyB', icon: svg('<rect x="4" y="6" width="16" height="12" rx="1"/>') },
+  { group: 'shapes', section: '도형', overlay: 'circle', label: '원', icon: svg('<circle cx="12" cy="12" r="8"/>') },
+  { group: 'shapes', section: '화살표', overlay: 'arrowUp', label: '위쪽 화살표', icon: svg('<path d="M12 4 5 12h4v8h6v-8h4z"/>') },
+  { group: 'shapes', section: '화살표', overlay: 'arrowDown', label: '아래쪽 화살표', icon: svg('<path d="M12 20 5 12h4V4h6v8h4z"/>') },
+  { group: 'text', section: '텍스트', overlay: 'textNote', label: '텍스트', shortcut: 'KeyN', icon: svg('<path d="M6 6h12M12 6v13M9 19h6"/>') },
+  { group: 'text', section: '텍스트', overlay: 'priceLine', label: '가격 라벨', icon: svg('<path d="M3 14h12"/><path d="M15 10h6v8h-6z"/>') },
+  { group: 'measure', section: '포지션', overlay: 'riskReward', label: '손익비', hidden: true, icon: svg('<rect x="4" y="4" width="16" height="7" fill="rgba(34,171,148,.35)" stroke="none"/><rect x="4" y="11" width="16" height="6" fill="rgba(242,54,69,.35)" stroke="none"/><path d="M4 11h16"/>') },
+];
+
+const ACCENT = '#2f80ed';
+
+export const STANDARD_FIB_LEVELS: readonly number[] = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+const FIB_COLORS: Record<string, string> = {
+  '0': 'rgb(138, 146, 158)',
+  '0.236': 'rgb(242, 54, 69)',
+  '0.382': 'rgb(255, 152, 0)',
+  '0.5': 'rgb(76, 175, 80)',
+  '0.618': 'rgb(8, 153, 129)',
+  '0.786': 'rgb(47, 128, 237)',
+  '1': 'rgb(138, 146, 158)',
+};
+const FIB_EXTRA_COLORS = ['rgb(156, 39, 176)', 'rgb(233, 30, 99)', 'rgb(0, 188, 212)', 'rgb(205, 220, 57)', 'rgb(121, 85, 72)'];
+const FIB_DEFAULTS_KEY = 'kandle.fib.levels';
+
+function fibColor(level: number, i: number): string {
+  return FIB_COLORS[String(level)] ?? FIB_EXTRA_COLORS[i % FIB_EXTRA_COLORS.length];
+}
+
+/** Parses "0, 0.382, 0.618, 1.618" into sorted unique levels; null when nothing valid is there. */
+export function parseFibLevels(text: string): number[] | null {
+  const nums = text
+    .split(/[\s,;]+/)
+    .filter(Boolean)
+    .map(Number)
+    .filter((n) => Number.isFinite(n) && Math.abs(n) <= 100);
+  const uniq = [...new Set(nums)].sort((a, b) => a - b);
+  return uniq.length > 0 ? uniq : null;
+}
+
+/** Levels new Fibonacci drawings start with (the last ones the user saved as default). */
+export function defaultFibLevels(): number[] {
+  try {
+    const raw = window.localStorage.getItem(FIB_DEFAULTS_KEY);
+    const parsed = raw ? parseFibLevels(raw) : null;
+    if (parsed) return parsed;
+  } catch {
+    /* storage unavailable */
+  }
+  return [...STANDARD_FIB_LEVELS];
+}
+
+export const STANDARD_FIB_EXT_LEVELS: readonly number[] = [0, 0.382, 0.618, 1, 1.272, 1.618, 2, 2.618];
+const FIB_EXT_DEFAULTS_KEY = 'kandle.fibext.levels';
+
+export function defaultFibExtLevels(): number[] {
+  try {
+    const raw = window.localStorage.getItem(FIB_EXT_DEFAULTS_KEY);
+    const parsed = raw ? parseFibLevels(raw) : null;
+    if (parsed) return parsed;
+  } catch {
+    /* storage unavailable */
+  }
+  return [...STANDARD_FIB_EXT_LEVELS];
+}
+
+export function saveDefaultFibExtLevels(levels: number[]): void {
+  try {
+    window.localStorage.setItem(FIB_EXT_DEFAULTS_KEY, levels.join(','));
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+export function saveDefaultFibLevels(levels: number[]): void {
+  try {
+    window.localStorage.setItem(FIB_DEFAULTS_KEY, levels.join(','));
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+const PERIOD_MS: Record<string, number> = {
+  second: 1000,
+  minute: 60_000,
+  hour: 3_600_000,
+  day: 86_400_000,
+  week: 604_800_000,
+};
+
+/** Bars between two timestamps for the chart's current period (data indexes are unreliable off-screen). */
+function barsBetween(a: number | undefined, b: number | undefined, period: { type: string; span: number } | null): number {
+  if (a === undefined || b === undefined || !period) return 0;
+  const unit = PERIOD_MS[period.type];
+  if (!unit) return 0;
+  return Math.round((b - a) / (unit * period.span));
+}
+
+/** Extends the line through a and b to the chart's left and/or right edge. */
+function extendLine(a: Coordinate, b: Coordinate, width: number, left: boolean, right: boolean): [Coordinate, Coordinate] {
+  if (a.x === b.x) return [a, b];
+  const k = (b.y - a.y) / (b.x - a.x);
+  const yAt = (x: number) => a.y + k * (x - a.x);
+  const [l, r] = a.x <= b.x ? [a, b] : [b, a];
+  return [left ? { x: 0, y: yAt(0) } : l, right ? { x: width, y: yAt(width) } : r];
+}
+
+/** Builds an Elliott wave overlay: a polyline through the pivots with a label above highs and below lows. */
+function elliottWave(name: string, labels: readonly string[]) {
+  return {
+    name,
+    totalStep: labels.length + 1,
+    needDefaultPointFigure: true,
+    needDefaultXAxisFigure: true,
+    needDefaultYAxisFigure: true,
+    createPointFigures: ({ coordinates, overlay }: { coordinates: Coordinate[]; overlay: { extendData?: unknown } }): OverlayFigure[] => {
+      if (coordinates.length < 2) return [];
+      const st = resolveStyle(name, overlay.extendData);
+      const color = st.color ?? ACCENT;
+      const figures: OverlayFigure[] = [{ type: 'line', attrs: { coordinates }, styles: { ...lineStyles(st, color), size: st.width ?? 2 } }];
+      coordinates.forEach((c, i) => {
+        const prev = coordinates[i - 1] ?? coordinates[i + 1];
+        const next = coordinates[i + 1] ?? coordinates[i - 1];
+        // Screen y grows downward: a pivot above its neighbours is a high, so label it above.
+        const isHigh = !prev || !next ? false : c.y <= prev.y && c.y <= next.y;
+        const isLow = !prev || !next ? false : c.y >= prev.y && c.y >= next.y;
+        const above = isHigh || (!isLow && i === 0 && next !== undefined && c.y < next.y);
+        figures.push({
+          type: 'text',
+          ignoreEvent: true,
+          attrs: { x: c.x, y: above ? c.y - 8 : c.y + 8, text: formatWaveLabel(labels[i] ?? '', st.degree), align: 'center', baseline: above ? 'bottom' : 'top' },
+          styles: {
+            color: '#ffffff',
+            size: 12,
+            weight: 'bold',
+            backgroundColor: color,
+            borderRadius: 9,
+            paddingLeft: 5,
+            paddingRight: 5,
+            paddingTop: 2,
+            paddingBottom: 2,
+          },
+        });
+      });
+      return figures;
+    },
+  };
+}
+
+let registered = false;
+
+/** Registers drawing overlays that the chart engine does not ship. Safe to call more than once. */
+export function registerCustomOverlays(): void {
+  if (registered) return;
+  registered = true;
+
+  registerOverlay({
+    name: 'rectangle',
+    totalStep: 3,
+    needDefaultPointFigure: true,
+    needDefaultXAxisFigure: true,
+    needDefaultYAxisFigure: true,
+    createPointFigures: ({ coordinates, overlay }): OverlayFigure[] => {
+      if (coordinates.length < 2) return [];
+      const [a, b] = coordinates;
+      const st = resolveStyle('rectangle', overlay.extendData);
+      const ls = lineStyles(st, ACCENT);
+      return [
+        {
+          type: 'rect',
+          attrs: { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(b.x - a.x), height: Math.abs(b.y - a.y) },
+          styles: {
+            style: 'stroke_fill',
+            color: st.fill ? rgba(st.fill, st.fillOpacity ?? 14) : 'transparent',
+            borderColor: ls.color,
+            borderSize: ls.size,
+            borderStyle: ls.style,
+            borderDashedValue: ls.dashedValue,
+          },
+        },
+      ];
+    },
+  });
+
+  registerOverlay({
+    name: 'fibRetracement',
+    totalStep: 3,
+    needDefaultPointFigure: true,
+    needDefaultXAxisFigure: true,
+    needDefaultYAxisFigure: true,
+    createPointFigures: ({ coordinates, overlay, bounding, chart, yAxis }): OverlayFigure[] => {
+      if (coordinates.length < 2) return [];
+      const [a, b] = coordinates;
+      const v1 = overlay.points[0]?.value;
+      const v2 = overlay.points[1]?.value;
+      if (v1 === undefined || v2 === undefined) return [];
+      const precision = chart.getSymbol()?.pricePrecision ?? 2;
+      const startX = Math.min(a.x, b.x);
+      const figures: OverlayFigure[] = [
+        { type: 'line', attrs: { coordinates: [a, b] }, styles: { style: 'dashed', color: 'rgba(138, 146, 158, 0.7)' } },
+      ];
+      const levels = (overlay.extendData as { levels?: number[] } | undefined)?.levels ?? defaultFibLevels();
+      const FIB_LEVELS: Array<[number, string]> = levels.map((l, i) => [l, fibColor(l, i)]);
+      FIB_LEVELS.forEach(([level, color], i) => {
+        // Level 0 sits at the second point (the move's end), level 1 at the first.
+        // Prices are spaced evenly; their position comes from the axis, so a log scale puts them where the price is.
+        const value = v2 + (v1 - v2) * level;
+        const yOf = (lv: number) => (yAxis ? yAxis.convertToPixel(v2 + (v1 - v2) * lv) : b.y + (a.y - b.y) * lv);
+        const y = yOf(level);
+        const next = FIB_LEVELS[i + 1];
+        if (next) {
+          const y2 = yOf(next[0]);
+          figures.push({
+            type: 'rect',
+            ignoreEvent: true,
+            attrs: { x: startX, y: Math.min(y, y2), width: Math.max(0, bounding.width - startX), height: Math.abs(y2 - y) },
+            styles: { style: 'fill', color: color.replace('rgb(', 'rgba(').replace(')', ', 0.06)') },
+          });
+        }
+        figures.push({
+          type: 'line',
+          attrs: { coordinates: [{ x: startX, y }, { x: bounding.width, y }] },
+          styles: { color, size: 1 },
+        });
+        figures.push({
+          type: 'text',
+          ignoreEvent: true,
+          attrs: { x: startX + 4, y: y - 2, text: `${level} (${value.toFixed(precision)})`, align: 'left', baseline: 'bottom' },
+          styles: { color, size: 11, backgroundColor: 'transparent', paddingLeft: 0, paddingRight: 0, paddingTop: 0, paddingBottom: 0, borderSize: 0 },
+        });
+      });
+      return figures;
+    },
+  });
+
+  registerOverlay(elliottWave('elliottImpulse', ['0', '1', '2', '3', '4', '5']));
+  registerOverlay(elliottWave('elliottCorrection', ['0', 'A', 'B', 'C']));
+  registerOverlay(elliottWave('elliottTriangle', ['0', 'A', 'B', 'C', 'D', 'E']));
+  registerOverlay(elliottWave('elliottDoubleCombo', ['0', 'W', 'X', 'Y']));
+  registerOverlay(elliottWave('elliottTripleCombo', ['0', 'W', 'X', 'Y', 'X', 'Z']));
+
+  // Trend line: replaces the engine's segment so it can take colours, dashes and extensions.
+  registerOverlay({
+    name: 'segment',
+    totalStep: 3,
+    needDefaultPointFigure: true,
+    needDefaultXAxisFigure: true,
+    needDefaultYAxisFigure: true,
+    createPointFigures: ({ coordinates, overlay, bounding }): OverlayFigure[] => {
+      if (coordinates.length < 2) return [];
+      const st = resolveStyle('segment', overlay.extendData);
+      const [p, q] = extendLine(coordinates[0], coordinates[1], bounding.width, !!st.extendLeft, !!st.extendRight);
+      return [{ type: 'line', attrs: { coordinates: [p, q] }, styles: lineStyles(st) }];
+    },
+  });
+
+  // Parallel channel: two clicks for the base line, a third for the width.
+  registerOverlay({
+    name: 'parallelStraightLine',
+    totalStep: 4,
+    needDefaultPointFigure: true,
+    needDefaultXAxisFigure: true,
+    needDefaultYAxisFigure: true,
+    createPointFigures: ({ coordinates, overlay, bounding }): OverlayFigure[] => {
+      if (coordinates.length < 2) return [];
+      const st = resolveStyle('parallelStraightLine', overlay.extendData);
+      const ls = lineStyles(st);
+      const [p, q] = extendLine(coordinates[0], coordinates[1], bounding.width, !!st.extendLeft, !!st.extendRight);
+      const figures: OverlayFigure[] = [];
+      if (coordinates.length < 3) return [{ type: 'line', attrs: { coordinates: [p, q] }, styles: ls }];
+      const [a, b, c] = coordinates;
+      const baseAtC = a.x === b.x ? a.y : a.y + ((b.y - a.y) / (b.x - a.x)) * (c.x - a.x);
+      const dy = c.y - baseAtC;
+      const p2 = { x: p.x, y: p.y + dy };
+      const q2 = { x: q.x, y: q.y + dy };
+      if (st.fill && (st.fillOpacity ?? 0) > 0) {
+        figures.push({ type: 'polygon', ignoreEvent: true, attrs: { coordinates: [p, q, q2, p2] }, styles: { style: 'fill', color: rgba(st.fill, st.fillOpacity ?? 12) } });
+      }
+      figures.push({ type: 'line', attrs: { coordinates: [p, q] }, styles: ls });
+      figures.push({ type: 'line', attrs: { coordinates: [p2, q2] }, styles: ls });
+      if (st.middle) {
+        figures.push({
+          type: 'line',
+          attrs: { coordinates: [{ x: p.x, y: p.y + dy / 2 }, { x: q.x, y: q.y + dy / 2 }] },
+          styles: { ...ls, style: 'dashed', dashedValue: [4, 4], size: 1 },
+        });
+      }
+      return figures;
+    },
+  });
+
+  registerOverlay({
+    name: 'circle',
+    totalStep: 3,
+    needDefaultPointFigure: true,
+    needDefaultXAxisFigure: true,
+    needDefaultYAxisFigure: true,
+    createPointFigures: ({ coordinates, overlay }): OverlayFigure[] => {
+      if (coordinates.length < 2) return [];
+      const st = resolveStyle('circle', overlay.extendData);
+      const [a, b] = coordinates;
+      const r = Math.hypot(b.x - a.x, b.y - a.y);
+      const ls = lineStyles(st);
+      return [
+        {
+          type: 'circle',
+          attrs: { x: a.x, y: a.y, r },
+          styles: {
+            style: st.fill && (st.fillOpacity ?? 0) > 0 ? 'stroke_fill' : 'stroke',
+            color: st.fill ? rgba(st.fill, st.fillOpacity ?? 12) : 'transparent',
+            borderColor: ls.color,
+            borderSize: ls.size,
+            borderStyle: ls.style,
+            borderDashedValue: ls.dashedValue,
+          },
+        },
+      ];
+    },
+  });
+
+  // Head and shoulders: start, left shoulder, neck, head, neck, right shoulder, end.
+  registerOverlay({
+    name: 'headShoulders',
+    totalStep: 8,
+    needDefaultPointFigure: true,
+    needDefaultXAxisFigure: true,
+    needDefaultYAxisFigure: true,
+    createPointFigures: ({ coordinates, overlay }): OverlayFigure[] => {
+      if (coordinates.length < 2) return [];
+      const st = resolveStyle('headShoulders', overlay.extendData);
+      const ls = lineStyles(st);
+      const color = ls.color;
+      const figures: OverlayFigure[] = [];
+      const c = coordinates;
+      if (c.length >= 5 && st.fill && (st.fillOpacity ?? 0) > 0) {
+        const fill = rgba(st.fill, st.fillOpacity ?? 14);
+        figures.push({ type: 'polygon', ignoreEvent: true, attrs: { coordinates: [c[0], c[1], c[2]] }, styles: { style: 'fill', color: fill } });
+        figures.push({ type: 'polygon', ignoreEvent: true, attrs: { coordinates: [c[2], c[3], c[4]] }, styles: { style: 'fill', color: fill } });
+        if (c.length >= 7) figures.push({ type: 'polygon', ignoreEvent: true, attrs: { coordinates: [c[4], c[5], c[6]] }, styles: { style: 'fill', color: fill } });
+      }
+      figures.push({ type: 'line', attrs: { coordinates: c }, styles: ls });
+      if (c.length >= 5) {
+        const neckEnd = c[6] ?? c[c.length - 1];
+        const [n1, n2] = extendLine(c[2], c[4], 0, false, false);
+        const k = n2.x === n1.x ? 0 : (n2.y - n1.y) / (n2.x - n1.x);
+        const x0 = c[0].x;
+        const x1 = Math.max(neckEnd.x, c[4].x);
+        figures.push({
+          type: 'line',
+          attrs: { coordinates: [{ x: x0, y: n1.y + k * (x0 - n1.x) }, { x: x1, y: n1.y + k * (x1 - n1.x) }] },
+          styles: { ...ls, style: 'dashed', dashedValue: [5, 4], size: 1 },
+        });
+      }
+      const label = (i: number, text: string) => {
+        const p = c[i];
+        if (!p) return;
+        const up = p.y <= (c[i - 1]?.y ?? p.y);
+        figures.push({
+          type: 'text',
+          ignoreEvent: true,
+          attrs: { x: p.x, y: up ? p.y - 8 : p.y + 8, text, align: 'center', baseline: up ? 'bottom' : 'top' },
+          styles: { color: '#ffffff', size: 12, backgroundColor: color, borderRadius: 3, paddingLeft: 5, paddingRight: 5, paddingTop: 2, paddingBottom: 2 },
+        });
+      };
+      label(1, '왼쪽 어깨');
+      label(3, '머리');
+      label(5, '오른쪽 어깨');
+      return figures;
+    },
+  });
+
+  // Trend-based Fibonacci extension: A to B is the move, C is where the projection starts.
+  registerOverlay({
+    name: 'fibExtension',
+    totalStep: 4,
+    needDefaultPointFigure: true,
+    needDefaultXAxisFigure: true,
+    needDefaultYAxisFigure: true,
+    createPointFigures: ({ coordinates, overlay, bounding, chart, yAxis }): OverlayFigure[] => {
+      if (coordinates.length < 2) return [];
+      const [a, b, c] = coordinates;
+      const figures: OverlayFigure[] = [
+        { type: 'line', attrs: { coordinates: c ? [a, b, c] : [a, b] }, styles: { style: 'dashed', color: 'rgba(138, 146, 158, 0.8)' } },
+      ];
+      const [v1, v2, v3] = overlay.points.map((p) => p.value);
+      if (!c || v1 === undefined || v2 === undefined || v3 === undefined || !yAxis) return figures;
+      const precision = chart.getSymbol()?.pricePrecision ?? 2;
+      const levels = (overlay.extendData as { levels?: number[] } | undefined)?.levels ?? defaultFibExtLevels();
+      const startX = Math.min(c.x, b.x);
+      const rows = levels.map((level, i) => ({ level, value: v3 + (v2 - v1) * level, color: fibColor(level, i) }));
+      rows.forEach((row, i) => {
+        const y = yAxis.convertToPixel(row.value);
+        const next = rows[i + 1];
+        if (next) {
+          const y2 = yAxis.convertToPixel(next.value);
+          figures.push({
+            type: 'rect',
+            ignoreEvent: true,
+            attrs: { x: startX, y: Math.min(y, y2), width: Math.max(0, bounding.width - startX), height: Math.abs(y2 - y) },
+            styles: { style: 'fill', color: row.color.replace('rgb(', 'rgba(').replace(')', ', 0.06)') },
+          });
+        }
+        figures.push({ type: 'line', attrs: { coordinates: [{ x: startX, y }, { x: bounding.width, y }] }, styles: { color: row.color, size: 1 } });
+        figures.push({
+          type: 'text',
+          ignoreEvent: true,
+          attrs: { x: startX + 4, y: y - 2, text: `${row.level} (${row.value.toFixed(precision)})`, align: 'left', baseline: 'bottom' },
+          styles: { color: row.color, size: 11, backgroundColor: 'transparent', paddingLeft: 0, paddingRight: 0, paddingTop: 0, paddingBottom: 0, borderSize: 0 },
+        });
+      });
+      return figures;
+    },
+  });
+
+  const positionTool = (name: string): OverlayTemplate => ({
+    name,
+    totalStep: 4,
+    needDefaultPointFigure: true,
+    needDefaultXAxisFigure: true,
+    needDefaultYAxisFigure: true,
+    createPointFigures: ({ coordinates, overlay, chart }): OverlayFigure[] => {
+      if (coordinates.length < 2) return [];
+      const [a, b, c] = coordinates;
+      const entry = overlay.points[0]?.value;
+      const target = overlay.points[1]?.value;
+      const stop = overlay.points[2]?.value;
+      if (entry === undefined || target === undefined) return [];
+      const precision = chart.getSymbol()?.pricePrecision ?? 2;
+      const left = a.x;
+      const right = Math.max(left + 20, b.x, c?.x ?? b.x);
+      const width = right - left;
+      const long = target >= entry;
+      const pct = (v: number) => (entry !== 0 ? ((v - entry) / entry) * 100 : 0);
+      const tag = (x: number, y: number, text: string, bg: string, baseline: 'top' | 'bottom' | 'middle'): OverlayFigure => ({
+        type: 'text',
+        ignoreEvent: true,
+        attrs: { x, y, text, align: 'center', baseline },
+        styles: { color: '#ffffff', size: 12, backgroundColor: bg, borderRadius: 3, paddingLeft: 6, paddingRight: 6, paddingTop: 3, paddingBottom: 3 },
+      });
+      const mid = left + width / 2;
+      const figures: OverlayFigure[] = [
+        { type: 'rect', attrs: { x: left, y: Math.min(a.y, b.y), width, height: Math.abs(b.y - a.y) }, styles: { style: 'fill', color: 'rgba(34, 171, 148, 0.22)' } },
+        { type: 'line', attrs: { coordinates: [{ x: left, y: a.y }, { x: right, y: a.y }] }, styles: { color: 'rgb(138, 146, 158)', size: 1 } },
+      ];
+      const tSign = target - entry >= 0 ? '+' : '';
+      figures.push(tag(mid, b.y + (long ? -4 : 4), `목표 ${target.toFixed(precision)} (${tSign}${pct(target).toFixed(2)}%)`, 'rgb(34, 171, 148)', long ? 'bottom' : 'top'));
+      if (c && stop !== undefined) {
+        figures.push({ type: 'rect', attrs: { x: left, y: Math.min(a.y, c.y), width, height: Math.abs(c.y - a.y) }, styles: { style: 'fill', color: 'rgba(242, 54, 69, 0.22)' } });
+        const sSign = stop - entry >= 0 ? '+' : '';
+        figures.push(tag(mid, c.y + (long ? 4 : -4), `손절 ${stop.toFixed(precision)} (${sSign}${pct(stop).toFixed(2)}%)`, 'rgb(242, 54, 69)', long ? 'top' : 'bottom'));
+        const risk = Math.abs(entry - stop);
+        const reward = Math.abs(target - entry);
+        const ratio = risk > 0 ? (reward / risk).toFixed(2) : '∞';
+        figures.push(tag(mid, a.y, `${long ? '롱' : '숏'} · 진입 ${entry.toFixed(precision)} · 손익비 1 : ${ratio}`, 'rgb(47, 128, 237)', 'middle'));
+      }
+      return figures;
+    },
+  });
+  for (const name of ['riskReward', 'longPosition', 'shortPosition']) registerOverlay(positionTool(name));
+
+  // Up and down arrow markers: one click, the arrow's tip sits on the point.
+  const arrowTool = (name: string, up: boolean) => ({
+    name,
+    totalStep: 2,
+    needDefaultPointFigure: true,
+    needDefaultXAxisFigure: true,
+    needDefaultYAxisFigure: true,
+    createPointFigures: ({ coordinates, overlay }: { coordinates: Coordinate[]; overlay: { extendData?: unknown } }): OverlayFigure[] => {
+      const p = coordinates[0];
+      if (!p) return [];
+      const st = resolveStyle(name, overlay.extendData);
+      const color = st.color ?? (up ? '#22ab94' : '#f23645');
+      const d = up ? 1 : -1;
+      const pts = [
+        { x: p.x, y: p.y },
+        { x: p.x - 9, y: p.y + d * 11 },
+        { x: p.x - 4, y: p.y + d * 11 },
+        { x: p.x - 4, y: p.y + d * 24 },
+        { x: p.x + 4, y: p.y + d * 24 },
+        { x: p.x + 4, y: p.y + d * 11 },
+        { x: p.x + 9, y: p.y + d * 11 },
+      ];
+      return [{ type: 'polygon', attrs: { coordinates: pts }, styles: { style: 'fill', color } }];
+    },
+  });
+  registerOverlay(arrowTool('arrowUp', true));
+  registerOverlay(arrowTool('arrowDown', false));
+
+  registerOverlay<{ text?: string }>({
+    name: 'textNote',
+    totalStep: 2,
+    needDefaultPointFigure: false,
+    createPointFigures: ({ coordinates, overlay }): OverlayFigure[] => {
+      if (coordinates.length < 1) return [];
+      const text = overlay.extendData?.text || 'Note';
+      const noteColor = resolveStyle('textNote', overlay.extendData).color ?? ACCENT;
+      const { x, y } = coordinates[0];
+      return [
+        {
+          type: 'text',
+          attrs: { x, y, text, align: 'left', baseline: 'middle' },
+          styles: {
+            color: '#ffffff',
+            size: 13,
+            backgroundColor: noteColor,
+            borderRadius: 4,
+            paddingLeft: 8,
+            paddingRight: 8,
+            paddingTop: 5,
+            paddingBottom: 5,
+          },
+        },
+      ];
+    },
+  });
+
+  registerOverlay({
+    name: 'priceRange',
+    totalStep: 3,
+    needDefaultPointFigure: true,
+    needDefaultXAxisFigure: true,
+    needDefaultYAxisFigure: true,
+    createPointFigures: ({ coordinates, overlay, chart }): OverlayFigure[] => {
+      if (coordinates.length < 2) return [];
+      const [a, b] = coordinates;
+      const [p1, p2] = overlay.points;
+      const v1 = p1?.value;
+      const v2 = p2?.value;
+      if (v1 === undefined || v2 === undefined) return [];
+      const diff = v2 - v1;
+      const pct = v1 !== 0 ? (diff / v1) * 100 : 0;
+      const bars = barsBetween(p1.timestamp, p2.timestamp, chart.getPeriod());
+      const up = diff >= 0;
+      const color = up ? '34, 171, 148' : '242, 54, 69';
+      const precision = chart.getSymbol()?.pricePrecision ?? 2;
+      const left = Math.min(a.x, b.x);
+      const right = Math.max(a.x, b.x);
+      const midX = (left + right) / 2;
+      const sign = up ? '+' : '';
+      const label = `${sign}${diff.toFixed(precision)} (${sign}${pct.toFixed(2)}%)  ${Math.abs(bars)} bars`;
+      const arrowY = b.y;
+      const dir = b.y < a.y ? 1 : -1;
+      return [
+        {
+          type: 'rect',
+          attrs: { x: left, y: Math.min(a.y, b.y), width: Math.max(1, right - left), height: Math.abs(b.y - a.y) },
+          styles: { style: 'fill', color: `rgba(${color}, 0.16)` },
+        },
+        {
+          type: 'line',
+          attrs: { coordinates: [{ x: midX, y: a.y }, { x: midX, y: b.y }] },
+          styles: { color: `rgb(${color})`, size: 1 },
+        },
+        {
+          type: 'polygon',
+          attrs: {
+            coordinates: [
+              { x: midX, y: arrowY },
+              { x: midX - 5, y: arrowY + 7 * dir },
+              { x: midX + 5, y: arrowY + 7 * dir },
+            ],
+          },
+          styles: { style: 'fill', color: `rgb(${color})` },
+        },
+        {
+          type: 'text',
+          ignoreEvent: true,
+          attrs: { x: midX, y: b.y - 8 * dir, text: label, align: 'center', baseline: dir === 1 ? 'bottom' : 'top' },
+          styles: {
+            color: '#ffffff',
+            size: 12,
+            backgroundColor: `rgb(${color})`,
+            borderRadius: 3,
+            paddingLeft: 6,
+            paddingRight: 6,
+            paddingTop: 3,
+            paddingBottom: 3,
+          },
+        },
+      ];
+    },
+  });
+}

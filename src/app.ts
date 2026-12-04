@@ -1,0 +1,1410 @@
+import { init, type Chart, type DeepPartial, type Overlay, type OverlayEvent, type Styles } from 'klinecharts';
+import { APP } from './config';
+import { createDataLoader } from './chart/loader';
+import { getIndicatorDef, registerCustomIndicators } from './chart/indicators';
+import { DRAWING_TOOLS, defaultFibExtLevels, defaultFibLevels, registerCustomOverlays, saveDefaultFibExtLevels, saveDefaultFibLevels } from './chart/overlays';
+import { defaultStyle, resolveStyle, saveDefaultStyle, type DrawingStyle } from './chart/drawingStyle';
+import { editDrawingStyle } from './ui/styleEditor';
+import { DrawbarGroups, FavoritesBar } from './ui/drawbarGroups';
+import { SelectionBar } from './ui/selectionBar';
+import { ObjectTree, TREE_ICONS } from './ui/objectTree';
+import { CHART_TYPE_LABELS, nextChartType, parseChartStyleChange, type ChartStyle } from './chart/chartStyle';
+import { applyChartType, applyPriceScale, registerChartTypes } from './chart/chartStyleRender';
+import { SOURCES, cachedSymbols, getSource, loadSymbols } from './data/sources';
+import { SeriesFeeds } from './data/feeds';
+import { CSV_SOURCE_ID, csvStore } from './data/csv';
+import { bindCsvDrop, setCsvImportHandler } from './ui/csvImport';
+import { TIMEFRAMES, getTimeframe, type TimeframeId } from './data/timeframes';
+import type { Candle, StreamStatus, SymbolMeta } from './data/types';
+import { DEFAULT_LAYOUT, LayoutStore, type DrawingFolder, type DrawingRecord, type KeyValueStorage, sanitizeDrawings, sanitizeFolders, type Layout, type Theme } from './store/layout';
+import { h, ICONS, isTypingTarget } from './ui/dom';
+import { createModal, promptText, topModal } from './ui/modal';
+import { createSymbolSearch } from './ui/symbolSearch';
+import { createIndicatorPanel, type ActiveIndicator } from './ui/indicatorPanel';
+import { createChartStyleControl } from './ui/chartStyleMenu';
+import { createTopbarFit, type TopbarFit } from './ui/topbarFit';
+import { createFeatures, type Features } from './features';
+import { displayName } from './data/search';
+import { keyStore } from './data/keys';
+import { createDataSourcesButton } from './ui/dataSources';
+import { ScriptManager, scriptApi } from './script/manager';
+import { symbolContext } from './script/render';
+import { scriptRows } from './ui/scriptInputs';
+import type { ScriptPanel } from './ui/scriptPanel';
+import type { SharedView } from './share/view';
+import { createKeyCover, keyGate } from './share/keyGate';
+import { createUpdateBanner } from './update';
+import { CompareController, type CompareReport } from './compare/controller';
+import { createComparePanel, type ComparePanel } from './compare/panel';
+import { MAX_COMPARE, type CompareSymbol } from './compare/series';
+
+const DRAWINGS_GROUP = 'drawings';
+
+/** What a drawing keeps in its overlay's extendData. */
+interface DrawingExt {
+  text?: string;
+  hidden?: boolean;
+  folder?: string;
+  levels?: number[];
+  style?: DrawingStyle;
+  hideOn?: string[];
+  locked?: boolean;
+}
+
+const ICON_LOCK = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+const ICON_EYE = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/></svg>';
+const ICON_EYE_OFF = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 6.1A10.8 10.8 0 0 1 12 6c6.5 0 10 6 10 6a17 17 0 0 1-3.2 3.9M6.6 6.6C3.7 8.3 2 12 2 12s3.5 6 10 6c1.7 0 3.2-.4 4.4-1"/></svg>';
+
+const STYLED = new Set(['segment', 'parallelStraightLine', 'rectangle', 'circle', 'headShoulders', 'textNote', 'elliottImpulse', 'elliottCorrection', 'elliottTriangle', 'elliottDoubleCombo', 'elliottTripleCombo']);
+
+const BACKUP_FORMAT = 'kandle-drawings-backup';
+const CANDLE_PANE = 'candle_pane';
+
+const UP = '#22ab94';
+const DOWN = '#f23645';
+
+/** Grid, candle and axis colors for a theme. Embed mode uses them too. */
+export function chartStyles(theme: Theme): DeepPartial<Styles> {
+  const dark = theme === 'dark';
+  const grid = dark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.06)';
+  const text = dark ? '#8a929e' : '#5f6873';
+  const axisLine = dark ? '#262b33' : '#e3e6eb';
+  return {
+    grid: { horizontal: { color: grid }, vertical: { color: grid } },
+    candle: {
+      bar: {
+        upColor: UP,
+        downColor: DOWN,
+        noChangeColor: text,
+        upBorderColor: UP,
+        downBorderColor: DOWN,
+        noChangeBorderColor: text,
+        upWickColor: UP,
+        downWickColor: DOWN,
+        noChangeWickColor: text,
+      },
+      priceMark: { last: { upColor: UP, downColor: DOWN } },
+    },
+    xAxis: { axisLine: { color: axisLine }, tickText: { color: text }, tickLine: { color: axisLine } },
+    yAxis: { axisLine: { color: axisLine }, tickText: { color: text }, tickLine: { color: axisLine } },
+    separator: { color: axisLine },
+  };
+}
+
+function shortcutLabel(code: string): string {
+  return `Alt+${code.replace(/^Key|^Digit/, '')}`;
+}
+
+export class App {
+  private readonly store: LayoutStore;
+  private layout: Layout;
+  private chart!: Chart;
+  private meta: SymbolMeta | null = null;
+  private indicators: ActiveIndicator[] = [];
+  private selectedDrawing: string | null = null;
+  private pendingDrawing: string | null = null;
+  private activeTool: string | null = null;
+  private readonly drawGroups = new DrawbarGroups((overlay) => this.startTool(overlay));
+  private folders: DrawingFolder[] = [];
+  private readonly favBar = new FavoritesBar(this.drawGroups, (overlay) => this.startTool(overlay));
+  private allLocked = (() => {
+    try {
+      return window.localStorage.getItem('kandle.drawings.locked') === '1';
+    } catch {
+      return false;
+    }
+  })();
+  private allHidden = false;
+  private shownSelection: string | null = null;
+  private readonly selBar = new SelectionBar({
+    info: (id) => {
+      const o = this.chart.getOverlays({ id })[0];
+      if (!o) return null;
+      const ext = (o.extendData ?? {}) as DrawingExt;
+      return { name: o.name, style: resolveStyle(o.name, ext), locked: !!ext.locked };
+    },
+    anchor: (id) => {
+      const o = this.chart.getOverlays({ id })[0];
+      if (!o || o.points.length === 0) return null;
+      const px = this.chart.convertToPixel(o.points, { paneId: 'candle_pane' }) as Array<{ x?: number; y?: number }>;
+      const valid = px.filter((p) => typeof p.x === 'number' && typeof p.y === 'number') as Array<{ x: number; y: number }>;
+      if (valid.length === 0) return null;
+      const top = valid.reduce((a, b) => (b.y < a.y ? b : a));
+      const xs = valid.map((p) => p.x);
+      return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: top.y };
+    },
+    setStyle: (id, patch) => {
+      const o = this.chart.getOverlays({ id })[0];
+      if (!o) return;
+      const ext = (o.extendData ?? {}) as DrawingExt;
+      const style = { ...resolveStyle(o.name, ext), ...patch };
+      saveDefaultStyle(o.name, style);
+      this.patchDrawing(id, { style });
+      this.selBar.refresh();
+    },
+    edit: (id) => void this.editDrawing(id),
+    toggleLock: (id) => {
+      const o = this.chart.getOverlays({ id })[0];
+      if (!o) return;
+      const locked = !(o.extendData as DrawingExt | undefined)?.locked;
+      this.patchDrawing(id, { locked: locked || undefined });
+      this.chart.overrideOverlay({ id, lock: locked || this.allLocked });
+      this.selBar.refresh();
+    },
+    remove: (id) => this.chart.removeOverlay({ id }),
+  });
+  private drawingHistory: string[] = [];
+  private lastDrawingSnap: string | null = null;
+  private readonly objectTree = new ObjectTree({
+    items: () =>
+      this.chart
+        .getOverlays({ groupId: DRAWINGS_GROUP })
+        .filter((o) => o.currentStep === -1)
+        .map((o) => {
+          const ext = (o.extendData ?? {}) as DrawingExt;
+          return { id: o.id, name: o.name, hidden: !!ext.hidden, folder: ext.folder, text: ext.text };
+        }),
+    folders: () => this.folders,
+    setFolders: (folders) => {
+      this.folders = folders;
+      this.store.saveFolders(this.layout.source, this.layout.symbol, folders);
+      this.applyDrawingVisibility();
+    },
+    setHidden: (id, hidden) => this.patchDrawing(id, { hidden: hidden || undefined }),
+    setFolder: (id, folder) => this.patchDrawing(id, { folder }),
+    remove: (ids) => {
+      for (const id of ids) this.chart.removeOverlay({ id });
+    },
+    exportAll: () => this.exportDrawings(),
+    edit: (id) => void this.editDrawing(id),
+    importAll: () => this.importDrawings(),
+    select: (id) => {
+      const o = this.chart.getOverlays({ id })[0];
+      const t = o?.points[0]?.timestamp;
+      if (typeof t === 'number') this.chart.scrollToTimestamp(t, 200);
+    },
+  });
+  private magnet = false;
+  private restoringDrawings = false;
+  private lastPrice: number | null = null;
+  /** Agent bridge, alerts, bar replay and multi-chart layouts (src/features). */
+  private features!: Features;
+  /** Other symbols and timeframes, for request.security and compared symbols. */
+  private readonly feeds = new SeriesFeeds({ source: (id) => SOURCES.find((s) => s.id === id) });
+  private compare: CompareController | null = null;
+
+  private readonly el = {
+    symbolBtn: h('button', { class: 'symbol-btn', title: 'Search symbol (start typing anywhere)' }),
+    timeframes: h('div', { class: 'seg timeframes', role: 'group', 'aria-label': 'Timeframe' }),
+    // Replaces the row of timeframe buttons when the top bar is short of room.
+    timeframeSelect: h('select', { class: 'tf-select', title: 'Timeframe (Alt+1 to Alt+7)', 'aria-label': 'Timeframe' }),
+    price: h('span', { class: 'price' }),
+    status: h('span', { class: 'status', title: 'Live data connection' }),
+    themeBtn: h('button', { class: 'icon-btn', title: 'Toggle theme (Alt+L)', 'aria-label': 'Toggle theme' }),
+    drawbar: h('nav', { class: 'drawbar', 'aria-label': 'Drawing tools' }),
+    chart: h('div', { class: 'chart', id: 'chart' }),
+    loading: h('div', { class: 'loading', hidden: true }, h('span', { class: 'spinner' })),
+    toasts: h('div', { class: 'toasts', 'aria-live': 'polite' }),
+  };
+
+  /** Covers the chart while a shared view waits to use the viewer's API key. */
+  private readonly keyCover = createKeyCover();
+  private readonly symbolSearch;
+  private readonly indicatorPanel;
+  private readonly helpModal;
+  private readonly styleControl;
+  private readonly compareSearch;
+  private readonly comparePanel: ComparePanel;
+  private topbar!: TopbarFit;
+
+  constructor(
+    private readonly root: HTMLElement,
+    private readonly storage: KeyValueStorage,
+    /** A chart opened from a share link; `storage` is then its temporary storage. */
+    private readonly shared: SharedView | null = null,
+  ) {
+    this.store = new LayoutStore(storage);
+    this.layout = this.store.loadLayout();
+    this.symbolSearch = createSymbolSearch({
+      storage,
+      currentSource: () => this.layout.source,
+      onPick: (sourceId, meta) => this.setSymbol(sourceId, meta),
+    });
+    this.indicatorPanel = createIndicatorPanel({
+      list: () => this.indicators,
+      add: (name) => this.addIndicator(name),
+      remove: (id) => this.removeIndicator(id),
+      update: (id, params) => this.updateIndicator(id, params),
+      extraActive: (rerender) =>
+        this.scripts
+          ? scriptRows(this.scripts, {
+              rerender,
+              onEdit: (id) => (this.indicatorPanel.close(), void this.openScriptEditor(id)),
+              symbols: () => loadSymbols(getSource(this.layout.source), this.storage).then((list) => list.map((s) => s.symbol)),
+            })
+          : [],
+    });
+    this.helpModal = this.buildHelp();
+    this.compareSearch = createSymbolSearch({
+      storage,
+      title: 'Compare with',
+      currentSource: () => this.layout.compare?.[this.layout.compare.length - 1]?.source ?? this.layout.source,
+      onPick: (sourceId, meta) => {
+        this.comparePanel.close();
+        this.addCompare({ source: sourceId, symbol: meta.symbol }).then(
+          ({ report, scaled }) => this.toast(`Comparing ${report.symbol}${scaled ? '. The price scale is now percent' : ''}`),
+          (error: unknown) => this.toast(error instanceof Error ? error.message : String(error), 'error'),
+        );
+      },
+    });
+    this.comparePanel = createComparePanel({
+      report: () => this.compareReport(),
+      remove: (item) => void this.removeCompare(item),
+      search: () => this.compareSearch.open(),
+    });
+    this.styleControl = createChartStyleControl({
+      get: () => this.chartStyle(),
+      set: (change) => this.setChartStyle(change),
+      hint: 'Alt+C for the next type',
+    });
+  }
+
+  async start(): Promise<void> {
+    registerCustomIndicators();
+    registerCustomOverlays();
+    registerChartTypes();
+    this.render();
+    this.applyTheme(this.layout.theme, false);
+
+    const chart = init(this.el.chart, { locale: 'en-US', styles: this.layout.theme });
+    if (!chart) throw new Error('Chart failed to initialise');
+    this.chart = chart;
+    this.chart.setStyles(chartStyles(this.layout.theme));
+    this.chart.setOffsetRightDistance(60);
+    applyChartType(this.chart, this.chartStyle().type);
+    applyPriceScale(this.chart, this.chartStyle().scale);
+
+    this.meta = await this.lookupMeta(this.layout.source, this.layout.symbol);
+    this.chart.setSymbol(this.symbolInfo());
+    this.chart.setPeriod(getTimeframe(this.layout.timeframe)!.period);
+    this.features = createFeatures({ app: this, chart: this.chart, storage: this.storage, root: this.root, styles: chartStyles, topbar: this.topbar, shared: this.shared });
+    this.chart.setDataLoader(
+      this.features.wrapLoader(createDataLoader({
+        resolve: () => ({ source: getSource(this.layout.source), symbol: this.layout.symbol, timeframe: this.layout.timeframe }),
+        onError: (message) => this.toast(message, 'error'),
+        onLoading: (loading) => {
+          this.el.loading.hidden = !loading;
+          if (!loading) this.refreshPriceFromChart();
+        },
+        onLiveCandle: (candle) => {
+          this.updatePrice(candle);
+          this.features.onLiveCandle(candle);
+        },
+        onStreamStatus: (status) => this.setStreamStatus(status),
+        held: (source) => keyGate().holds(source.id),
+        onHeld: (source) => this.keyCover.show(source),
+      })),
+    );
+    keyGate().onRelease((id) => {
+      if (id === this.layout.source) void this.reloadReleased();
+    });
+
+    for (const ind of this.layout.indicators) this.addIndicator(ind.name, ind.params, false);
+    this.initCompare();
+    this.restoreDrawings();
+    this.updateHeader();
+    this.bindKeys();
+    this.exposeForAutomation();
+    this.initScripts();
+    this.features.start();
+    this.initDataSources();
+    this.initCsvImport();
+    // Warm the symbol list so search opens instantly.
+    loadSymbols(getSource(this.layout.source), this.storage).catch(() => undefined);
+  }
+
+  // ---------------------------------------------------------------- layout
+
+  private render(): void {
+    const tfButtons = TIMEFRAMES.map((tf, i) =>
+      h(
+        'button',
+        {
+          class: 'seg-btn',
+          dataset: { tf: tf.id },
+          title: `${tf.label} (Alt+${i + 1})`,
+          onclick: () => this.setTimeframe(tf.id),
+        },
+        tf.label,
+      ),
+    );
+    this.el.timeframes.append(...tfButtons);
+    const select = this.el.timeframeSelect;
+    select.append(...TIMEFRAMES.map((tf) => h('option', { value: tf.id }, tf.label)));
+    select.addEventListener('change', () => {
+      this.setTimeframe(select.value as TimeframeId);
+      // Back to the current one if the symbol does not have it.
+      select.value = this.layout.timeframe;
+    });
+    this.el.symbolBtn.addEventListener('click', () => this.symbolSearch.open());
+    this.el.themeBtn.addEventListener('click', () => this.toggleTheme());
+
+    const indicatorsBtn = h(
+      'button',
+      { class: 'tb-btn', title: 'Indicators (/)', onclick: () => this.indicatorPanel.open() },
+      h('span', { html: ICONS.indicators }),
+      h('span', { class: 'tb-label' }, 'Indicators'),
+    );
+    const imageBtn = h('button', { class: 'icon-btn', dataset: { action: 'image' }, title: 'Save chart image', 'aria-label': 'Save chart image', html: ICONS.camera, onclick: () => this.saveImage() });
+    const helpBtn = h('button', { class: 'icon-btn', title: 'Keyboard shortcuts (?)', 'aria-label': 'Keyboard shortcuts', html: ICONS.keyboard, onclick: () => this.helpModal.open() });
+    const topbar = h(
+      'header',
+      { class: 'topbar' },
+      h('div', { class: 'brand', title: APP.tagline }, h('span', { html: ICONS.logo }), h('span', { class: 'brand-name' }, APP.name)),
+      this.el.symbolBtn,
+      this.el.timeframes,
+      this.el.timeframeSelect,
+      this.styleControl.el,
+      indicatorsBtn,
+      this.comparePanel.button,
+      h('div', { class: 'spacer' }),
+      this.el.price,
+      this.el.status,
+      imageBtn,
+      helpBtn,
+      this.el.themeBtn,
+    );
+    this.topbar = createTopbarFit({ bar: topbar, timeframes: this.el.timeframes, timeframeSelect: select, watch: [this.el.price] });
+    topbar.append(this.topbar.more);
+    this.topbar.add(
+      { id: 'chartType', el: this.styleControl.button, run: (anchor) => this.styleControl.open(anchor) },
+      { id: 'indicators', el: indicatorsBtn },
+      { id: 'compare', el: this.comparePanel.button },
+      { id: 'image', el: imageBtn },
+      { id: 'shortcuts', el: helpBtn },
+      { id: 'theme', el: this.el.themeBtn },
+    );
+
+    requestAnimationFrame(() => this.favBar.place());
+    window.addEventListener('resize', () => this.favBar.place());
+    this.objectTree.onToggle = (open) => {
+      if (open) document.dispatchEvent(new CustomEvent('kandle:side-panel', { detail: 'tree' }));
+      this.updateDrawbar();
+    };
+    this.renderDrawbar();
+    const workspace = h('main', { class: 'workspace' }, this.el.drawbar, h('div', { class: 'chart-wrap' }, this.el.chart, this.el.loading, this.keyCover.el, this.favBar.el, this.selBar.el), this.objectTree.el, this.renderSideRail());
+    this.root.replaceChildren(topbar, workspace, this.el.toasts);
+  }
+
+  private renderDrawbar(): void {
+    this.drawGroups.close();
+    const tools = this.drawGroups.render();
+    const magnet = h('button', {
+      class: 'tool-btn',
+      dataset: { action: 'magnet' },
+      title: 'Magnet: snap to candle prices (Alt+M)',
+      'aria-label': 'Magnet',
+      html: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6 4v8a6 6 0 0 0 12 0V4"/><path d="M6 8h4M14 8h4"/></svg>',
+      onclick: () => this.toggleMagnet(),
+    });
+    this.el.drawbar.replaceChildren(
+      h('button', { class: 'tool-btn', dataset: { action: 'cursor' }, title: '커서 (Esc)', 'aria-label': '커서', html: ICONS.cursor, onclick: () => this.cancelTool() }),
+      h('div', { class: 'tool-sep' }),
+      ...tools,
+      h('div', { class: 'tool-sep' }),
+      magnet,
+      h('button', {
+        class: 'tool-btn',
+        dataset: { action: 'lock-all' },
+        title: '모든 드로잉 잠그기 (움직이지 않게)',
+        'aria-label': '모든 드로잉 잠그기',
+        html: ICON_LOCK,
+        onclick: () => this.setAllLocked(!this.allLocked),
+      }),
+      h('button', {
+        class: 'tool-btn',
+        dataset: { action: 'hide-all' },
+        title: '모든 드로잉 숨기기/보이기',
+        'aria-label': '모든 드로잉 숨기기',
+        html: ICON_EYE,
+        onclick: () => {
+          this.allHidden = !this.allHidden;
+          this.applyDrawingVisibility();
+          this.renderDrawbar();
+        },
+      }),
+      h('button', { class: 'tool-btn', dataset: { action: 'clear' }, title: '이 종목의 드로잉 모두 지우기', 'aria-label': '드로잉 모두 지우기', html: ICONS.clear, onclick: () => this.clearDrawings() }),
+    );
+    const eye = this.el.drawbar.querySelector('[data-action="hide-all"]');
+    if (eye) eye.innerHTML = this.allHidden ? ICON_EYE_OFF : ICON_EYE;
+    this.updateDrawbar();
+  }
+
+  /** TradingView-style icon column on the far right: each button opens one side panel. */
+  private renderSideRail(): HTMLElement {
+    document.addEventListener('kandle:side-panel', (e) => {
+      if ((e as CustomEvent<string>).detail !== 'tree' && this.objectTree.open) this.objectTree.setOpen(false);
+    });
+    return h(
+      'nav',
+      { class: 'side-rail', 'aria-label': '사이드 패널' },
+      h('button', {
+        class: 'tool-btn',
+        dataset: { panel: 'tree' },
+        title: '오브젝트 트리 (드로잉 목록·폴더)',
+        'aria-label': '오브젝트 트리',
+        html: TREE_ICONS.layers,
+        onclick: () => this.objectTree.setOpen(!this.objectTree.open),
+      }),
+    );
+  }
+
+  private updateDrawbar(): void {
+    this.el.drawbar.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((b) => b.classList.toggle('active', b.dataset.tool === this.activeTool));
+    this.el.drawbar.querySelector('[data-action="cursor"]')?.classList.toggle('active', this.activeTool === null);
+    this.el.drawbar.querySelector('[data-action="magnet"]')?.classList.toggle('active', this.magnet);
+    this.el.drawbar.querySelector('[data-action="lock-all"]')?.classList.toggle('active', this.allLocked);
+    this.el.drawbar.querySelector('[data-action="hide-all"]')?.classList.toggle('active', this.allHidden);
+    this.favBar.setActive(this.activeTool);
+    // No floating toolbar while a drawing is still being placed: it would catch the clicks.
+    const sel = this.pendingDrawing === null ? this.selectedDrawing : null;
+    if (this.shownSelection !== sel) {
+      this.shownSelection = sel;
+      this.selBar.show(sel);
+    }
+    this.root.querySelector('.side-rail [data-panel="tree"]')?.classList.toggle('active', this.objectTree.open);
+    const del = this.el.drawbar.querySelector<HTMLButtonElement>('[data-action="delete"]');
+    if (del) del.disabled = this.selectedDrawing === null;
+    const gear = this.el.drawbar.querySelector<HTMLButtonElement>('[data-action="settings"]');
+    if (gear) gear.disabled = this.selectedDrawing === null;
+  }
+
+  private updateHeader(): void {
+    const source = getSource(this.layout.source);
+    this.el.symbolBtn.replaceChildren(
+      h('span', { html: ICONS.search, class: 'symbol-icon' }),
+      h('span', { class: 'symbol-name' }, this.meta ? displayName(this.meta) : this.layout.symbol),
+      h('span', { class: 'symbol-source muted' }, source.name),
+    );
+    const allowed = this.allowedTimeframes();
+    this.el.timeframes.querySelectorAll<HTMLButtonElement>('[data-tf]').forEach((b) => {
+      const on = b.dataset.tf === this.layout.timeframe;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', String(on));
+      b.disabled = !allowed.includes(b.dataset.tf as TimeframeId);
+    });
+    for (const option of this.el.timeframeSelect.options) option.disabled = !allowed.includes(option.value as TimeframeId);
+    this.el.timeframeSelect.value = this.layout.timeframe;
+    // The symbol button may be squeezed, so a longer name does not always resize it.
+    this.topbar.schedule();
+    document.title = `${this.layout.symbol} ${getTimeframe(this.layout.timeframe)?.label ?? ''} chart - ${APP.name}, free TradingView alternative`;
+  }
+
+  // ---------------------------------------------------------------- symbol + timeframe
+
+  /** Uses the cached symbol list when present, otherwise asks the exchange about one symbol. */
+  private async lookupMeta(sourceId: string, symbol: string): Promise<SymbolMeta | null> {
+    const source = getSource(sourceId);
+    const cached = cachedSymbols(source, this.storage)?.find((s) => s.symbol === symbol);
+    if (cached) return cached;
+    // Some keyed sources look a symbol up with the key.
+    if (keyGate().holds(sourceId)) return null;
+    try {
+      return await Promise.race([
+        source.getSymbol(symbol),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 4000)),
+      ]);
+    } catch {
+      return null;
+    }
+  }
+
+  /** Loads the main chart after the user let its keyed source load. */
+  private async reloadReleased(): Promise<void> {
+    const { source, symbol } = this.layout;
+    const meta = await this.lookupMeta(source, symbol);
+    // A symbol picked meanwhile has loaded already.
+    if (this.layout.source !== source || this.layout.symbol !== symbol) return;
+    if (meta) this.meta = meta;
+    this.chart.setSymbol(this.symbolInfo());
+    this.updateHeader();
+  }
+
+  private symbolInfo() {
+    return {
+      ticker: this.layout.symbol,
+      pricePrecision: this.meta?.pricePrecision ?? 2,
+      volumePrecision: this.meta?.volumePrecision ?? 4,
+    };
+  }
+
+  /** Timeframes the current symbol can be shown in. Imported data only goes up from its own. */
+  private allowedTimeframes(sourceId = this.layout.source, symbol = this.layout.symbol): readonly TimeframeId[] {
+    return getSource(sourceId).timeframesFor?.(symbol) ?? TIMEFRAMES.map((tf) => tf.id);
+  }
+
+  setSymbol(sourceId: string, meta: SymbolMeta): void {
+    if (sourceId === this.layout.source && meta.symbol === this.layout.symbol) return;
+    this.cancelTool();
+    this.removeAllDrawingsFromChart();
+    // Imported data only goes up from its own timeframe; switch to one it has.
+    const allowed = this.allowedTimeframes(sourceId, meta.symbol);
+    const timeframe = allowed.includes(this.layout.timeframe) || allowed.length === 0 ? this.layout.timeframe : allowed[0];
+    const periodChanged = timeframe !== this.layout.timeframe;
+    this.layout = { ...this.layout, source: sourceId, symbol: meta.symbol, timeframe };
+    if (periodChanged) this.chart.setPeriod(getTimeframe(timeframe)!.period);
+    this.meta = meta;
+    this.lastPrice = null;
+    this.el.price.textContent = '';
+    this.persistLayout();
+    this.chart.setSymbol(this.symbolInfo());
+    this.restoreDrawings();
+    this.updateHeader();
+  }
+
+  setTimeframe(id: TimeframeId): void {
+    if (id === this.layout.timeframe) return;
+    const tf = getTimeframe(id);
+    if (!tf) return;
+    if (!this.allowedTimeframes().includes(id)) {
+      this.toast(`${this.meta ? displayName(this.meta) : this.layout.symbol} can be shown in ${this.allowedTimeframes().map((t) => getTimeframe(t)!.label).join(', ')}`, 'error');
+      return;
+    }
+    this.cancelTool();
+    this.layout = { ...this.layout, timeframe: id };
+    this.persistLayout();
+    this.chart.setPeriod(tf.period);
+    this.applyDrawingVisibility();
+    this.updateHeader();
+  }
+
+  // ---------------------------------------------------------------- indicators
+
+  addIndicator(name: string, params?: number[], persist = true): string | null {
+    const def = getIndicatorDef(name);
+    const pane = def?.pane ?? 'sub';
+    const calcParams = params ?? def?.defaults ?? [];
+    const id =
+      pane === 'main'
+        ? this.chart.createIndicator({ name, calcParams, paneId: CANDLE_PANE }, true)
+        : this.chart.createIndicator({ name, calcParams }, false);
+    if (!id) {
+      this.toast(`Indicator ${name} is not available`, 'error');
+      return null;
+    }
+    const created = this.chart.getIndicators({ id })[0];
+    if (pane === 'sub' && created) this.chart.setPaneOptions({ id: created.paneId, height: 90 });
+    this.indicators.push({ id, name, pane, params: [...((created?.calcParams as number[] | undefined) ?? calcParams)] });
+    if (persist) this.persistIndicators();
+    this.indicatorPanel.refresh();
+    return id;
+  }
+
+  removeIndicator(id: string): void {
+    this.chart.removeIndicator({ id });
+    this.indicators = this.indicators.filter((i) => i.id !== id);
+    this.persistIndicators();
+  }
+
+  updateIndicator(id: string, params: number[]): void {
+    const ind = this.indicators.find((i) => i.id === id);
+    if (!ind) return;
+    ind.params = [...params];
+    this.chart.overrideIndicator({ name: ind.name, id, calcParams: ind.params });
+    this.persistIndicators();
+  }
+
+  private persistIndicators(): void {
+    this.layout = { ...this.layout, indicators: this.indicators.map((i) => ({ name: i.name, params: i.params, pane: i.pane })) };
+    this.persistLayout();
+  }
+
+  // ---------------------------------------------------------------- drawings
+
+  private overlayHandlers() {
+    return {
+      onDrawEnd: (e: OverlayEvent<unknown>) => {
+        void this.finishDrawing(e.overlay);
+      },
+      onPressedMoveEnd: () => this.saveDrawings(),
+      onRemoved: (e: OverlayEvent<unknown>) => {
+        if (this.selectedDrawing === e.overlay.id) this.selectedDrawing = null;
+        if (this.pendingDrawing === e.overlay.id) {
+          this.pendingDrawing = null;
+          this.activeTool = null;
+        }
+        this.updateDrawbar();
+        // The engine fires this before it drops the overlay from its list.
+        setTimeout(() => this.saveDrawings(), 0);
+      },
+      onSelected: (e: OverlayEvent<unknown>) => {
+        this.selectedDrawing = e.overlay.id;
+        this.updateDrawbar();
+      },
+      onDeselected: (e: OverlayEvent<unknown>) => {
+        if (this.selectedDrawing === e.overlay.id) this.selectedDrawing = null;
+        this.updateDrawbar();
+      },
+      onDoubleClick: (e: OverlayEvent<unknown>) => {
+        void this.editDrawing(e.overlay.id);
+      },
+    };
+  }
+
+  startTool(overlayName: string): void {
+    this.cancelTool();
+    const id = this.chart.createOverlay({
+      name: overlayName,
+      groupId: DRAWINGS_GROUP,
+      mode: this.magnet ? 'weak_magnet' : 'normal',
+      ...this.overlayHandlers(),
+    });
+    if (typeof id !== 'string') {
+      this.toast(`Drawing tool ${overlayName} is not available`, 'error');
+      return;
+    }
+    this.pendingDrawing = id;
+    this.activeTool = overlayName;
+    const face = this.el.drawbar.querySelector<HTMLElement>(`[data-tool="${overlayName}"]`);
+    this.drawGroups.noteUsed(overlayName);
+    if (!face) this.renderDrawbar();
+    this.updateDrawbar();
+  }
+
+  cancelTool(): void {
+    const pending = this.pendingDrawing;
+    this.pendingDrawing = null;
+    this.activeTool = null;
+    if (pending) {
+      const overlay = this.chart?.getOverlays({ id: pending })[0];
+      if (overlay && overlay.currentStep !== -1) this.chart.removeOverlay({ id: pending });
+    }
+    this.updateDrawbar();
+  }
+
+  private async finishDrawing(overlay: Overlay): Promise<void> {
+    if (this.pendingDrawing === overlay.id) {
+      this.pendingDrawing = null;
+      this.activeTool = null;
+      this.updateDrawbar();
+    }
+    if (overlay.name === 'textNote' && !(overlay.extendData as { text?: string } | undefined)?.text) {
+      const text = await promptText('Text note');
+      if (!text) {
+        this.chart.removeOverlay({ id: overlay.id });
+        return;
+      }
+      this.chart.overrideOverlay({ id: overlay.id, extendData: { ...((overlay.extendData ?? {}) as DrawingExt), text } });
+    }
+    const ext = { ...((this.chart.getOverlays({ id: overlay.id })[0]?.extendData ?? overlay.extendData ?? {}) as DrawingExt) };
+    let changed = false;
+    if (overlay.name === 'fibRetracement' && !ext.levels) {
+      ext.levels = defaultFibLevels();
+      changed = true;
+    }
+    if (overlay.name === 'fibExtension' && !ext.levels) {
+      ext.levels = defaultFibExtLevels();
+      changed = true;
+    }
+    if (STYLED.has(overlay.name) && !ext.style) {
+      ext.style = defaultStyle(overlay.name);
+      changed = true;
+    }
+    if (changed) this.chart.overrideOverlay({ id: overlay.id, extendData: ext });
+    if (this.allLocked) this.chart.overrideOverlay({ id: overlay.id, lock: true });
+    this.saveDrawings();
+  }
+
+  /** Opens the settings dialog of a drawing (double-click, the gear button or the object tree). */
+  async editDrawing(id: string): Promise<void> {
+    const overlay = this.chart.getOverlays({ id })[0];
+    if (!overlay) return;
+    const ext = (overlay.extendData ?? {}) as DrawingExt;
+    const name = overlay.name;
+    const levels = ext.levels ?? (name === 'fibExtension' ? defaultFibExtLevels() : name === 'fibRetracement' ? defaultFibLevels() : undefined);
+    const result = await editDrawingStyle(name, resolveStyle(name, ext), {
+      levels,
+      text: ext.text,
+      points: overlay.points
+        .filter((p) => typeof p.timestamp === 'number' && typeof p.value === 'number')
+        .map((p) => ({ timestamp: p.timestamp as number, value: p.value as number })),
+      hideOn: ext.hideOn,
+      precision: this.meta?.pricePrecision,
+    });
+    if (!result) return;
+    if (name === 'textNote' && result.text === '') {
+      this.chart.removeOverlay({ id });
+      return;
+    }
+    const next: DrawingExt = { ...ext, style: result.style, hideOn: result.hideOn.length > 0 ? result.hideOn : undefined };
+    if (result.levels) next.levels = result.levels;
+    if (name === 'textNote' && result.text) next.text = result.text;
+    if (result.makeDefault) {
+      saveDefaultStyle(name, result.style);
+      if (result.levels && name === 'fibRetracement') saveDefaultFibLevels(result.levels);
+      if (result.levels && name === 'fibExtension') saveDefaultFibExtLevels(result.levels);
+    }
+    this.chart.overrideOverlay({ id, extendData: next, ...(result.points ? { points: result.points } : {}) });
+    this.applyDrawingVisibility();
+    this.saveDrawings();
+    this.selBar.refresh();
+  }
+
+
+
+
+
+  deleteSelected(): void {
+    if (this.selectedDrawing) this.chart.removeOverlay({ id: this.selectedDrawing });
+  }
+
+  clearDrawings(): void {
+    const count = this.chart.getOverlays({ groupId: DRAWINGS_GROUP }).length;
+    if (count === 0) return;
+    if (!window.confirm(`Remove all ${count} drawings on ${this.layout.symbol}?`)) return;
+    this.chart.removeOverlay({ groupId: DRAWINGS_GROUP });
+  }
+
+  toggleMagnet(): void {
+    this.magnet = !this.magnet;
+    for (const o of this.chart.getOverlays({ groupId: DRAWINGS_GROUP })) {
+      this.chart.overrideOverlay({ id: o.id, mode: this.magnet ? 'weak_magnet' : 'normal' });
+    }
+    this.updateDrawbar();
+  }
+
+  private serializeDrawings(): DrawingRecord[] {
+    return this.chart
+      .getOverlays({ groupId: DRAWINGS_GROUP })
+      .filter((o) => o.currentStep === -1)
+      .map((o) => {
+        const record: DrawingRecord = {
+          name: o.name,
+          points: o.points
+            .filter((p) => typeof p.timestamp === 'number' && typeof p.value === 'number')
+            .map((p) => ({ timestamp: p.timestamp as number, value: p.value as number })),
+        };
+        const ext = (o.extendData ?? {}) as DrawingExt;
+        if (ext.text) record.text = ext.text;
+        if (ext.hidden) record.hidden = true;
+        if (ext.folder) record.folder = ext.folder;
+        if (ext.levels) record.levels = ext.levels;
+        if (ext.style) record.style = ext.style;
+        if (ext.hideOn && ext.hideOn.length > 0) record.hideOn = ext.hideOn;
+        if (ext.locked) record.locked = true;
+        return record;
+      });
+  }
+
+  private saveDrawings(): void {
+    if (this.restoringDrawings || !this.chart) return;
+    const drawings = this.serializeDrawings();
+    const snap = JSON.stringify(drawings);
+    if (snap !== this.lastDrawingSnap) {
+      if (this.lastDrawingSnap !== null) {
+        this.drawingHistory.push(this.lastDrawingSnap);
+        if (this.drawingHistory.length > 100) this.drawingHistory.shift();
+      }
+      this.lastDrawingSnap = snap;
+    }
+    this.store.saveDrawings(this.layout.source, this.layout.symbol, drawings);
+    this.objectTree.refresh();
+  }
+
+  /** Ctrl+Z: puts the drawings on this symbol back as they were before the last change. */
+  undoDrawing(): void {
+    const prev = this.drawingHistory.pop();
+    if (prev === undefined) {
+      this.toast('되돌릴 드로잉 작업이 없습니다');
+      return;
+    }
+    this.lastDrawingSnap = prev;
+    this.store.saveDrawings(this.layout.source, this.layout.symbol, JSON.parse(prev) as DrawingRecord[]);
+    this.cancelTool();
+    this.removeAllDrawingsFromChart();
+    this.restoringDrawings = true;
+    this.restoreDrawings(false);
+    setTimeout(() => {
+      this.restoringDrawings = false;
+      this.objectTree.refresh();
+    }, 0);
+  }
+
+  /** Every symbol's drawings and folders as one JSON file the user keeps. */
+  exportDrawings(): void {
+    const ls = window.localStorage;
+    const data: Record<string, unknown> = {};
+    const prefix = `${APP.id}:`;
+    for (let i = 0; i < ls.length; i++) {
+      const key = ls.key(i);
+      if (!key || !key.startsWith(prefix) || !/:(drawings|folders):/.test(key)) continue;
+      try {
+        data[key.slice(prefix.length)] = JSON.parse(ls.getItem(key) ?? 'null');
+      } catch {
+        /* skip unreadable entries */
+      }
+    }
+    const payload = { format: BACKUP_FORMAT, version: 1, exportedAt: new Date().toISOString(), data };
+    const blob = new Blob([JSON.stringify(payload, null, 1)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    const d = new Date();
+    const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
+    a.download = `kandle-drawings-${stamp}.json`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    this.toast(`드로잉 백업 파일을 저장했습니다 (${Object.keys(data).length}개 항목)`);
+  }
+
+  /** Reads a backup file and puts its drawings and folders back, replacing those of the same symbols. */
+  importDrawings(): void {
+    const input = h('input', { type: 'file', accept: '.json,application/json' }) as HTMLInputElement;
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      try {
+        const payload = JSON.parse(await file.text()) as { format?: string; data?: Record<string, unknown> };
+        if (payload.format !== BACKUP_FORMAT || !payload.data || typeof payload.data !== 'object') throw new Error('format');
+        const entries = Object.entries(payload.data).filter(([k]) => /^(drawings|folders):[^:]+:.+$/.test(k));
+        if (entries.length === 0) throw new Error('empty');
+        if (!window.confirm(`백업에서 ${entries.length}개 항목을 불러옵니다. 같은 종목의 현재 드로잉은 백업 내용으로 바뀝니다. 계속할까요?`)) return;
+        for (const [k, v] of entries) {
+          const [kind, source, ...rest] = k.split(':');
+          const symbol = rest.join(':');
+          if (kind === 'drawings') this.store.saveDrawings(source, symbol, sanitizeDrawings(v));
+          else this.store.saveFolders(source, symbol, sanitizeFolders(v));
+        }
+        this.removeAllDrawingsFromChart();
+        this.restoringDrawings = true;
+        this.restoreDrawings();
+        setTimeout(() => {
+          this.restoringDrawings = false;
+          this.objectTree.refresh();
+        }, 0);
+        this.toast(`백업에서 ${entries.length}개 항목을 불러왔습니다`);
+      } catch {
+        this.toast('드로잉 백업 파일이 아닙니다', 'error');
+      }
+    };
+    input.click();
+  }
+
+  private folderHidden(folder: string | undefined): boolean {
+    return !!folder && this.folders.some((f) => f.id === folder && f.hidden);
+  }
+
+  /** Shows or hides each drawing from its own eye toggle and its folder's. */
+  private applyDrawingVisibility(): void {
+    for (const o of this.chart.getOverlays({ groupId: DRAWINGS_GROUP })) {
+      const visible = this.drawingVisible((o.extendData ?? {}) as DrawingExt);
+      if (o.visible !== visible) this.chart.overrideOverlay({ id: o.id, visible });
+    }
+  }
+
+  /** Own eye toggle, folder, hide-all and the timeframes it is set to show on. */
+  private drawingVisible(ext: { hidden?: boolean; folder?: string; hideOn?: string[] }): boolean {
+    if (ext.hidden || this.allHidden || this.folderHidden(ext.folder)) return false;
+    const kind = getTimeframe(this.layout.timeframe)?.period.type;
+    return !(kind && ext.hideOn?.includes(kind));
+  }
+
+  private setAllLocked(locked: boolean): void {
+    this.allLocked = locked;
+    try {
+      window.localStorage.setItem('kandle.drawings.locked', locked ? '1' : '0');
+    } catch {
+      /* storage unavailable */
+    }
+    for (const o of this.chart.getOverlays({ groupId: DRAWINGS_GROUP })) {
+      this.chart.overrideOverlay({ id: o.id, lock: locked || !!(o.extendData as DrawingExt | undefined)?.locked });
+    }
+    this.toast(locked ? '모든 드로잉을 잠갔습니다' : '드로잉 잠금을 풀었습니다');
+    this.updateDrawbar();
+  }
+
+  private patchDrawing(id: string, patch: Partial<DrawingExt>): void {
+    const o = this.chart.getOverlays({ id })[0];
+    if (!o) return;
+    const ext: DrawingExt = { ...((o.extendData ?? {}) as DrawingExt), ...patch };
+    for (const k of Object.keys(ext) as Array<keyof DrawingExt>) if (ext[k] === undefined) delete ext[k];
+    this.chart.overrideOverlay({ id, extendData: ext });
+    this.applyDrawingVisibility();
+    this.saveDrawings();
+  }
+
+  private removeAllDrawingsFromChart(): void {
+    this.restoringDrawings = true;
+    this.chart.removeOverlay({ groupId: DRAWINGS_GROUP });
+    this.selectedDrawing = null;
+    // onRemoved schedules saves; keep them suppressed until they have run.
+    setTimeout(() => {
+      this.restoringDrawings = false;
+    }, 0);
+  }
+
+  private restoreDrawings(resetHistory = true): void {
+    this.folders = this.store.loadFolders(this.layout.source, this.layout.symbol);
+    const records = this.store.loadDrawings(this.layout.source, this.layout.symbol);
+    if (resetHistory) {
+      this.drawingHistory = [];
+      this.lastDrawingSnap = JSON.stringify(records);
+    }
+    if (records.length === 0) {
+      this.objectTree.refresh();
+      return;
+    }
+    const handlers = this.overlayHandlers();
+    this.chart.createOverlay(
+      records.map((r) => ({
+        name: r.name,
+        groupId: DRAWINGS_GROUP,
+        points: r.points,
+        extendData:
+          r.text || r.hidden || r.folder || r.levels || r.style || r.hideOn || r.locked
+            ? { text: r.text, hidden: r.hidden, folder: r.folder, levels: r.levels, style: r.style, hideOn: r.hideOn, locked: r.locked }
+            : undefined,
+        visible: this.drawingVisible(r),
+        lock: this.allLocked || !!r.locked,
+        mode: this.magnet ? ('weak_magnet' as const) : ('normal' as const),
+        ...handlers,
+      })),
+    );  this.objectTree.refresh();
+  }
+
+  // ---------------------------------------------------------------- theme, price, status
+
+  toggleTheme(): void {
+    this.applyTheme(this.layout.theme === 'dark' ? 'light' : 'dark', true);
+  }
+
+  private applyTheme(theme: Theme, persist: boolean): void {
+    document.documentElement.dataset.theme = theme;
+    this.el.themeBtn.innerHTML = theme === 'dark' ? ICONS.sun : ICONS.moon;
+    if (this.chart) {
+      this.chart.setStyles(theme);
+      this.chart.setStyles(chartStyles(theme));
+      applyChartType(this.chart, this.chartStyle().type);
+    }
+    if (persist) {
+      this.layout = { ...this.layout, theme };
+      this.persistLayout();
+    }
+  }
+
+  // ---------------------------------------------------------------- chart type and scale
+
+  chartStyle(): ChartStyle {
+    return { type: this.layout.chartType ?? 'candles', scale: this.layout.scale ?? 'log' };
+  }
+
+  /** Changes how bars are drawn and the price scale. Indicators, scripts and alerts keep reading the real bars. */
+  setChartStyle(change: Partial<ChartStyle>): ChartStyle {
+    const current = this.chartStyle();
+    const next = { ...current, ...change };
+    if (next.type !== current.type) applyChartType(this.chart, next.type);
+    if (next.scale !== current.scale) applyPriceScale(this.chart, next.scale);
+    this.layout = { ...this.layout, chartType: next.type, scale: next.scale };
+    // A scale the user or an agent picks stays, even when the last compared symbol goes.
+    if (change.scale !== undefined) delete this.layout.compareScale;
+    this.persistLayout();
+    this.styleControl.refresh();
+    return next;
+  }
+
+  private refreshPriceFromChart(): void {
+    const list = this.chart.getDataList();
+    const last = list[list.length - 1];
+    if (last) this.updatePrice({ time: last.timestamp, open: last.open, high: last.high, low: last.low, close: last.close, volume: last.volume ?? 0 });
+  }
+
+  private updatePrice(candle: Candle): void {
+    const precision = this.meta?.pricePrecision ?? 2;
+    const prev = this.lastPrice;
+    this.lastPrice = candle.close;
+    const change = candle.open ? ((candle.close - candle.open) / candle.open) * 100 : 0;
+    this.el.price.replaceChildren(
+      h('span', { class: `price-last ${prev === null ? '' : candle.close >= prev ? 'tick-up' : 'tick-down'}` }, candle.close.toFixed(precision)),
+      h('span', { class: `price-change ${change >= 0 ? 'up' : 'down'}`, title: 'Change since the current bar opened' }, `${change >= 0 ? '+' : ''}${change.toFixed(2)}%`),
+    );
+  }
+
+  private setStreamStatus(status: StreamStatus): void {
+    const labels: Record<StreamStatus, string> = { connecting: 'Connecting', live: 'Live', reconnecting: 'Reconnecting', closed: 'Offline', polling: 'Polling', delayed: 'Delayed', static: 'Static' };
+    this.el.status.className = `status status-${status}`;
+    this.el.status.replaceChildren(h('span', { class: 'dot' }), h('span', { class: 'status-label' }, labels[status]));
+  }
+
+  private saveImage(): void {
+    const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#0f1115';
+    const url = this.chart.getConvertPictureUrl(true, 'png', bg);
+    const a = h('a', { href: url, download: `${APP.id}-${this.layout.symbol}-${this.layout.timeframe}.png` });
+    document.body.append(a);
+    a.click();
+    a.remove();
+  }
+
+  toast(message: string, kind: 'info' | 'error' = 'info'): void {
+    const t = h('div', { class: `toast toast-${kind}`, role: kind === 'error' ? 'alert' : 'status' }, message);
+    this.el.toasts.append(t);
+    setTimeout(() => t.remove(), kind === 'error' ? 6000 : 3000);
+  }
+
+  /** Shows the banner for a newer build (src/update.ts) above the toasts. */
+  offerUpdate(): void {
+    if (this.el.toasts.querySelector('.update-banner')) return;
+    this.el.toasts.prepend(createUpdateBanner({ beforeReload: () => this.prepareReload() }));
+  }
+
+  /**
+   * Before a reload into a new build: saves the drawings and the script draft now (they are
+   * otherwise saved a moment after each change) and returns what a reload would still lose.
+   * Layouts, indicators, scripts on the chart, the watchlist and alerts are saved as they change.
+   */
+  prepareReload(): string[] {
+    this.saveDrawings();
+    this.scriptPanel?.saveDraft();
+    const lost: string[] = [];
+    if (this.shared?.storage.temporary) lost.push('This shared chart opens again as the link has it, without your changes. Use Keep it to save it as your chart first.');
+    if (this.features.replayActive()) lost.push('Bar replay ends.');
+    return lost;
+  }
+
+  private persistLayout(): void {
+    if (!this.store.saveLayout(this.layout)) this.toast('Could not save layout to browser storage', 'error');
+  }
+
+  // ---------------------------------------------------------------- keyboard
+
+  private bindKeys(): void {
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        const modal = topModal();
+        if (modal) {
+          e.preventDefault();
+          modal.close();
+          return;
+        }
+        if (this.pendingDrawing) {
+          this.cancelTool();
+          return;
+        }
+      }
+      if (isTypingTarget(e.target) || topModal()) return;
+
+      if (e.altKey && !e.ctrlKey && !e.metaKey) {
+        // Alt changes e.key on macOS (Alt+H gives "˙"), so match on the physical key code.
+        const code = e.code || (/^[a-z]$/i.test(e.key) ? `Key${e.key.toUpperCase()}` : /^[0-9]$/.test(e.key) ? `Digit${e.key}` : '');
+        const tool = DRAWING_TOOLS.find((t) => t.shortcut === code);
+        if (tool) {
+          e.preventDefault();
+          this.startTool(tool.overlay);
+          return;
+        }
+        const digit = /^Digit([1-9])$/.exec(code);
+        if (digit) {
+          const tf = TIMEFRAMES[Number(digit[1]) - 1];
+          if (tf) {
+            e.preventDefault();
+            this.setTimeframe(tf.id);
+          }
+          return;
+        }
+        if (code === 'KeyL') {
+          e.preventDefault();
+          this.toggleTheme();
+          return;
+        }
+        if (code === 'KeyM') {
+          e.preventDefault();
+          this.toggleMagnet();
+          return;
+        }
+        if (code === 'KeyI') {
+          e.preventDefault();
+          this.indicatorPanel.open();
+          return;
+        }
+        if (code === 'KeyC') {
+          e.preventDefault();
+          const { type } = this.setChartStyle({ type: nextChartType(this.chartStyle().type) });
+          this.toast(CHART_TYPE_LABELS[type]);
+          return;
+        }
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyZ') {
+        e.preventDefault();
+        this.undoDrawing();
+        return;
+      }
+      if (e.ctrlKey || e.metaKey) return;
+
+      if ((e.key === 'Delete' || e.key === 'Backspace') && this.selectedDrawing) {
+        e.preventDefault();
+        this.deleteSelected();
+        return;
+      }
+      if (e.key === '/') {
+        e.preventDefault();
+        this.indicatorPanel.open();
+        return;
+      }
+      if (e.key === '?') {
+        e.preventDefault();
+        this.helpModal.open();
+        return;
+      }
+      if (/^[a-zA-Z0-9]$/.test(e.key)) {
+        e.preventDefault();
+        this.symbolSearch.open(e.key.toUpperCase());
+      }
+    });
+  }
+
+  private buildHelp() {
+    const modal = createModal('Keyboard shortcuts', { className: 'modal-small' });
+    const rows: Array<[string, string]> = [
+      ['Any letter or digit', 'Search symbols'],
+      ['/ or Alt+I', 'Indicators'],
+      ['Alt+1 ... Alt+7', 'Timeframes 1m to 1W'],
+      ...DRAWING_TOOLS.filter((t) => t.shortcut).map((t): [string, string] => [shortcutLabel(t.shortcut!), t.label]),
+      ['Alt+M', 'Magnet on or off'],
+      ['Alt+C', 'Next chart type'],
+      ['Delete / Backspace', 'Delete selected drawing'],
+      ['Ctrl+Z', '드로잉 실행 취소'],
+      ['Double click a note', 'Edit note text'],
+      ['Esc', 'Cancel drawing or close dialog'],
+      ['Alt+L', 'Light or dark theme'],
+      ['Alt+W', 'Show or hide the watchlist'],
+      ['Alt+K', 'Share a link to this chart'],
+      ['?', 'This list'],
+    ];
+    modal.body.append(
+      h('table', { class: 'shortcuts' }, h('tbody', {}, ...rows.map(([k, v]) => h('tr', {}, h('td', {}, h('kbd', {}, k)), h('td', {}, v))))),
+    );
+    return modal;
+  }
+
+  /**
+   * A small, stable handle for scripts and future agent tooling. Week 3 wires this to the
+   * MCP bridge; for now it is handy for debugging from the console.
+   */
+  private exposeForAutomation(): void {
+    (window as unknown as Record<string, unknown>)[APP.id] = {
+      getState: () => ({
+        ...this.layout,
+        chartType: this.chartStyle().type,
+        scale: this.chartStyle().scale,
+        drawings: this.serializeDrawings(),
+        bars: this.chart.getDataList().length,
+        lastPrice: this.lastPrice,
+      }),
+      setSymbol: async (symbol: string, sourceId = this.layout.source) => {
+        const list = await loadSymbols(getSource(sourceId), this.storage);
+        const meta = list.find((s) => s.symbol === symbol);
+        if (!meta) throw new Error(`Unknown symbol ${symbol}`);
+        this.setSymbol(sourceId, meta);
+      },
+      setTimeframe: (tf: TimeframeId) => {
+        if (!getTimeframe(tf)) throw new Error(`Unknown timeframe ${tf}. Use one of ${TIMEFRAMES.map((t) => t.id).join(', ')}`);
+        this.setTimeframe(tf);
+      },
+      /** { type, scale }: type is candles, hollow_candles, bars, line, area or heikin_ashi; scale is normal, log or percent. */
+      setChartStyle: (style: { type?: unknown; scale?: unknown }) => this.setChartStyle(parseChartStyleChange(style ?? {})),
+      addIndicator: (name: string, params?: number[]) => this.addIndicator(name, params),
+      removeIndicator: (id: string) => this.removeIndicator(id),
+      listIndicators: () => this.indicators.map((i) => ({ ...i })),
+      draw: (name: string, points: Array<{ timestamp: number; value: number }>, text?: string) => {
+        const id = this.chart.createOverlay({
+          name,
+          groupId: DRAWINGS_GROUP,
+          points,
+          extendData: text ? { text } : undefined,
+          ...this.overlayHandlers(),
+        });
+        this.saveDrawings();
+        return id;
+      },
+      compare: {
+        /** Compared symbols with their color, last close and change since the first bar on screen. */
+        list: () => this.compareReport(),
+        add: (symbol: string, source = this.layout.source) => this.addCompare({ source, symbol }),
+        remove: (symbol: string, source?: string) =>
+          (this.layout.compare ?? []).filter((c) => c.symbol === symbol && (source === undefined || c.source === source)).filter((c) => this.removeCompare(c)).length,
+        clear: () => this.clearCompare(),
+      },
+      chart: () => this.chart,
+    };
+  }
+
+  // ---------------------------------------------------------------- compare
+
+  /** Restores the compared symbols of the saved layout. */
+  private initCompare(): void {
+    this.compare = new CompareController({
+      chart: () => this.chart,
+      paneId: CANDLE_PANE,
+      feeds: this.feeds,
+      timeframe: () => this.layout.timeframe,
+      onChange: (list) => {
+        this.layout = { ...this.layout, compare: list };
+        this.persistLayout();
+        this.comparePanel.refresh();
+      },
+    });
+    this.compare.restore((this.layout.compare ?? []).filter((c) => SOURCES.some((s) => s.id === c.source)));
+    this.feeds.onChange(() => this.comparePanel.refresh());
+    this.comparePanel.refresh();
+  }
+
+  compareReport(): CompareReport[] {
+    return this.compare?.report() ?? [];
+  }
+
+  /**
+   * Draws another symbol over the main chart. The first one switches a normal price scale to
+   * percent, so the lines and the chart are read as change from the left edge.
+   */
+  async addCompare(item: CompareSymbol): Promise<{ report: CompareReport; scaled: boolean }> {
+    const compare = this.compare;
+    if (!compare) throw new Error('The chart is not ready');
+    if (!SOURCES.some((s) => s.id === item.source)) throw new Error(`Unknown data source ${item.source}`);
+    if (compare.has(item)) throw new Error(`${item.symbol} on ${getSource(item.source).name} is already compared`);
+    if (compare.size >= MAX_COMPARE) throw new Error(`At most ${MAX_COMPARE} symbols can be compared. Remove one first.`);
+    const scaled = compare.size === 0 && this.chartStyle().scale === 'normal';
+    const added = compare.add(item);
+    if (scaled) {
+      this.setChartStyle({ scale: 'percent' });
+      this.layout = { ...this.layout, compareScale: true };
+      this.persistLayout();
+    }
+    return { report: await added, scaled };
+  }
+
+  /** Removes a compared symbol; the last one takes the scale back to normal if adding it changed it. */
+  removeCompare(item: CompareSymbol): boolean {
+    const removed = this.compare?.remove(item) ?? false;
+    if (removed) this.afterCompareRemoved();
+    return removed;
+  }
+
+  clearCompare(): number {
+    const count = this.compare?.clear() ?? 0;
+    if (count) this.afterCompareRemoved();
+    return count;
+  }
+
+  private afterCompareRemoved(): void {
+    if (this.compare?.size === 0 && this.layout.compareScale && this.chartStyle().scale === 'percent') this.setChartStyle({ scale: 'normal' });
+  }
+
+  // ---------------------------------------------------------------- scripts
+
+  private scripts: ScriptManager | null = null;
+  private scriptPanel: ScriptPanel | null = null;
+  private scriptPanelLoading: Promise<ScriptPanel> | null = null;
+  private readonly scriptsBtn = h('button', { class: 'tb-btn', title: 'Script editor (Alt+S)' }, h('span', { class: 'tb-icon', html: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14"/></svg>' }), h('span', { class: 'tb-label' }, 'Scripts'));
+
+  /** Sets up user scripts: restores saved ones, adds the toolbar button and the automation API. */
+  private initScripts(): void {
+    const manager = new ScriptManager({
+      chart: () => this.chart,
+      candlePaneId: CANDLE_PANE,
+      symbol: () => symbolContext(this.layout.symbol, getTimeframe(this.layout.timeframe)?.ms ?? 3_600_000, this.meta?.pricePrecision ?? 2, this.layout.source),
+      feeds: this.feeds,
+      persist: (records) => {
+        this.layout = { ...this.layout, scripts: records };
+        this.persistLayout();
+      },
+      toast: (message, kind) => this.toast(message, kind),
+    });
+    this.scripts = manager;
+    manager.restore(this.layout.scripts ?? []);
+    manager.onChange(() => this.indicatorPanel.refresh());
+
+    this.scriptsBtn.addEventListener('click', () => void this.toggleScriptEditor());
+    const indicatorsBtn = this.root.querySelector('.topbar .tb-btn');
+    if (indicatorsBtn) indicatorsBtn.after(this.scriptsBtn);
+    this.topbar.add({ id: 'scripts', el: this.scriptsBtn });
+    document.addEventListener('keydown', (e) => {
+      if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyS' && !topModal()) {
+        e.preventDefault();
+        void this.toggleScriptEditor();
+      }
+    });
+
+    const api = scriptApi(manager);
+    const runScript = api.runScript;
+    // A strategy run from automation opens its results, so the user sees what the agent did.
+    api.runScript = async (source, options) => {
+      const res = await runScript(source, options);
+      if (res.ok && res.id && 'backtest' in res) void this.showStrategyResults(res.id);
+      return res;
+    };
+    const handle = (window as unknown as Record<string, unknown>)[APP.id];
+    if (handle && typeof handle === 'object') Object.assign(handle, api);
+  }
+
+  async showStrategyResults(scriptId?: string): Promise<void> {
+    const panel = await this.loadScriptPanel();
+    panel.showStrategy(scriptId);
+  }
+
+  private loadScriptPanel(): Promise<ScriptPanel> {
+    if (this.scriptPanel) return Promise.resolve(this.scriptPanel);
+    this.scriptPanelLoading ??= import('./ui/scriptPanel').then(({ createScriptPanel }) => {
+      const panel = createScriptPanel({ manager: this.scripts!, storage: this.storage, toast: (m, k) => this.toast(m, k),
+        onVisibilityChange: (open) => this.scriptsBtn.classList.toggle('active', open),
+        onShowTime: (time) => this.chart.scrollToTimestamp(time, 200),
+      });
+      this.root.querySelector('.workspace')?.after(panel.root);
+      this.scriptPanel = panel;
+      return panel;
+    });
+    return this.scriptPanelLoading;
+  }
+
+  async openScriptEditor(scriptId?: string): Promise<void> {
+    const panel = await this.loadScriptPanel();
+    panel.open(scriptId);
+  }
+
+  async toggleScriptEditor(): Promise<void> {
+    const panel = await this.loadScriptPanel();
+    panel.toggle();
+  }
+
+  // ---------------------------------------------------------------- CSV import
+
+  /** Imported files open on the main chart; deleting the one on the chart switches back to the default market. */
+  private initCsvImport(): void {
+    setCsvImportHandler((sourceId, meta) => {
+      const d = csvStore().get(meta.symbol);
+      this.setSymbol(sourceId, meta);
+      if (d) this.toast(`${d.name}: ${d.bars.toLocaleString('en-US')} bars of ${getTimeframe(d.timeframe)!.label}`);
+    });
+    const wrap = this.root.querySelector<HTMLElement>('.chart-wrap');
+    if (wrap) bindCsvDrop(wrap);
+    csvStore().onChange(() => {
+      if (this.layout.source !== CSV_SOURCE_ID || csvStore().get(this.layout.symbol)) return;
+      void this.lookupMeta(DEFAULT_LAYOUT.source, DEFAULT_LAYOUT.symbol).then((meta) =>
+        this.setSymbol(DEFAULT_LAYOUT.source, meta ?? { symbol: DEFAULT_LAYOUT.symbol, base: 'BTC', quote: 'USDT', pricePrecision: 2, volumePrecision: 5 }),
+      );
+    });
+  }
+
+  // ---------------------------------------------------------------- data sources
+
+  /** Adds the Data sources button and reloads the main chart when its source's key changes. */
+  private initDataSources(): void {
+    const status = this.root.querySelector('.topbar .status');
+    const button = createDataSourcesButton();
+    status?.before(button);
+    this.topbar.add({ id: 'data', el: button });
+    keyStore().onChange((sourceId) => {
+      if (sourceId === this.layout.source) this.chart.resetData();
+    });
+  }
+}
