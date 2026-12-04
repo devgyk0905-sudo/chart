@@ -1126,15 +1126,19 @@ kbd {
 }
 .ot-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
   padding: 6px 6px 6px 12px;
   border-bottom: 1px solid var(--border);
 }
 .ot-title {
-  flex: 1;
+  flex: 1 0 100%;
+  min-width: 0;
+  padding: 2px 0 4px;
   font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
 }
 .ot-list {
   overflow-y: auto;
@@ -1968,4 +1972,34 @@ kbd {
 }
 .tf-star:hover {
   background: rgba(127, 127, 127, 0.15);
+}
+
+/* Import drawings from another symbol */
+.ifs-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 50vh;
+  margin-top: 8px;
+  overflow-y: auto;
+}
+.ifs-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.ifs-row:hover {
+  background: var(--hover);
+}
+.ifs-sym {
+  font-weight: 600;
+}
+.ifs-count {
+  margin-left: auto;
 }

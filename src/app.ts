@@ -29,7 +29,7 @@ import { createChartStyleControl } from './ui/chartStyleMenu';
 import { createTopbarFit, type TopbarFit } from './ui/topbarFit';
 import { createFeatures, type Features } from './features';
 import { displayName } from './data/search';
-import { kisMarketLabel } from './data/kis';
+import { kisMarketLabel, kisName } from './data/kis';
 import { keyStore } from './data/keys';
 import { createDataSourcesButton } from './ui/dataSources';
 import { ScriptManager, scriptApi } from './script/manager';
@@ -192,6 +192,7 @@ export class App {
     importAll: () => this.importDrawings(),
     copyAll: () => this.copyDrawings(false),
     paste: () => this.pasteDrawings(),
+    importFromSymbol: () => this.openImportFromSymbol(),
     select: (id) => this.focusDrawing(id),
   });
   private magnet = false;
@@ -959,8 +960,61 @@ export class App {
     }
   }
 
-  private pasteDrawings(): void {
-    const clip = this.loadClipboard();
+  /** Lists every symbol with saved drawings; picking one copies them to this chart. */
+  private openImportFromSymbol(): void {
+    const ls = window.localStorage;
+    const prefix = `${APP.id}:drawings:`;
+    const rows: Array<{ source: string; symbol: string; count: number }> = [];
+    for (let i = 0; i < ls.length; i++) {
+      const key = ls.key(i);
+      if (!key?.startsWith(prefix)) continue;
+      const [source, ...rest] = key.slice(prefix.length).split(':');
+      const symbol = rest.join(':');
+      if (source === this.layout.source && symbol === this.layout.symbol) continue;
+      const count = this.store.loadDrawings(source, symbol).length;
+      if (count > 0) rows.push({ source, symbol, count });
+    }
+    rows.sort((a, b) => a.source.localeCompare(b.source) || a.symbol.localeCompare(b.symbol));
+    const modal = createModal('다른 종목의 드로잉 가져오기', { className: 'modal-small', onClose: () => modal.root.remove() });
+    const filter = h('input', { class: 'text-input', placeholder: '종목·출처 검색 (예: WTI, twelvedata)', 'aria-label': '검색' }) as HTMLInputElement;
+    const list = h('div', { class: 'ifs-list' });
+    const sourceName = (id: string) => getSource(id).name;
+    const label = (r: { source: string; symbol: string }) => (r.source === 'kis' ? (kisName(r.symbol) ? `${kisName(r.symbol)} ${r.symbol}` : r.symbol) : r.symbol);
+    const draw = () => {
+      const q = filter.value.trim().toUpperCase();
+      const shown = rows.filter((r) => !q || `${label(r)} ${r.source} ${sourceName(r.source)}`.toUpperCase().includes(q));
+      list.replaceChildren(
+        ...(shown.length
+          ? shown.map((r) =>
+              h(
+                'button',
+                {
+                  class: 'ifs-row',
+                  onclick: () => {
+                    const drawings = this.store.loadDrawings(r.source, r.symbol);
+                    const used = new Set(drawings.map((d) => d.folder).filter(Boolean));
+                    const folders = this.store.loadFolders(r.source, r.symbol).filter((f) => used.has(f.id));
+                    modal.close();
+                    this.pasteDrawings({ drawings, folders, from: `${sourceName(r.source)} ${label(r)}` });
+                  },
+                },
+                h('span', { class: 'ifs-sym' }, label(r)),
+                h('span', { class: 'muted small' }, sourceName(r.source)),
+                h('span', { class: 'ifs-count muted small' }, `${r.count}개`),
+              ),
+            )
+          : [h('p', { class: 'muted small' }, '드로잉이 저장된 다른 종목이 없습니다')]),
+      );
+    };
+    filter.addEventListener('input', draw);
+    modal.body.append(h('p', { class: 'muted small' }, '고른 종목의 드로잉이 지금 차트에 더해집니다. 원래 종목의 드로잉은 그대로 남습니다.'), filter, list);
+    draw();
+    modal.open();
+    filter.focus();
+  }
+
+  private pasteDrawings(given?: { drawings: DrawingRecord[]; folders: DrawingFolder[]; from: string }): void {
+    const clip = given ?? this.loadClipboard();
     if (!clip) {
       this.toast('복사한 드로잉이 없습니다');
       return;
