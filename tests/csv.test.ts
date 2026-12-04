@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  combineParsed,
   CsvError,
   CsvSource,
   CsvStore,
@@ -244,5 +245,16 @@ describe('joining files into one dataset', () => {
     expect(merged.bars).toBe(5);
     expect(store.candles(a.symbol).map((c) => new Date(c.time).getUTCDate())).toEqual([1, 2, 3, 4, 5]);
     expect(store.list()).toHaveLength(1);
+  });
+});
+
+describe('several files chosen together', () => {
+  it('combines them in time order', () => {
+    const day = (d: number) => `2024-01-${String(d).padStart(2, '0')},1,2,0.5,1.5,10`;
+    const late = parseCsv(['date,open,high,low,close,volume', day(4), day(5), day(6)].join('\n'));
+    const early = parseCsv(['date,open,high,low,close,volume', day(1), day(2), day(3), day(4)].join('\n'));
+    const all = combineParsed([late, early]);
+    expect(all.candles.map((c) => new Date(c.time).getUTCDate())).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(all.timeframe).toBe('1D');
   });
 });

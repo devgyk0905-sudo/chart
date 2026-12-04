@@ -324,6 +324,38 @@ export function symbolForName(name: string, taken: readonly string[]): string {
   return symbol;
 }
 
+/**
+ * Several files of one market (Investing.com exports about 5,000 rows at a time) as one result:
+ * bars sorted by time, a later file winning on a repeated time. All files must have the same bar size.
+ */
+export function combineParsed(parts: readonly CsvParseResult[]): CsvParseResult {
+  if (parts.length === 1) return parts[0];
+  const sizes = new Set(parts.map((p) => p.timeframe));
+  if (sizes.size > 1) {
+    throw new CsvError(`The files have different bar sizes (${[...sizes].map((t) => getTimeframe(t)?.label ?? t).join(', ')}); choose files of one bar size, for example all daily.`);
+  }
+  const byTime = new Map<number, Candle>();
+  let duplicates = 0;
+  for (const p of parts) {
+    for (const c of p.candles) {
+      if (byTime.has(c.time)) duplicates++;
+      byTime.set(c.time, c);
+    }
+  }
+  const candles = [...byTime.values()].sort((a, b) => a.time - b.time);
+  return {
+    candles,
+    timeframe: parts[0].timeframe,
+    spacing: Math.min(...parts.map((p) => p.spacing)),
+    resampled: parts.some((p) => p.resampled),
+    rows: parts.reduce((n, p) => n + p.rows, 0),
+    malformed: parts.reduce((n, p) => n + p.malformed, 0),
+    duplicates: parts.reduce((n, p) => n + p.duplicates, duplicates),
+    pricePrecision: Math.max(...parts.map((p) => p.pricePrecision)),
+    volumePrecision: Math.max(...parts.map((p) => p.volumePrecision)),
+  };
+}
+
 /** Imported datasets in local storage. */
 export class CsvStore {
   private readonly listeners = new Set<() => void>();

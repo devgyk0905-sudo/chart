@@ -3,7 +3,7 @@
  * names the dataset, and it is saved locally and opened on the chart.
  */
 import './dataSources.css';
-import { CSV_SOURCE_ID, CsvError, csvStore, datasetMeta, parseCsv, type CsvParseResult } from '../data/csv';
+import { CSV_SOURCE_ID, CsvError, combineParsed, csvStore, datasetMeta, parseCsv, type CsvParseResult } from '../data/csv';
 import { getTimeframe } from '../data/timeframes';
 import type { SymbolMeta } from '../data/types';
 import { h } from './dom';
@@ -46,7 +46,7 @@ export function describeParse(r: CsvParseResult): string {
 }
 
 let modal: Modal | null = null;
-let showFile: ((file: File) => void) | null = null;
+let showFile: ((file: File | File[]) => void) | null = null;
 let reset: (() => void) | null = null;
 
 function ensureModal(): Modal {
@@ -55,7 +55,7 @@ function ensureModal(): Modal {
   let parsed: CsvParseResult | null = null;
   let seq = 0;
 
-  const fileInput = h('input', { type: 'file', accept: '.csv,.txt,.tsv,text/csv,text/plain', class: 'csv-file', 'aria-label': 'CSV file' }) as HTMLInputElement;
+  const fileInput = h('input', { type: 'file', multiple: true, accept: '.csv,.txt,.tsv,text/csv,text/plain', class: 'csv-file', 'aria-label': 'CSV file' }) as HTMLInputElement;
   const fileName = h('span', { class: 'csv-file-name muted small' }, 'No file chosen');
   const summary = h('p', { class: 'ds-status small', role: 'status' });
   const nameInput = h('input', { class: 'text-input csv-name', type: 'text', maxlength: 60, placeholder: 'Name, e.g. BTC daily', 'aria-label': 'Dataset name', spellcheck: 'false' }) as HTMLInputElement;
@@ -66,25 +66,38 @@ function ensureModal(): Modal {
     summary.className = `ds-status small ds-${kind}`;
   };
 
-  const load = async (file: File) => {
+  /** One file, or several pieces of one market's history chosen together (Ctrl+click in the file picker). */
+  const load = async (input: File | File[]) => {
+    const files = Array.isArray(input) ? input : [input];
+    if (files.length === 0) return;
     const mySeq = ++seq;
     parsed = null;
     importBtn.disabled = true;
-    fileName.textContent = file.name;
+    fileName.textContent = files.length === 1 ? files[0].name : `${files.length}개 파일 (하나로 합칩니다)`;
     if (!nameInput.value.trim() || nameInput.dataset.auto === '1') {
-      nameInput.value = file.name.replace(/\.(csv|txt|tsv)$/i, '').slice(0, 60);
+      nameInput.value = files[0].name.replace(/\.(csv|txt|tsv)$/i, '').replace(/\.\d{8}-\d{8}$/, '').slice(0, 60);
       nameInput.dataset.auto = '1';
     }
-    if (file.size > MAX_FILE_BYTES) {
-      setSummary(`This file is ${(file.size / 1_000_000).toFixed(0)} MB. Files up to ${MAX_FILE_BYTES / 1_000_000} MB can be read.`, 'error');
+    const big = files.find((f) => f.size > MAX_FILE_BYTES);
+    if (big) {
+      setSummary(`${big.name} is ${(big.size / 1_000_000).toFixed(0)} MB. Files up to ${MAX_FILE_BYTES / 1_000_000} MB can be read.`, 'error');
       return;
     }
     setSummary('Reading...', 'info');
     try {
-      const text = await file.text();
+      const parts: CsvParseResult[] = [];
+      for (const f of files) {
+        try {
+          parts.push(parseCsv(await f.text()));
+        } catch (error) {
+          throw new CsvError(`${f.name}: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
       if (mySeq !== seq) return;
-      parsed = parseCsv(text);
-      setSummary(describeParse(parsed), 'ok');
+      const all = combineParsed(parts);
+      parsed = all;
+      const range = `${new Date(all.candles[0].time).toISOString().slice(0, 10)} ~ ${new Date(all.candles[all.candles.length - 1].time).toISOString().slice(0, 10)}`;
+      setSummary(`${files.length > 1 ? `${files.length}개 파일을 합쳤습니다. ` : ''}${range}. ${describeParse(all)}`, 'ok');
       importBtn.disabled = false;
     } catch (error) {
       if (mySeq !== seq) return;
@@ -117,8 +130,8 @@ function ensureModal(): Modal {
   };
 
   fileInput.addEventListener('change', () => {
-    const file = fileInput.files?.[0];
-    if (file) void load(file);
+    const files = Array.from(fileInput.files ?? []);
+    if (files.length) void load(files);
   });
   nameInput.addEventListener('input', () => {
     nameInput.dataset.auto = '';
@@ -135,7 +148,7 @@ function ensureModal(): Modal {
     h(
       'p',
       { class: 'muted small csv-help' },
-      'A header row with time (or date), open, high, low, close and optional volume columns, in any order. Comma or semicolon separated. Times as ISO 8601, YYYY-MM-DD, YYYY-MM-DD HH:mm (UTC) or Unix seconds or milliseconds. You can also drop a file on the chart.',
+      '머리글에 날짜(time/date), 시가, 고가, 저가, 종가, 거래량(선택)이 있는 CSV. Investing.com에서 받은 파일도 그대로 됩니다. 기간을 나눠 받은 파일은 Ctrl을 누른 채 여러 개 고르면 하나로 합쳐집니다. 차트 위에 끌어다 놓아도 됩니다.',
     ),
     h('div', { class: 'csv-row' }, h('label', { class: 'btn csv-pick' }, 'Choose file', fileInput), fileName),
     summary,
@@ -163,7 +176,7 @@ function ensureModal(): Modal {
 }
 
 /** Opens the Import CSV dialog, reading `file` right away when one was dropped. */
-export function openCsvImport(file?: File): void {
+export function openCsvImport(file?: File | File[]): void {
   const m = ensureModal();
   if (!m.isOpen()) reset?.();
   m.open();
@@ -198,7 +211,7 @@ export function bindCsvDrop(target: HTMLElement): void {
     e.preventDefault();
     depth = 0;
     overlay.hidden = true;
-    const file = e.dataTransfer?.files?.[0];
-    if (file) openCsvImport(file);
+    const files = Array.from(e.dataTransfer?.files ?? []);
+    if (files.length) openCsvImport(files);
   });
 }
