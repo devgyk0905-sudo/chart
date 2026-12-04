@@ -213,6 +213,37 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
     splitter,
     bottom,
   );
+  // The panel's width: drag its left edge; double-click puts it back.
+  const WIDTH_KEY = 'scandle.wl.width';
+  const setWidth = (px: number | null) => {
+    if (px === null) root.style.removeProperty('--wl-width');
+    else root.style.setProperty('--wl-width', `${px}px`);
+    window.dispatchEvent(new Event('resize'));
+  };
+  const savedWidth = Number(localStorage.getItem(WIDTH_KEY));
+  if (savedWidth > 0) root.style.setProperty('--wl-width', `${savedWidth}px`);
+  const widthHandle = h('div', { class: 'wl-width-handle', title: '좌우로 끌어 관심종목 너비 조절 (더블클릭: 원래대로)', role: 'separator', 'aria-orientation': 'vertical' });
+  widthHandle.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    widthHandle.setPointerCapture(e.pointerId);
+    widthHandle.classList.add('dragging');
+    const startX = e.clientX;
+    const startW = root.getBoundingClientRect().width;
+    const move = (ev: PointerEvent) => setWidth(Math.round(Math.max(200, Math.min(window.innerWidth * 0.6, startW - (ev.clientX - startX)))));
+    const up = () => {
+      widthHandle.classList.remove('dragging');
+      widthHandle.removeEventListener('pointermove', move);
+      widthHandle.removeEventListener('pointerup', up);
+      localStorage.setItem(WIDTH_KEY, String(Math.round(root.getBoundingClientRect().width)));
+    };
+    widthHandle.addEventListener('pointermove', move);
+    widthHandle.addEventListener('pointerup', up);
+  });
+  widthHandle.addEventListener('dblclick', () => {
+    localStorage.removeItem(WIDTH_KEY);
+    setWidth(null);
+  });
+  root.append(widthHandle);
   const button = h(
     'button',
     { class: 'tb-btn', title: 'Watchlist (Alt+W)', 'aria-pressed': String(controller.open), onclick: () => controller.setOpen(!controller.open) },

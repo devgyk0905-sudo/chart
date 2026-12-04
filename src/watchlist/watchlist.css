@@ -5,9 +5,10 @@
 }
 
 .wl-panel {
+  position: relative;
   display: flex;
   flex-direction: column;
-  width: 280px;
+  width: var(--wl-width, 280px);
   flex-shrink: 0;
   min-height: 0;
   border-left: 1px solid var(--border);
@@ -591,4 +592,25 @@
 }
 .wl-bottom:not(.sized) .wl-notes {
   max-height: 40vh;
+}
+
+/* Drag line on the panel's left edge: the watchlist's width */
+.wl-width-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  width: 8px;
+  z-index: 5;
+  cursor: col-resize;
+  touch-action: none;
+}
+.wl-width-handle:hover,
+.wl-width-handle.dragging {
+  background: linear-gradient(to right, transparent 3px, var(--accent, #2962ff) 3px, var(--accent, #2962ff) 6px, transparent 6px);
+}
+@media (max-width: 900px) {
+  .wl-width-handle {
+    display: none;
+  }
 }
