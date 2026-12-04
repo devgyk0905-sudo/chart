@@ -545,9 +545,9 @@ function elliottWave(name: string, labels: readonly string[]) {
         const isHigh = !prev || !next ? false : c.y <= prev.y && c.y <= next.y;
         const isLow = !prev || !next ? false : c.y >= prev.y && c.y >= next.y;
         const above = isHigh || (!isLow && i === 0 && next !== undefined && c.y < next.y);
+        // Labels take clicks too: clicking one selects the wave, as clicking a line does.
         figures.push({
           type: 'text',
-          ignoreEvent: true,
           attrs: {
             x: c.x,
             y: above ? c.y - 8 : c.y + 8,
