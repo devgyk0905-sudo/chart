@@ -1458,12 +1458,18 @@ export class App {
         const before = axis.getRange();
         const from = before.from;
         const to = before.to;
+        const bars = this.chart.getVisibleRange();
         for (const a of axes) a.setAutoCalcTickFlag(false);
         const up = () => {
           window.removeEventListener('pointerup', up, true);
           window.removeEventListener('pointercancel', up, true);
+          // Auto-fit stays off once the chart itself moved, sideways included; a click or a dragged
+          // drawing leaves both the bars and the price range where they were.
           const after = axis.getRange();
-          if (Math.abs(after.from - from) < 1e-9 && Math.abs(after.to - to) < 1e-9) this.autoFitPrice();
+          const barsAfter = this.chart.getVisibleRange();
+          const priceMoved = Math.abs(after.from - from) > 1e-9 || Math.abs(after.to - to) > 1e-9;
+          const barsMoved = Math.abs(barsAfter.realFrom - bars.realFrom) > 1e-6 || Math.abs(barsAfter.realTo - bars.realTo) > 1e-6;
+          if (!priceMoved && !barsMoved) this.autoFitPrice();
         };
         window.addEventListener('pointerup', up, true);
         window.addEventListener('pointercancel', up, true);
