@@ -1092,31 +1092,93 @@ export class App {
     input.onchange = async () => {
       const file = input.files?.[0];
       if (!file) return;
+      let entries: Array<[string, unknown]>;
       try {
         const payload = JSON.parse(await file.text()) as { format?: string; data?: Record<string, unknown> };
         if (payload.format !== BACKUP_FORMAT || !payload.data || typeof payload.data !== 'object') throw new Error('format');
-        const entries = Object.entries(payload.data).filter(([k]) => /^(drawings|folders):[^:]+:.+$/.test(k));
+        entries = Object.entries(payload.data).filter(([k]) => /^(drawings|folders):[^:]+:.+$/.test(k));
         if (entries.length === 0) throw new Error('empty');
-        if (!window.confirm(`백업에서 ${entries.length}개 항목을 불러옵니다. 같은 종목의 현재 드로잉은 백업 내용으로 바뀝니다. 계속할까요?`)) return;
-        for (const [k, v] of entries) {
-          const [kind, source, ...rest] = k.split(':');
-          const symbol = rest.join(':');
-          if (kind === 'drawings') this.store.saveDrawings(source, symbol, sanitizeDrawings(v));
-          else this.store.saveFolders(source, symbol, sanitizeFolders(v));
-        }
-        this.removeAllDrawingsFromChart();
-        this.restoringDrawings = true;
-        this.restoreDrawings();
-        setTimeout(() => {
-          this.restoringDrawings = false;
-          this.objectTree.refresh();
-        }, 0);
-        this.toast(`백업에서 ${entries.length}개 항목을 불러왔습니다`);
       } catch {
         this.toast('드로잉 백업 파일이 아닙니다', 'error');
+        return;
       }
+      this.chooseImport(entries);
     };
     input.click();
+  }
+
+  /**
+   * A backup can go back to the symbols it was saved from, or one of its symbols can be put on the
+   * chart that is open now (for a chart that cannot be opened, or the same market on another source).
+   */
+  private chooseImport(entries: Array<[string, unknown]>): void {
+    const groups = new Map<string, { source: string; symbol: string; drawings: DrawingRecord[]; folders: DrawingFolder[] }>();
+    for (const [k, v] of entries) {
+      const [kind, source, ...rest] = k.split(':');
+      const symbol = rest.join(':');
+      const id = `${source}:${symbol}`;
+      const g = groups.get(id) ?? { source, symbol, drawings: [], folders: [] };
+      if (kind === 'drawings') g.drawings = sanitizeDrawings(v);
+      else g.folders = sanitizeFolders(v);
+      groups.set(id, g);
+    }
+    const list = [...groups.values()].filter((g) => g.drawings.length > 0).sort((a, b) => a.source.localeCompare(b.source) || a.symbol.localeCompare(b.symbol));
+    const restoreAll = () => {
+      for (const g of groups.values()) {
+        this.store.saveDrawings(g.source, g.symbol, g.drawings);
+        this.store.saveFolders(g.source, g.symbol, g.folders);
+      }
+      this.removeAllDrawingsFromChart();
+      this.restoringDrawings = true;
+      this.restoreDrawings();
+      setTimeout(() => {
+        this.restoringDrawings = false;
+        this.objectTree.refresh();
+      }, 0);
+      this.toast(`백업에서 ${groups.size}개 종목을 불러왔습니다`);
+    };
+    const here = this.meta ? displayName(this.meta) : this.layout.symbol;
+    const modal = createModal('드로잉 불러오기', { className: 'modal-small', onClose: () => modal.root.remove() });
+    const filter = h('input', { class: 'text-input', placeholder: '파일 속 종목 검색 (예: WTI, CL1)', 'aria-label': '검색' }) as HTMLInputElement;
+    const rows = h('div', { class: 'ifs-list' });
+    const draw = () => {
+      const q = filter.value.trim().toUpperCase();
+      const shown = list.filter((g) => !q || `${g.symbol} ${g.source} ${getSource(g.source).name}`.toUpperCase().includes(q));
+      rows.replaceChildren(
+        ...shown.map((g) =>
+          h(
+            'button',
+            {
+              class: 'ifs-row',
+              onclick: () => {
+                const used = new Set(g.drawings.map((d) => d.folder).filter(Boolean));
+                modal.close();
+                this.pasteDrawings({ drawings: g.drawings, folders: g.folders.filter((f) => used.has(f.id)), from: `${getSource(g.source).name} ${g.symbol}` });
+              },
+            },
+            h('span', { class: 'ifs-sym' }, g.symbol),
+            h('span', { class: 'muted small' }, getSource(g.source).name),
+            h('span', { class: 'ifs-count muted small' }, `${g.drawings.length}개`),
+          ),
+        ),
+      );
+    };
+    filter.addEventListener('input', draw);
+    modal.body.append(
+      h('button', {
+        class: 'btn',
+        onclick: () => {
+          if (!window.confirm(`백업의 ${groups.size}개 종목을 원래 종목으로 불러옵니다. 같은 종목의 현재 드로잉은 백업 내용으로 바뀝니다. 계속할까요?`)) return;
+          modal.close();
+          restoreAll();
+        },
+      }, `종목별로 모두 불러오기 (${groups.size}개 종목)`),
+      h('p', { class: 'muted small', style: 'margin:14px 0 6px' }, `또는 파일 속 한 종목을 골라 지금 차트(${here})에 더하기:`),
+      filter,
+      rows,
+    );
+    draw();
+    modal.open();
   }
 
   private folderHidden(folder: string | undefined): boolean {
