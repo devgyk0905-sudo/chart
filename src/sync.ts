@@ -4,7 +4,7 @@
  * Upstash database and back, so every browser and phone shows the same charts.
  *
  * Each key carries the time it last changed here; the newer side wins, key by key. API keys, the
- * relay passcode, caches and the drawing clipboard stay in this browser.
+ * Provider API keys travel too; the relay passcode, caches and the drawing clipboard stay here.
  */
 import { h } from './ui/dom';
 import { createModal } from './ui/modal';
@@ -24,7 +24,10 @@ const MAX_BATCH_CHARS = 3_000_000;
 
 export function isSyncedKey(key: string): boolean {
   if (key.startsWith('kandle:')) {
-    return !/^kandle:(apikey|symbols\d*|probe|agent|side-panel)(:|$)/.test(key);
+    // Data-provider keys (Twelve Data, Alpaca …) travel too, so a new device fills them in. The KIS
+    // entry holds the passcode that unlocks sync itself, and the KIS keys live in Vercel anyway.
+    if (key === PASS_KEY) return false;
+    return !/^kandle:(symbols\d*|probe|agent|side-panel)(:|$)/.test(key);
   }
   if (key.startsWith('kandle.')) return true;
   if (key.startsWith('scandle.')) return !/^scandle\.(sync\.|drawing-clipboard|selbar\.pos)/.test(key);
@@ -268,6 +271,65 @@ export function createSyncButton(): HTMLElement {
   return btn;
 }
 
+const isKeyEntry = (k: string) => k.startsWith('kandle:apikey:');
+
+/** Everything sync carries, as a file. API keys only when asked for. */
+function exportBackup(withKeys: boolean): number {
+  const items: Record<string, string> = {};
+  for (let i = 0; i < ls().length; i++) {
+    const k = ls().key(i);
+    if (!k || !isSyncedKey(k) || (!withKeys && isKeyEntry(k))) continue;
+    items[k] = ls().getItem(k) ?? '';
+  }
+  const data = { app: 's.candle', kind: 'backup', exportedAt: new Date().toISOString(), items };
+  const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+  const a = h('a', { href: URL.createObjectURL(blob), download: `s.candle-백업-${new Date().toISOString().slice(0, 10)}.json` }) as HTMLAnchorElement;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  return Object.keys(items).length;
+}
+
+/** Puts a backup file back: its keys replace these, and sync (when on) spreads them. */
+function importBackup(state: HTMLElement): void {
+  const input = h('input', { type: 'file', accept: '.json,application/json' }) as HTMLInputElement;
+  input.addEventListener('change', async () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text()) as { kind?: string; items?: Record<string, unknown> };
+      const entries = Object.entries(data.items ?? {}).filter(([k, v]) => isSyncedKey(k) && typeof v === 'string') as Array<[string, string]>;
+      if (data.kind !== 'backup' || entries.length === 0) {
+        state.textContent = 's.candle 백업 파일이 아닙니다.';
+        return;
+      }
+      if (!window.confirm(`'${file.name}'의 ${entries.length}개 항목(드로잉·관심종목·설정 등)으로 지금 내용을 바꿉니다. 계속할까요?`)) return;
+      for (const [k, v] of entries) ls().setItem(k, v);
+      state.textContent = `${entries.length}개 항목을 복원했습니다. 새로고침합니다…`;
+      await push();
+      setTimeout(() => window.location.reload(), 800);
+    } catch {
+      state.textContent = '파일을 읽지 못했습니다.';
+    }
+  });
+  input.click();
+}
+
+function backupSection(state: HTMLElement): HTMLElement {
+  const withKeys = h('input', { type: 'checkbox' }) as HTMLInputElement;
+  return h(
+    'div',
+    { class: 'sync-backup' },
+    h('p', { class: 'muted small' }, '파일 백업: 드로잉·폴더·관심종목·메모·설정·CSV를 파일 하나로 저장하고, 그 파일로 되돌립니다. 동기화를 켜지 않아도 쓸 수 있습니다.'),
+    h('label', { class: 'small' }, withKeys, ' API 키도 포함 (파일을 남에게 주지 마세요)'),
+    h(
+      'div',
+      { class: 'modal-actions' },
+      h('button', { class: 'btn btn-ghost', onclick: () => (state.textContent = `${exportBackup(withKeys.checked)}개 항목을 파일로 저장했습니다.`) }, '파일로 내보내기'),
+      h('button', { class: 'btn btn-ghost', onclick: () => importBackup(state) }, '파일에서 복원'),
+    ),
+  );
+}
+
 /** Lets the user pick a past moment and put the cloud (and this browser) back to it. */
 function historySection(state: HTMLElement): HTMLElement {
   const box = h('div', { class: 'sync-history' });
@@ -345,7 +407,7 @@ function openSyncDialog(): void {
     }
   };
   modal.body.append(
-    h('p', { class: 'muted small' }, '드로잉·폴더·관심종목·설정·불러온 CSV를 내 Vercel 저장소에 올려, 다른 브라우저와 휴대폰에서도 같은 차트를 봅니다. 한투에 넣은 접속 비밀번호와 같은 비밀번호입니다. API 키는 올리지 않습니다.'),
+    h('p', { class: 'muted small' }, '드로잉·폴더·관심종목·설정·불러온 CSV를 내 Vercel 저장소에 올려, 다른 브라우저와 휴대폰에서도 같은 차트를 봅니다. 한투에 넣은 접속 비밀번호와 같은 비밀번호입니다. 트웰브 데이터 등 API 키도 함께 옮겨 새 기기에 자동으로 채웁니다(한투 키는 Vercel에 있어 따로 필요 없습니다).'),
     pass,
     state,
     h(
@@ -405,6 +467,7 @@ function openSyncDialog(): void {
       }, '덮어쓰기 전 데이터 되살리기'),
     ),
     history,
+    backupSection(state),
   );
   modal.open();
   pass.focus();

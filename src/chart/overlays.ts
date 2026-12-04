@@ -277,6 +277,58 @@ function fibColor(level: number, i: number): string {
   return FIB_COLORS[String(level)] ?? FIB_EXTRA_COLORS[i % FIB_EXTRA_COLORS.length];
 }
 
+/**
+ * Level lines, labels and bands of a Fibonacci drawing. With no colour chosen each level has its own
+ * colour (TradingView's default); a colour picked for the drawing paints every level. Lines run
+ * between the drawing's points unless extended left or right.
+ */
+function fibLevelFigures(
+  name: string,
+  ext: unknown,
+  rows: Array<{ level: number; value: number; y: number; color: string }>,
+  span: { left: number; right: number },
+  width: number,
+  precision: number,
+): OverlayFigure[] {
+  const st = resolveStyle(name, ext);
+  const own = (ext as { style?: { color?: string; fill?: string; fillOpacity?: number } } | undefined)?.style;
+  const left = st.extendLeft ? 0 : span.left;
+  const right = st.extendRight ? width : span.right;
+  const ls = lineStyles(st);
+  const hexA = (hex: string, a: number) => {
+    const n = parseInt(hex.slice(1), 16);
+    return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+  };
+  const figures: OverlayFigure[] = [];
+  rows.forEach((row, i) => {
+    const color = own?.color ?? row.color;
+    const next = rows[i + 1];
+    if (next) {
+      const band = own?.fill ? hexA(own.fill, (own.fillOpacity ?? 6) / 100) : color.startsWith('#') ? hexA(color, 0.06) : color.replace('rgb(', 'rgba(').replace(')', ', 0.06)');
+      if (!own?.fill || (own.fillOpacity ?? 6) > 0) {
+        figures.push({
+          type: 'rect',
+          ignoreEvent: true,
+          attrs: { x: left, y: Math.min(row.y, next.y), width: Math.max(0, right - left), height: Math.abs(next.y - row.y) },
+          styles: { style: 'fill', color: band },
+        });
+      }
+    }
+    figures.push({
+      type: 'line',
+      attrs: { coordinates: [{ x: left, y: row.y }, { x: right, y: row.y }] },
+      styles: { ...ls, color },
+    });
+    figures.push({
+      type: 'text',
+      ignoreEvent: true,
+      attrs: { x: left + 4, y: row.y - 2, text: `${row.level} (${row.value.toFixed(precision)})`, align: 'left', baseline: 'bottom' },
+      styles: { color, size: 11, backgroundColor: 'transparent', paddingLeft: 0, paddingRight: 0, paddingTop: 0, paddingBottom: 0, borderSize: 0 },
+    });
+  });
+  return figures;
+}
+
 /** Parses "0, 0.382, 0.618, 1.618" into sorted unique levels; null when nothing valid is there. */
 export function parseFibLevels(text: string): number[] | null {
   const nums = text
@@ -606,66 +658,15 @@ export function registerCustomOverlays(): void {
         },
       ];
       const levels = (overlay.extendData as { levels?: number[] } | undefined)?.levels ?? defaultFibLevels();
-      const FIB_LEVELS: Array<[number, string]> = levels.map((l, i) => [l, fibColor(l, i)]);
       // Log-based levels (TradingView's "fib levels based on log scale") space the levels by ratio, not by price.
       const logBased = !!(overlay.extendData as { fibLog?: boolean } | undefined)?.fibLog && v1 > 0 && v2 > 0;
       const priceAt = (lv: number) => (logBased ? Math.exp(Math.log(v2) + (Math.log(v1) - Math.log(v2)) * lv) : v2 + (v1 - v2) * lv);
-      FIB_LEVELS.forEach(([level, color], i) => {
-        // Level 0 sits at the second point (the move's end), level 1 at the first.
-        // Prices are spaced evenly; their position comes from the axis, so a log scale puts them where the price is.
+      // Level 0 sits at the second point (the move's end), level 1 at the first.
+      const rows = levels.map((level, i) => {
         const value = priceAt(level);
-        const yOf = (lv: number) => (yAxis ? yAxis.convertToPixel(priceAt(lv)) : b.y + (a.y - b.y) * lv);
-        const y = yOf(level);
-        const next = FIB_LEVELS[i + 1];
-        if (next) {
-          const y2 = yOf(next[0]);
-          figures.push({
-            type: 'rect',
-            ignoreEvent: true,
-            attrs: {
-              x: startX,
-              y: Math.min(y, y2),
-              width: Math.max(0, bounding.width - startX),
-              height: Math.abs(y2 - y),
-            },
-            styles: {
-              style: 'fill',
-              color: color.replace('rgb(', 'rgba(').replace(')', ', 0.06)'),
-            },
-          });
-        }
-        figures.push({
-          type: 'line',
-          attrs: {
-            coordinates: [
-              { x: startX, y },
-              { x: bounding.width, y },
-            ],
-          },
-          styles: { color, size: 1 },
-        });
-        figures.push({
-          type: 'text',
-          ignoreEvent: true,
-          attrs: {
-            x: startX + 4,
-            y: y - 2,
-            text: `${level} (${value.toFixed(precision)})`,
-            align: 'left',
-            baseline: 'bottom',
-          },
-          styles: {
-            color,
-            size: 11,
-            backgroundColor: 'transparent',
-            paddingLeft: 0,
-            paddingRight: 0,
-            paddingTop: 0,
-            paddingBottom: 0,
-            borderSize: 0,
-          },
-        });
+        return { level, value, y: yAxis ? yAxis.convertToPixel(value) : b.y + (a.y - b.y) * level, color: fibColor(level, i) };
       });
+      figures.push(...fibLevelFigures('fibRetracement', overlay.extendData, rows, { left: startX, right: Math.max(a.x, b.x) }, bounding.width, precision));
       return figures;
     },
   });
@@ -894,63 +895,11 @@ export function registerCustomOverlays(): void {
       const levels = (overlay.extendData as { levels?: number[] } | undefined)?.levels ?? defaultFibExtLevels();
       const startX = Math.min(c.x, b.x);
       const logBased = !!(overlay.extendData as { fibLog?: boolean } | undefined)?.fibLog && v1 > 0 && v2 > 0 && v3 > 0;
-      const rows = levels.map((level, i) => ({
-        level,
-        value: logBased ? v3 * Math.pow(v2 / v1, level) : v3 + (v2 - v1) * level,
-        color: fibColor(level, i),
-      }));
-      rows.forEach((row, i) => {
-        const y = yAxis.convertToPixel(row.value);
-        const next = rows[i + 1];
-        if (next) {
-          const y2 = yAxis.convertToPixel(next.value);
-          figures.push({
-            type: 'rect',
-            ignoreEvent: true,
-            attrs: {
-              x: startX,
-              y: Math.min(y, y2),
-              width: Math.max(0, bounding.width - startX),
-              height: Math.abs(y2 - y),
-            },
-            styles: {
-              style: 'fill',
-              color: row.color.replace('rgb(', 'rgba(').replace(')', ', 0.06)'),
-            },
-          });
-        }
-        figures.push({
-          type: 'line',
-          attrs: {
-            coordinates: [
-              { x: startX, y },
-              { x: bounding.width, y },
-            ],
-          },
-          styles: { color: row.color, size: 1 },
-        });
-        figures.push({
-          type: 'text',
-          ignoreEvent: true,
-          attrs: {
-            x: startX + 4,
-            y: y - 2,
-            text: `${row.level} (${row.value.toFixed(precision)})`,
-            align: 'left',
-            baseline: 'bottom',
-          },
-          styles: {
-            color: row.color,
-            size: 11,
-            backgroundColor: 'transparent',
-            paddingLeft: 0,
-            paddingRight: 0,
-            paddingTop: 0,
-            paddingBottom: 0,
-            borderSize: 0,
-          },
-        });
+      const rows = levels.map((level, i) => {
+        const value = logBased ? v3 * Math.pow(v2 / v1, level) : v3 + (v2 - v1) * level;
+        return { level, value, y: yAxis.convertToPixel(value), color: fibColor(level, i) };
       });
+      figures.push(...fibLevelFigures('fibExtension', overlay.extendData, rows, { left: startX, right: Math.max(c.x, b.x) }, bounding.width, precision));
       return figures;
     },
   });

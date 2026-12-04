@@ -7,6 +7,7 @@ import { direction, formatChange, formatPercent, formatPrice } from './format';
 import { itemKey, MAX_ITEMS, type WatchItem, type WatchSection } from './store';
 import { promptText } from '../ui/modal';
 import './watchlist.css';
+import { attachMemoTip } from '../notes';
 
 export const LIST_ICON =
   '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1" fill="currentColor"/><circle cx="4.5" cy="12" r="1" fill="currentColor"/><circle cx="4.5" cy="18" r="1" fill="currentColor"/></svg>';
@@ -194,6 +195,7 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
       }),
     );
     grip.addEventListener('pointerdown', (e) => startDrag(e, row, index));
+    attachMemoTip(row, item.source, item.symbol);
     return { row, last, pct, abs, price: null };
   };
 

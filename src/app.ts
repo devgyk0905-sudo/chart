@@ -15,6 +15,7 @@ import { CHART_TYPE_LABELS, nextChartType, parseChartStyleChange, type ChartStyl
 import { applyChartType, applyPriceScale, registerChartTypes } from './chart/chartStyleRender';
 import { SOURCES, cachedSymbols, getSource, loadSymbols } from './data/sources';
 import { createSyncButton } from './sync';
+import { hasNotes, onNotesChange, openNotes } from './notes';
 import { backfillFor, setBackfill } from './data/backfill';
 import { SeriesFeeds } from './data/feeds';
 import { CSV_SOURCE_ID, csvStore } from './data/csv';
@@ -302,6 +303,7 @@ export class App {
     this.chart.setStyles(chartStyles(this.layout.theme));
     this.applyCanvas();
     this.installFreePan();
+    onNotesChange(() => this.updateLegendButtons());
     this.chart.setOffsetRightDistance(60);
     applyChartType(this.chart, this.chartStyle().type);
     applyPriceScale(this.chart, this.chartStyle().scale);
@@ -549,6 +551,70 @@ export class App {
     if (gear) gear.disabled = this.selectedDrawing === null;
   }
 
+  /**
+   * Two small buttons left of the symbol in the chart legend: the symbol's memo and notes (filled
+   * when it has some), and folding the list of indicators on the price pane.
+   */
+  private legendFolded = localStorage.getItem('scandle.legend.folded') === '1';
+  private legendBox: HTMLElement | null = null;
+  private legendShift = 0;
+  private updateLegendButtons(): void {
+    const has = hasNotes(this.layout.source, this.layout.symbol);
+    const host = this.chart.getDom(CANDLE_PANE, 'main');
+    if (host) {
+      const st = (this.chart.getStyles() as unknown as { candle: { tooltip: { offsetLeft: number; offsetTop: number; title: { show: boolean; size: number; marginTop: number; marginBottom: number }; legend: { size: number; marginTop: number } } } }).candle.tooltip;
+      if (!this.legendBox) {
+        const btn = (id: string, title: string) => h('button', { class: 'legend-btn', type: 'button', title, 'aria-label': title, dataset: { id }, onclick: () => this.onLegendFeature(id) });
+        this.legendBox = h('div', { class: 'legend-btns' }, btn('notes', '종목 메모·노트'), btn('fold', '지표 목록 접기/펴기'));
+        this.legendBox.addEventListener('pointerdown', (e) => e.stopPropagation());
+        this.legendBox.addEventListener('mousedown', (e) => e.stopPropagation());
+        // Move the legend text right, to make room for the buttons.
+        this.legendShift = 44;
+        this.chart.setStyles({ candle: { tooltip: { offsetLeft: st.offsetLeft + this.legendShift } } } as never);
+      }
+      if (this.legendBox.parentElement !== host) host.append(this.legendBox);
+      const titleH = st.title.show ? st.title.marginTop + st.title.size + st.title.marginBottom : 0;
+      this.legendBox.style.left = `${st.offsetLeft - this.legendShift}px`;
+      this.legendBox.style.top = `${st.offsetTop + titleH + st.legend.marginTop - 3}px`;
+      const [notes, fold] = this.legendBox.children as unknown as HTMLElement[];
+      notes.innerHTML = `<svg viewBox="0 0 14 14" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M3 1.5h5.5l2.5 2.5v8.5H3z M8.5 1.5v2.5h2.5 M5 7h4 M5 9.5h3"/></svg>`;
+      notes.classList.toggle('on', has);
+      fold.innerHTML = `<svg viewBox="0 0 14 14" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${this.legendFolded ? 'M5 3.5l3.5 3.5-3.5 3.5' : 'M3.5 5l3.5 3.5 3.5-3.5'}"/></svg>`;
+    }
+    this.applyLegendFold();
+  }
+
+  /** Folding swaps each price-pane indicator's legend for an empty one, and puts the original back on unfolding. */
+  private legendOriginals = new Map<string, unknown>();
+  private legendTimer = 0;
+  private applyLegendFold(): void {
+    const empty = Object.assign(() => ({ name: '', calcParamsText: '', legends: [], features: [] }), { folded: true });
+    for (const ind of this.chart.getIndicators({ paneId: CANDLE_PANE })) {
+      const current = (ind as unknown as { createTooltipDataSource?: unknown }).createTooltipDataSource as { folded?: boolean } | undefined;
+      if (this.legendFolded && !current?.folded) {
+        this.legendOriginals.set(ind.id, current ?? null);
+        this.chart.overrideIndicator({ id: ind.id, createTooltipDataSource: empty } as never);
+      } else if (!this.legendFolded && current?.folded) {
+        this.chart.overrideIndicator({ id: ind.id, createTooltipDataSource: this.legendOriginals.get(ind.id) ?? null } as never);
+        this.legendOriginals.delete(ind.id);
+      }
+    }
+    // Script indicators are recreated when their script runs again; keep them folded.
+    clearInterval(this.legendTimer);
+    if (this.legendFolded) this.legendTimer = window.setInterval(() => this.applyLegendFold(), 1500);
+  }
+
+  private onLegendFeature(id: string): void {
+    if (id === 'notes') {
+      const label = this.meta ? displayName(this.meta) : this.layout.symbol;
+      openNotes(this.layout.source, this.layout.symbol, label === this.layout.symbol ? label : `${label} (${this.layout.symbol})`);
+    } else if (id === 'fold') {
+      this.legendFolded = !this.legendFolded;
+      localStorage.setItem('scandle.legend.folded', this.legendFolded ? '1' : '0');
+      this.updateLegendButtons();
+    }
+  }
+
   private updateHeader(): void {
     const source = getSource(this.layout.source);
     this.el.symbolBtn.replaceChildren(
@@ -559,6 +625,7 @@ export class App {
     // Legend title: the name for Korean stocks and the Korean timeframe label (KLineChart would print 1W).
     const title = source.id === 'kis' && this.meta ? `${displayName(this.meta)} ${this.layout.symbol}` : this.layout.symbol;
     this.chart.setStyles({ candle: { tooltip: { title: { template: `${title.replace(/[{}]/g, '')} · ${getTimeframe(this.layout.timeframe)?.label ?? ''}` } } } });
+    this.updateLegendButtons();
     const allowed = this.allowedTimeframes();
     this.el.timeframes.querySelectorAll<HTMLButtonElement>('[data-tf]').forEach((b) => {
       const on = b.dataset.tf === this.layout.timeframe;
@@ -673,6 +740,7 @@ export class App {
     }
     const created = this.chart.getIndicators({ id })[0];
     if (pane === 'sub' && created) this.chart.setPaneOptions({ id: created.paneId, height: 90 });
+    if (pane === 'main' && this.legendFolded) this.applyLegendFold();
     this.indicators.push({ id, name, pane, params: [...((created?.calcParams as number[] | undefined) ?? calcParams)] });
     if (persist) this.persistIndicators();
     this.indicatorPanel.refresh();

@@ -2046,3 +2046,65 @@ kbd {
 .sync-btn.err {
   color: #f23645;
 }
+
+/* Symbol memo tip (watchlist) and notes dialog */
+.memo-tip {
+  position: fixed;
+  z-index: 1000;
+  max-width: 260px;
+  padding: 5px 9px;
+  border-radius: 5px;
+  background: #2a2e39;
+  color: #e6e8ec;
+  font-size: 12px;
+  line-height: 1.4;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+  white-space: pre-wrap;
+}
+.notes-modal .notes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+  max-height: 46vh;
+  overflow: auto;
+}
+.notes-modal .notes-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 3px;
+}
+.notes-modal textarea {
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+}
+
+/* Buttons left of the chart legend: symbol memo and folding the indicator list */
+.legend-btns {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  gap: 2px;
+}
+.legend-btn {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #8a929e;
+  cursor: pointer;
+}
+.legend-btn:hover {
+  background: rgba(128, 128, 128, 0.2);
+  color: #d1d4dc;
+}
+.legend-btn.on {
+  color: #f7c948;
+}

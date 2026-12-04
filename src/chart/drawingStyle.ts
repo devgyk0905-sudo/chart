@@ -29,8 +29,8 @@ export interface StyleCaps {
 }
 
 const ELLIOTT = new Set(['elliottImpulse', 'elliottCorrection', 'elliottTriangle', 'elliottDoubleCombo', 'elliottTripleCombo']);
-const FILLED = new Set(['parallelStraightLine', 'rectangle', 'circle', 'headShoulders', 'polyline', 'textNote']);
-const EXTENDABLE = new Set(['segment', 'parallelStraightLine']);
+const FILLED = new Set(['fibRetracement', 'fibExtension', 'parallelStraightLine', 'rectangle', 'circle', 'headShoulders', 'polyline', 'textNote']);
+const EXTENDABLE = new Set(['segment', 'parallelStraightLine', 'fibRetracement', 'fibExtension']);
 
 export function styleCaps(name: string): StyleCaps {
   return {
@@ -61,6 +61,9 @@ const BASE: Record<string, DrawingStyle> = {
   path: { color: '#2962ff', width: 1, dash: 'solid' },
   curve: { color: '#2962ff', width: 1, dash: 'solid' },
   brush: { color: '#2962ff', width: 2, dash: 'solid' },
+  // No colour of its own: each level keeps its own colour until the user picks one for the whole drawing.
+  fibRetracement: { width: 1, dash: 'solid', extendRight: true },
+  fibExtension: { width: 1, dash: 'solid', extendRight: true },
   arrowUp: { color: '#22ab94' },
   arrowDown: { color: '#f23645' },
 };
