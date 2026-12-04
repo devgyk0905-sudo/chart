@@ -409,3 +409,135 @@
   background: transparent;
   border: 1px solid #555;
 }
+
+/* 노트, under the symbol details */
+.wl-notes {
+  flex-shrink: 0;
+  max-height: 45vh;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--border);
+}
+.wl-notes-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px 6px 12px;
+}
+.wl-notes-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.wl-notes-list {
+  overflow: auto;
+  padding: 0 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.note-item .note-imgs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.note-item .note-imgs img {
+  max-width: 100%;
+  max-height: 140px;
+  border-radius: 4px;
+  cursor: zoom-in;
+}
+.note-body {
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.note-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 4px;
+  font-size: 11px;
+}
+.note-tools {
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+}
+.note-item:hover .note-tools {
+  opacity: 1;
+}
+.note-tool {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+.note-tool:hover {
+  color: var(--text);
+}
+.note-box {
+  position: relative;
+  border: 1px solid var(--accent, #2962ff);
+  border-radius: 8px;
+  padding: 6px 6px 30px;
+}
+.note-box .note-text {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  resize: vertical;
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+.note-camera {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.note-camera:hover {
+  color: var(--text);
+}
+.note-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.note-thumb {
+  position: relative;
+}
+.note-thumb img {
+  width: 64px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: 4px;
+}
+.note-thumb-x {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #2a2e39;
+  color: #fff;
+  font-size: 11px;
+  line-height: 16px;
+  cursor: pointer;
+}
+.note-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 8px;
+}

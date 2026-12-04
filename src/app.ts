@@ -15,7 +15,7 @@ import { CHART_TYPE_LABELS, nextChartType, parseChartStyleChange, type ChartStyl
 import { applyChartType, applyPriceScale, registerChartTypes } from './chart/chartStyleRender';
 import { SOURCES, cachedSymbols, getSource, loadSymbols } from './data/sources';
 import { createSyncButton } from './sync';
-import { hasNotes, onNotesChange, openNotes } from './notes';
+import { hasNotes, onNotesChange, openMemo } from './notes';
 import { libraryScripts, removeFromLibrary, saveToLibrary } from './script/library';
 import { backfillFor, setBackfill } from './data/backfill';
 import { SeriesFeeds } from './data/feeds';
@@ -601,7 +601,7 @@ export class App {
       const st = (this.chart.getStyles() as unknown as { candle: { tooltip: { offsetLeft: number; offsetTop: number; title: { show: boolean; size: number; marginTop: number; marginBottom: number }; legend: { size: number; marginTop: number } } } }).candle.tooltip;
       if (!this.legendBox) {
         const btn = (id: string, title: string) => h('button', { class: 'legend-btn', type: 'button', title, 'aria-label': title, dataset: { id }, onclick: () => this.onLegendFeature(id) });
-        this.legendBox = h('div', { class: 'legend-btns' }, btn('notes', '종목 메모·노트'), btn('fold', '지표 목록 접기/펴기'));
+        this.legendBox = h('div', { class: 'legend-btns' }, btn('notes', '간단메모'), btn('fold', '지표 목록 접기/펴기'));
         this.legendBox.addEventListener('pointerdown', (e) => e.stopPropagation());
         this.legendBox.addEventListener('mousedown', (e) => e.stopPropagation());
         // Move the legend text right, to make room for the buttons.
@@ -712,8 +712,8 @@ export class App {
 
   private onLegendFeature(id: string): void {
     if (id === 'notes') {
-      const label = this.meta ? displayName(this.meta) : this.layout.symbol;
-      openNotes(this.layout.source, this.layout.symbol, label === this.layout.symbol ? label : `${label} (${this.layout.symbol})`);
+      const btn = this.legendBox?.querySelector<HTMLElement>('[data-id="notes"]');
+      if (btn) openMemo(this.layout.source, this.layout.symbol, btn);
     } else if (id === 'fold') {
       this.legendFolded = !this.legendFolded;
       localStorage.setItem('scandle.legend.folded', this.legendFolded ? '1' : '0');

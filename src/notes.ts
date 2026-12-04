@@ -1,17 +1,26 @@
 /**
- * Per-symbol memo and notes. The memo is one short line (a full name for a ticker such as
- * "CL1! = WTI 원유") shown when the pointer rests on the symbol in the watchlist; notes are longer
- * dated entries, like TradingView's symbol notes. Kept in local storage, so cloud sync carries them.
+ * Per-symbol 간단메모 and notes.
+ *
+ * - 간단메모: one line (a full name for a ticker, say), edited from the button left of the chart
+ *   legend and shown when the pointer rests on the symbol in the watchlist.
+ * - 노트: longer dated entries with pictures, like TradingView's symbol notes, kept under the
+ *   watchlist's symbol details.
+ *
+ * All of it lives in local storage, so cloud sync carries it. Pictures are shrunk and stored one
+ * per key, so a single note never makes one huge item.
  */
 import { h } from './ui/dom';
-import { createModal } from './ui/modal';
 
 const KEY = 'scandle.notes.v1';
+const IMG_KEY = (id: string) => `scandle.noteimg.${id}`;
+const MAX_IMG_SIDE = 1280;
 
 export interface SymbolNote {
   id: string;
   text: string;
-  /** Last edit, ms. */
+  /** Ids of pictures (see noteImage). */
+  images?: string[];
+  /** Written, ms. */
   t: number;
 }
 
@@ -49,9 +58,21 @@ function writeAll(all: Record<string, Entry>): void {
 }
 
 const keyOf = (source: string, symbol: string) => `${source}:${symbol}`;
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+function update(source: string, symbol: string, change: (e: Entry) => void): void {
+  const all = readAll();
+  const e = (all[keyOf(source, symbol)] ??= {});
+  change(e);
+  writeAll(all);
+}
 
 export function symbolMemo(source: string, symbol: string): string {
   return readAll()[keyOf(source, symbol)]?.memo ?? '';
+}
+
+export function setMemo(source: string, symbol: string, memo: string): void {
+  update(source, symbol, (e) => (e.memo = memo.trim() || undefined));
 }
 
 export function symbolNotes(source: string, symbol: string): SymbolNote[] {
@@ -63,95 +84,254 @@ export function hasNotes(source: string, symbol: string): boolean {
   return !!(e?.memo || e?.notes?.length);
 }
 
-function update(source: string, symbol: string, change: (e: Entry) => void): void {
-  const all = readAll();
-  const e = (all[keyOf(source, symbol)] ??= {});
-  change(e);
-  writeAll(all);
+export function noteImage(id: string): string | null {
+  return window.localStorage.getItem(IMG_KEY(id));
 }
 
-const fmtTime = (t: number) => new Date(t).toLocaleString('ko-KR', { year: '2-digit', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+function storeImages(dataUrls: string[]): string[] {
+  const ids: string[] = [];
+  for (const url of dataUrls) {
+    const id = newId();
+    try {
+      window.localStorage.setItem(IMG_KEY(id), url);
+      ids.push(id);
+    } catch {
+      /* storage full: the picture is left out */
+    }
+  }
+  return ids;
+}
 
-/** Memo and notes of one symbol. `label` is what the user sees for it (Korean stock name, ticker). */
-export function openNotes(source: string, symbol: string, label = symbol): void {
-  const modal = createModal(`${label} 메모·노트`, { className: 'notes-modal', onClose: () => modal.root.remove() });
-  const memo = h('input', {
-    class: 'text-input',
-    type: 'text',
-    maxlength: '120',
-    placeholder: '예: 브렌트유 선물 (관심종목에 마우스를 올리면 보입니다)',
-  }) as HTMLInputElement;
-  memo.value = symbolMemo(source, symbol);
-  memo.addEventListener('change', () => update(source, symbol, (e) => (e.memo = memo.value.trim() || undefined)));
+function dropImages(ids: string[] | undefined): void {
+  for (const id of ids ?? []) window.localStorage.removeItem(IMG_KEY(id));
+}
 
-  const list = h('div', { class: 'notes-list' });
-  const draft = h('textarea', { class: 'text-input notes-draft', rows: '4', placeholder: '새 노트' }) as HTMLTextAreaElement;
-  const paint = () => {
-    const notes = symbolNotes(source, symbol);
-    list.replaceChildren(
-      ...(notes.length === 0
-        ? [h('p', { class: 'muted small' }, '노트가 없습니다.')]
-        : notes.map((n) => {
-            const body = h('textarea', { class: 'text-input notes-text', rows: String(Math.min(10, Math.max(2, n.text.split('\n').length))) }) as HTMLTextAreaElement;
-            body.value = n.text;
-            body.addEventListener('change', () => {
-              update(source, symbol, (e) => {
-                const it = e.notes?.find((x) => x.id === n.id);
-                if (it) {
-                  it.text = body.value;
-                  it.t = Date.now();
-                }
-              });
-              paint();
-            });
-            return h(
-              'div',
-              { class: 'notes-item' },
-              h(
-                'div',
-                { class: 'notes-meta muted small' },
-                h('span', {}, fmtTime(n.t)),
-                h('button', {
-                  class: 'btn btn-ghost btn-tiny',
-                  onclick: () => {
-                    if (!window.confirm('이 노트를 지울까요?')) return;
-                    update(source, symbol, (e) => (e.notes = (e.notes ?? []).filter((x) => x.id !== n.id)));
-                    paint();
-                  },
-                }, '삭제'),
-              ),
-              body,
-            );
-          })),
+export function addNote(source: string, symbol: string, text: string, images: string[]): void {
+  const ids = storeImages(images);
+  update(source, symbol, (e) => (e.notes = [...(e.notes ?? []), { id: newId(), text, images: ids.length ? ids : undefined, t: Date.now() }]));
+}
+
+export function editNote(source: string, symbol: string, id: string, text: string, keep: string[], added: string[]): void {
+  update(source, symbol, (e) => {
+    const n = e.notes?.find((x) => x.id === id);
+    if (!n) return;
+    dropImages((n.images ?? []).filter((x) => !keep.includes(x)));
+    const ids = [...keep, ...storeImages(added)];
+    n.text = text;
+    n.images = ids.length ? ids : undefined;
+  });
+}
+
+export function deleteNote(source: string, symbol: string, id: string): void {
+  update(source, symbol, (e) => {
+    const n = e.notes?.find((x) => x.id === id);
+    dropImages(n?.images);
+    e.notes = (e.notes ?? []).filter((x) => x.id !== id);
+  });
+}
+
+/** Shrinks a picture to at most MAX_IMG_SIDE and returns it as a JPEG data URL. */
+export function shrinkImage(file: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, MAX_IMG_SIDE / Math.max(img.width, img.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = '#131722';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL('image/jpeg', 0.82));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('image'));
+    };
+    img.src = url;
+  });
+}
+
+/** 간단메모: a one-line box under the chart's memo button. */
+export function openMemo(source: string, symbol: string, anchor: HTMLElement): void {
+  document.querySelector('.memo-pop')?.remove();
+  const input = h('input', { class: 'text-input memo-input', type: 'text', maxlength: '120', 'aria-label': '간단메모' }) as HTMLInputElement;
+  input.value = symbolMemo(source, symbol);
+  const pop = h('div', { class: 'memo-pop' }, h('span', { class: 'memo-label' }, '간단메모 :'), input);
+  const r = anchor.getBoundingClientRect();
+  pop.style.left = `${r.left}px`;
+  pop.style.top = `${r.bottom + 6}px`;
+  document.body.append(pop);
+  input.focus();
+  input.select();
+  const close = (save: boolean) => {
+    if (save) setMemo(source, symbol, input.value);
+    pop.remove();
+    document.removeEventListener('pointerdown', outside, true);
+  };
+  const outside = (e: Event) => {
+    if (!pop.contains(e.target as Node)) close(true);
+  };
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') close(true);
+    else if (e.key === 'Escape') close(false);
+    e.stopPropagation();
+  });
+  setTimeout(() => document.addEventListener('pointerdown', outside, true));
+}
+
+/** Full-size picture over the page; a click closes it. */
+function showImage(url: string): void {
+  const over = h('div', { class: 'note-img-view', onclick: () => over.remove() }, h('img', { src: url, alt: '' }));
+  document.body.append(over);
+}
+
+const fmtTime = (t: number) => new Date(t).toLocaleString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+
+/**
+ * The 노트 section under the watchlist's symbol details: the symbol's notes, newest first, and a
+ * box to write one with pictures (attach, or paste into the box).
+ */
+export function createNotesSection(): { el: HTMLElement; show(source: string, symbol: string): void } {
+  const el = h('div', { class: 'wl-notes' });
+  let source = '';
+  let symbol = '';
+  /** The note being edited, or 'new' while writing one; null shows the list. */
+  let editing: string | null = null;
+
+  const composer = (note: SymbolNote | null) => {
+    const text = h('textarea', { class: 'text-input note-text', rows: '4', 'aria-label': '노트' }) as HTMLTextAreaElement;
+    text.value = note?.text ?? '';
+    const keep = [...(note?.images ?? [])];
+    const added: string[] = [];
+    const thumbs = h('div', { class: 'note-thumbs' });
+    const paintThumbs = () => {
+      thumbs.replaceChildren(
+        ...keep.map((id, i) => thumb(noteImage(id) ?? '', () => { keep.splice(i, 1); paintThumbs(); })),
+        ...added.map((url, i) => thumb(url, () => { added.splice(i, 1); paintThumbs(); })),
+      );
+    };
+    const thumb = (url: string, remove: () => void) =>
+      h('div', { class: 'note-thumb' }, h('img', { src: url, alt: '' }), h('button', { class: 'note-thumb-x', title: '사진 빼기', 'aria-label': '사진 빼기', onclick: remove }, '×'));
+    const addFiles = async (files: Iterable<Blob>) => {
+      for (const f of files) {
+        if (!f.type.startsWith('image/')) continue;
+        try {
+          added.push(await shrinkImage(f));
+        } catch {
+          /* not a picture the browser can read */
+        }
+      }
+      paintThumbs();
+    };
+    text.addEventListener('paste', (e) => {
+      const files = [...(e.clipboardData?.files ?? [])];
+      if (files.length) {
+        e.preventDefault();
+        void addFiles(files);
+      }
+    });
+    text.addEventListener('keydown', (e) => e.stopPropagation());
+    const file = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true }) as HTMLInputElement;
+    file.addEventListener('change', () => void addFiles(file.files ?? []));
+    const camera = h('button', {
+      class: 'note-camera',
+      type: 'button',
+      title: '사진 넣기 (붙여넣기도 됩니다)',
+      'aria-label': '사진 넣기',
+      html: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+      onclick: () => file.click(),
+    });
+    paintThumbs();
+    const save = () => {
+      const body = text.value.trim();
+      if (!body && keep.length + added.length === 0) return;
+      if (note) editNote(source, symbol, note.id, body, keep, added);
+      else addNote(source, symbol, body, added);
+      editing = null;
+      paint();
+    };
+    setTimeout(() => text.focus());
+    return h(
+      'div',
+      { class: 'note-composer' },
+      h('div', { class: 'note-box' }, text, thumbs, camera, file),
+      h(
+        'div',
+        { class: 'note-actions' },
+        h('button', { class: 'btn btn-ghost', onclick: () => { editing = null; paint(); } }, '취소'),
+        h('button', { class: 'btn btn-primary', onclick: save }, note ? '저장' : '넣기'),
+      ),
     );
   };
-  paint();
-  const add = () => {
-    const text = draft.value.trim();
-    if (!text) return;
-    update(source, symbol, (e) => (e.notes = [...(e.notes ?? []), { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text, t: Date.now() }]));
-    draft.value = '';
-    paint();
+
+  const noteView = (n: SymbolNote) =>
+    h(
+      'div',
+      { class: 'note-item' },
+      ...(n.images?.length
+        ? [h('div', { class: 'note-imgs' }, ...n.images.map((id) => noteImage(id)).filter((u): u is string => !!u).map((u) => h('img', { src: u, alt: '', onclick: () => showImage(u) })))]
+        : []),
+      ...(n.text ? [h('div', { class: 'note-body' }, n.text)] : []),
+      h(
+        'div',
+        { class: 'note-foot' },
+        h('span', { class: 'muted' }, fmtTime(n.t)),
+        h('span', { class: 'note-tools' },
+          h('button', { class: 'note-tool', onclick: () => { editing = n.id; paint(); } }, '편집'),
+          h('button', {
+            class: 'note-tool',
+            onclick: () => {
+              if (!window.confirm('이 노트를 지울까요?')) return;
+              deleteNote(source, symbol, n.id);
+              paint();
+            },
+          }, '삭제'),
+        ),
+      ),
+    );
+
+  const paint = () => {
+    const notes = symbolNotes(source, symbol);
+    const head = h(
+      'div',
+      { class: 'wl-notes-head' },
+      h('span', { class: 'wl-notes-title' }, `노트${notes.length ? ` ${notes.length}` : ''}`),
+      h('button', {
+        class: 'icon-btn tiny',
+        title: '노트 넣기',
+        'aria-label': '노트 넣기',
+        html: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg>',
+        onclick: () => { editing = 'new'; paint(); },
+      }),
+    );
+    const body: HTMLElement[] = [];
+    if (editing === 'new') body.push(composer(null));
+    for (const n of notes) body.push(editing === n.id ? composer(n) : noteView(n));
+    el.replaceChildren(head, h('div', { class: 'wl-notes-list' }, ...body));
   };
-  draft.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-      e.preventDefault();
-      add();
-    }
+
+  // Notes written elsewhere (another chart, a sync) show here too, unless one is being written.
+  onNotesChange(() => {
+    if (source && !editing) paint();
   });
-  modal.body.append(
-    h('label', { class: 'se-label' }, '메모 (한 줄 · 정식 명칭 등)'),
-    memo,
-    h('label', { class: 'se-label', style: 'margin-top:12px;display:block' }, '노트'),
-    draft,
-    h('div', { class: 'modal-actions' }, h('button', { class: 'btn btn-primary', onclick: add }, '노트 추가 (Ctrl+Enter)')),
-    list,
-  );
-  modal.open();
-  memo.focus();
+
+  return {
+    el,
+    show(src: string, sym: string) {
+      if (src === source && sym === symbol) return;
+      editing = null;
+      source = src;
+      symbol = sym;
+      paint();
+    },
+  };
 }
 
-/** Small hover tip for watchlist rows: shows the memo while the pointer is on the row. */
+/** Small hover tip for watchlist rows: shows the 간단메모 while the pointer is on the row. */
 let tip: HTMLElement | null = null;
 export function attachMemoTip(el: HTMLElement, source: string, symbol: string): void {
   el.addEventListener('mouseenter', () => {

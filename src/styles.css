@@ -2188,3 +2188,40 @@ kbd {
 .tool-flyout-item.active {
   color: var(--accent);
 }
+
+/* 간단메모 popover */
+.memo-pop {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+}
+.memo-pop .memo-label {
+  font-size: 13px;
+  white-space: nowrap;
+}
+.memo-pop .memo-input {
+  width: 260px;
+  height: 30px;
+  padding: 4px 8px;
+}
+/* Picture viewer for notes */
+.note-img-view {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.8);
+  cursor: zoom-out;
+}
+.note-img-view img {
+  max-width: 92vw;
+  max-height: 92vh;
+}

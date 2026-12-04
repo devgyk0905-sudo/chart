@@ -7,7 +7,7 @@ import { direction, formatChange, formatPercent, formatPrice } from './format';
 import { itemKey, MAX_ITEMS, type WatchItem, type WatchSection } from './store';
 import { promptText } from '../ui/modal';
 import './watchlist.css';
-import { attachMemoTip } from '../notes';
+import { attachMemoTip, createNotesSection } from '../notes';
 
 export const LIST_ICON =
   '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1" fill="currentColor"/><circle cx="4.5" cy="12" r="1" fill="currentColor"/><circle cx="4.5" cy="18" r="1" fill="currentColor"/></svg>';
@@ -122,6 +122,7 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
   const list = h('ol', { class: 'wl-list', 'aria-label': 'Watchlist symbols' });
   const empty = h('p', { class: 'wl-empty muted' }, '종목이 없습니다. + 버튼으로 지금 차트의 종목을 추가하거나, 검색 버튼으로 찾아 추가하세요.');
   const detail = h('div', { class: 'wl-detail' });
+  const noteSection = createNotesSection();
   const notes = h('div', { class: 'wl-notes muted' });
   const addCurrent = h('button', {
     class: 'icon-btn tiny',
@@ -176,6 +177,7 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
     h('div', { class: 'wl-cols muted' }, h('span', {}, '심볼'), h('span', {}, '현재가'), h('span', { title: '목록 아래 설명 참고' }, '변동')),
     h('div', { class: 'wl-scroll' }, list, empty, notes),
     detail,
+    noteSection.el,
   );
   const button = h(
     'button',
@@ -500,6 +502,7 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
     const precision = options.precision(item);
     const change = q.price !== null && q.reference !== null ? computeChange(q.price, q.reference) : null;
     const dir = direction(change?.change ?? null);
+    noteSection.show(item.source, item.symbol);
     const basis = q.basis === '24h' ? '24시간 대비' : q.basis === 'prev_close' ? '전일 종가 대비' : q.basis === 'prev_bar' ? '직전 봉 대비' : '';
     detail.replaceChildren(
       h('div', { class: 'wl-d-head' }, h('span', { class: 'wl-d-sym' }, options.label?.(item)?.name ?? item.symbol), h('span', { class: 'wl-d-src muted' }, options.label?.(item)?.sub ?? options.sourceName(item.source))),
