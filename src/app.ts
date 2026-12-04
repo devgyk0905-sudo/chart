@@ -451,7 +451,7 @@ export class App {
       h('span', { html: ICONS.indicators }),
       h('span', { class: 'tb-label' }, 'Indicators'),
     );
-    const imageBtn = h('button', { class: 'icon-btn', dataset: { action: 'image' }, title: 'Save chart image', 'aria-label': 'Save chart image', html: ICONS.camera, onclick: () => this.saveImage() });
+    const imageBtn = h('button', { class: 'icon-btn', dataset: { action: 'image' }, title: '차트 스냅샷', 'aria-label': '차트 스냅샷', html: ICONS.camera, onclick: (e: Event) => this.openSnapshotMenu(e.currentTarget as HTMLElement) });
     const helpBtn = h('button', { class: 'icon-btn', title: 'Keyboard shortcuts (?)', 'aria-label': 'Keyboard shortcuts', html: ICONS.keyboard, onclick: () => this.helpModal.open() });
     const topbar = h(
       'header',
@@ -1889,9 +1889,51 @@ export class App {
     this.el.status.replaceChildren(h('span', { class: 'dot' }), h('span', { class: 'status-label' }, labels[status]));
   }
 
-  private saveImage(): void {
+  /** TradingView's 차트 스냅샷 menu: download or copy the whole chart (price pane and indicator panes). */
+  private openSnapshotMenu(anchor: HTMLElement): void {
+    const old = document.querySelector('.snapshot-menu');
+    old?.remove();
+    if (old) return;
+    const item = (label: string, keys: string, icon: string, run: () => void) =>
+      h('button', { class: 'snap-item', onclick: () => { menu.remove(); run(); } },
+        h('span', { class: 'snap-icon', html: icon }), h('span', { class: 'snap-label' }, label), h('span', { class: 'snap-keys muted' }, keys));
+    const menu = h('div', { class: 'snapshot-menu', role: 'menu' },
+      h('div', { class: 'snap-title muted' }, '차트 스냅샷'),
+      item('이미지 다운로드', 'Ctrl + Alt + S', '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M4 19h16"/></svg>', () => this.saveImage()),
+      item('이미지 복사', 'Ctrl + Shift + S', '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="1.5"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/></svg>', () => void this.copyImage()),
+    );
+    // From the topbar's ⋯ menu the button closes with it; then the menu opens under the topbar's right end.
+    const r = anchor.getBoundingClientRect();
+    const shown = r.width > 0 && anchor.closest('.tb-menu, .topbar-more') === null;
+    menu.style.top = `${shown ? r.bottom + 6 : 52}px`;
+    menu.style.right = `${shown ? Math.max(8, window.innerWidth - r.right) : 12}px`;
+    document.body.append(menu);
+    const close = (e: Event) => {
+      if (!menu.contains(e.target as Node) && !anchor.contains(e.target as Node)) {
+        menu.remove();
+        document.removeEventListener('pointerdown', close, true);
+      }
+    };
+    document.addEventListener('pointerdown', close, true);
+  }
+
+  private chartPicture(): string {
     const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#0f1115';
-    const url = this.chart.getConvertPictureUrl(true, 'png', bg);
+    return this.chart.getConvertPictureUrl(true, 'png', bg);
+  }
+
+  private async copyImage(): Promise<void> {
+    try {
+      const blob = await (await fetch(this.chartPicture())).blob();
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      this.toast('차트 이미지를 복사했습니다');
+    } catch {
+      this.toast('이미지를 복사하지 못했습니다. 브라우저가 클립보드 권한을 막았을 수 있습니다.', 'error');
+    }
+  }
+
+  private saveImage(): void {
+    const url = this.chartPicture();
     const a = h('a', { href: url, download: `${APP.id}-${this.layout.symbol}-${this.layout.timeframe}.png` });
     document.body.append(a);
     a.click();
@@ -2254,6 +2296,17 @@ export class App {
     const indicatorsBtn = this.root.querySelector('.topbar .tb-btn');
     if (indicatorsBtn) indicatorsBtn.after(this.scriptsBtn);
     this.topbar.add({ id: 'scripts', el: this.scriptsBtn });
+    // 차트 스냅샷: Ctrl+Alt+S downloads, Ctrl+Shift+S copies (as in TradingView).
+    document.addEventListener('keydown', (e) => {
+      if (e.code !== 'KeyS' || !(e.ctrlKey || e.metaKey) || topModal() || isTypingTarget(e.target)) return;
+      if (e.altKey && !e.shiftKey) {
+        e.preventDefault();
+        this.saveImage();
+      } else if (e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        void this.copyImage();
+      }
+    });
     document.addEventListener('keydown', (e) => {
       if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyS' && !topModal()) {
         e.preventDefault();
