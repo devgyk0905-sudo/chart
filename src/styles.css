@@ -2185,3 +2185,6 @@ kbd {
 .fib-cell input.se-color.locked {
   pointer-events: none;
 }
+.tool-flyout-item.active {
+  color: var(--accent);
+}

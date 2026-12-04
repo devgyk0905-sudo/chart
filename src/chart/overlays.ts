@@ -112,6 +112,41 @@ export const DRAWING_TOOLS: readonly DrawingTool[] = [
   },
   {
     group: 'patterns',
+    section: '차트 패턴',
+    overlay: 'xabcdPattern',
+    label: 'XABCD 패턴',
+    icon: svg('<path d="M3 18 7 6 11 14 16 4 21 17z" fill="currentColor" fill-opacity=".15"/><path d="M3 18 11 14M7 6 16 4" stroke-dasharray="2 2"/>'),
+  },
+  {
+    group: 'patterns',
+    section: '차트 패턴',
+    overlay: 'cypherPattern',
+    label: '사이퍼 패턴',
+    icon: svg('<path d="M3 17 8 5 12 12 17 3 21 15z" fill="currentColor" fill-opacity=".15"/><text x="14" y="22" font-size="7" fill="currentColor" stroke="none">C</text>'),
+  },
+  {
+    group: 'patterns',
+    section: '차트 패턴',
+    overlay: 'abcdPattern',
+    label: 'ABCD 패턴',
+    icon: svg('<path d="M3 18 9 6 14 13 21 3"/><path d="M3 18 14 13M9 6 21 3" stroke-dasharray="2 2"/>'),
+  },
+  {
+    group: 'patterns',
+    section: '차트 패턴',
+    overlay: 'trianglePattern',
+    label: '삼각형 패턴',
+    icon: svg('<path d="M3 4 7 19 12 8 16 16 21 11"/><path d="M3 4 21 11 3 21" stroke-dasharray="2 2"/>'),
+  },
+  {
+    group: 'patterns',
+    section: '차트 패턴',
+    overlay: 'threeDrivesPattern',
+    label: '쓰리 드라이브 패턴',
+    icon: svg('<path d="M2 20 5 14 7 17 11 9 13 13 18 4 21 8"/>'),
+  },
+  {
+    group: 'patterns',
     section: '엘리어트 파동',
     overlay: 'elliottImpulse',
     label: '엘리어트 충격 파동 (1·2·3·4·5)',
@@ -520,6 +555,98 @@ function extendLine(a: Coordinate, b: Coordinate, width: number, left: boolean, 
 }
 
 /** Builds an Elliott wave overlay: a polyline through the pivots with a label above highs and below lows. */
+/**
+ * TradingView's chart patterns (XABCD, Cypher, ABCD, triangle, three drives): click the points in
+ * order; legs are joined, harmonic triangles are shaded, and dashed lines carry the leg ratios.
+ */
+function harmonicPattern(name: string, labels: readonly string[], ratios: ReadonlyArray<[number, number, number, number, number, number]>, fills: ReadonlyArray<[number, number, number]>, extra?: (c: Array<{ x: number; y: number }>, ls: ReturnType<typeof lineStyles>) => OverlayFigure[]) {
+  return {
+    name,
+    totalStep: labels.length + 1,
+    needDefaultPointFigure: true,
+    needDefaultXAxisFigure: true,
+    needDefaultYAxisFigure: true,
+    createPointFigures: ({ coordinates, overlay }: { coordinates: Array<{ x: number; y: number }>; overlay: { extendData: unknown; points: Array<{ value?: number }> } }): OverlayFigure[] => {
+      if (coordinates.length < 2) return [];
+      const st = resolveStyle(name, overlay.extendData);
+      const ls = lineStyles(st);
+      const color = ls.color;
+      const c = coordinates;
+      const v = overlay.points.map((p) => p.value ?? NaN);
+      const figures: OverlayFigure[] = [];
+      if (st.fill && (st.fillOpacity ?? 0) > 0) {
+        for (const [i, j, k] of fills) {
+          if (!c[k]) continue;
+          figures.push({ type: 'polygon', ignoreEvent: true, attrs: { coordinates: [c[i], c[j], c[k]] }, styles: { style: 'fill', color: rgba(st.fill, st.fillOpacity ?? 14) } });
+        }
+      }
+      figures.push({ type: 'line', attrs: { coordinates: c }, styles: ls });
+      if (extra) figures.push(...extra(c, ls));
+      // Ratio of leg (a2-a1) to leg (b2-b1), shown on the dashed line from point p to point q.
+      for (const [p, q, a1, a2, b1, b2] of ratios) {
+        if (!c[q] || [a1, a2, b1, b2].some((i) => !Number.isFinite(v[i]))) continue;
+        const den = Math.abs(v[b2] - v[b1]);
+        const ratio = den === 0 ? 0 : Math.abs(v[a2] - v[a1]) / den;
+        figures.push({ type: 'line', attrs: { coordinates: [c[p], c[q]] }, styles: { ...ls, style: 'dashed', dashedValue: [4, 4], size: 1 } });
+        figures.push({
+          type: 'text',
+          ignoreEvent: true,
+          attrs: { x: (c[p].x + c[q].x) / 2, y: (c[p].y + c[q].y) / 2, text: ratio.toFixed(3), align: 'center', baseline: 'middle' },
+          styles: { color: '#ffffff', size: 11, backgroundColor: color, borderRadius: 3, paddingLeft: 4, paddingRight: 4, paddingTop: 1, paddingBottom: 1 },
+        });
+      }
+      c.forEach((pt, i) => {
+        const text = labels[i];
+        if (!text) return;
+        const prev = c[i - 1] ?? c[i + 1];
+        const up = !prev || pt.y <= prev.y;
+        figures.push({
+          type: 'text',
+          attrs: { x: pt.x, y: up ? pt.y - 8 : pt.y + 8, text, align: 'center', baseline: up ? 'bottom' : 'top' },
+          styles: { color: '#ffffff', size: 12, weight: 'bold', backgroundColor: color, borderRadius: 3, paddingLeft: 5, paddingRight: 5, paddingTop: 2, paddingBottom: 2 },
+        });
+      });
+      return figures;
+    },
+  };
+}
+
+function registerHarmonicPatterns(): void {
+  // X A B C D: XB carries AB/XA, AC carries BC/AB, BD carries CD/BC, XD carries AD/XA.
+  registerOverlay(
+    harmonicPattern('xabcdPattern', ['X', 'A', 'B', 'C', 'D'], [[0, 2, 1, 2, 0, 1], [1, 3, 2, 3, 1, 2], [2, 4, 3, 4, 2, 3], [0, 4, 1, 4, 0, 1]], [[0, 1, 2], [2, 3, 4]]) as never,
+  );
+  // Cypher: C measured against XA (XC/XA), D as a retracement of XC (CD/XC).
+  registerOverlay(
+    harmonicPattern('cypherPattern', ['X', 'A', 'B', 'C', 'D'], [[0, 2, 1, 2, 0, 1], [1, 3, 0, 3, 0, 1], [0, 4, 3, 4, 0, 3]], [[0, 1, 2], [2, 3, 4]]) as never,
+  );
+  registerOverlay(harmonicPattern('abcdPattern', ['A', 'B', 'C', 'D'], [[0, 2, 1, 2, 0, 1], [1, 3, 2, 3, 1, 2]], []) as never);
+  // Triangle: the lines through A–C and B–D, run on to where they meet.
+  registerOverlay(
+    harmonicPattern('trianglePattern', ['A', 'B', 'C', 'D'], [], [], (c, ls) => {
+      if (c.length < 4) return [];
+      const [a, b, cc, d] = c;
+      const k1 = cc.x === a.x ? 0 : (cc.y - a.y) / (cc.x - a.x);
+      const k2 = d.x === b.x ? 0 : (d.y - b.y) / (d.x - b.x);
+      let xEnd = Math.max(cc.x, d.x);
+      if (k1 !== k2) {
+        const xi = (b.y - a.y + k1 * a.x - k2 * b.x) / (k1 - k2);
+        if (xi > xEnd && xi < xEnd + 4 * Math.abs(d.x - a.x + 1)) xEnd = xi;
+      }
+      const at = (p: { x: number; y: number }, k: number, x: number) => ({ x, y: p.y + k * (x - p.x) });
+      return [
+        { type: 'polygon', ignoreEvent: true, attrs: { coordinates: [a, at(a, k1, xEnd), at(b, k2, xEnd), b] }, styles: { style: 'fill', color: ls.color.startsWith('#') ? rgba(ls.color, 10) : 'rgba(41,98,255,0.1)' } },
+        { type: 'line', attrs: { coordinates: [a, at(a, k1, xEnd)] }, styles: { ...ls, style: 'dashed', dashedValue: [4, 4], size: 1 } },
+        { type: 'line', attrs: { coordinates: [b, at(b, k2, xEnd)] }, styles: { ...ls, style: 'dashed', dashedValue: [4, 4], size: 1 } },
+      ];
+    }) as never,
+  );
+  // Three drives: start, drive 1, A, drive 2, B, drive 3; the drives and corrections compared.
+  registerOverlay(
+    harmonicPattern('threeDrivesPattern', ['', 'Drive 1', 'A', 'Drive 2', 'B', 'Drive 3'], [[1, 3, 3, 4, 1, 2], [3, 5, 4, 5, 2, 3]], []) as never,
+  );
+}
+
 function elliottWave(name: string, labels: readonly string[]) {
   return {
     name,
@@ -961,6 +1088,8 @@ export function registerCustomOverlays(): void {
       return figures;
     },
   });
+
+  registerHarmonicPatterns();
 
   // Trend-based Fibonacci extension: A to B is the move, C is where the projection starts.
   registerOverlay({

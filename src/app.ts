@@ -70,7 +70,13 @@ const ICON_LOCK = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" s
 const ICON_EYE = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/></svg>';
 const ICON_EYE_OFF = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 6.1A10.8 10.8 0 0 1 12 6c6.5 0 10 6 10 6a17 17 0 0 1-3.2 3.9M6.6 6.6C3.7 8.3 2 12 2 12s3.5 6 10 6c1.7 0 3.2-.4 4.4-1"/></svg>';
 
-const STYLED = new Set(['segment', 'parallelStraightLine', 'rectangle', 'circle', 'headShoulders', 'textNote', 'elliottImpulse', 'elliottCorrection', 'elliottTriangle', 'elliottDoubleCombo', 'elliottTripleCombo']);
+/** Horseshoe magnet, like TradingView's; the strong one has sparks. */
+const MAGNET_ICON =
+  '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h4v9a3 3 0 0 0 6 0V3h4v9a7 7 0 0 1-14 0z"/><path d="M5 7h4M15 7h4"/></svg>';
+const MAGNET_STRONG =
+  '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5 1.5h4v8.5a3 3 0 0 0 6 0V1.5h4V10a7 7 0 0 1-14 0z"/><path d="M5 5.5h4M15 5.5h4"/><path d="M8 19.5l-1.5 3M12 20v3M16 19.5l1.5 3"/></svg>';
+
+const STYLED = new Set(['segment', 'parallelStraightLine', 'rectangle', 'circle', 'headShoulders', 'xabcdPattern', 'cypherPattern', 'abcdPattern', 'trianglePattern', 'threeDrivesPattern', 'textNote', 'elliottImpulse', 'elliottCorrection', 'elliottTriangle', 'elliottDoubleCombo', 'elliottTripleCombo']);
 
 const BACKUP_FORMAT = 'kandle-drawings-backup';
 const CANDLE_PANE = 'candle_pane';
@@ -207,7 +213,12 @@ export class App {
     },
     select: (id) => this.focusDrawing(id),
   });
-  private magnet = false;
+  private magnet = localStorage.getItem('scandle.magnet') === '1';
+  /** TradingView's 약한 마그넷 (snaps when near a price) or 강한 마그넷 (always snaps). */
+  private magnetStrength: 'weak' | 'strong' = localStorage.getItem('scandle.magnet.strength') === 'strong' ? 'strong' : 'weak';
+  private get magnetMode(): 'normal' | 'weak_magnet' | 'strong_magnet' {
+    return !this.magnet ? 'normal' : this.magnetStrength === 'strong' ? 'strong_magnet' : 'weak_magnet';
+  }
   private restoringDrawings = false;
   private lastPrice: number | null = null;
   /** Agent bridge, alerts, bar replay and multi-chart layouts (src/features). */
@@ -480,14 +491,29 @@ export class App {
   private renderDrawbar(): void {
     this.drawGroups.close();
     const tools = this.drawGroups.render();
-    const magnet = h('button', {
+    const magnetBtn = h('button', {
       class: 'tool-btn',
       dataset: { action: 'magnet' },
-      title: 'Magnet: snap to candle prices (Alt+M)',
-      'aria-label': 'Magnet',
-      html: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6 4v8a6 6 0 0 0 12 0V4"/><path d="M6 8h4M14 8h4"/></svg>',
+      'aria-label': '마그넷',
+      html: MAGNET_ICON,
       onclick: () => this.toggleMagnet(),
     });
+    const magnetMore = h('button', {
+      class: 'tool-more',
+      title: '약한/강한 마그넷 고르기',
+      'aria-label': '마그넷 종류',
+      html: '<svg viewBox="0 0 6 6" width="9" height="9" aria-hidden="true"><path d="M6 0v6H0z" fill="currentColor"/></svg>',
+      onclick: (e: Event) => {
+        e.stopPropagation();
+        this.openMagnetMenu(magnetBtn);
+      },
+    });
+    magnetBtn.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      this.openMagnetMenu(magnetBtn);
+    });
+    const magnet = h('div', { class: 'tool-group' }, magnetBtn, magnetMore);
+    this.magnetEl = magnet;
     this.el.drawbar.replaceChildren(
       h('button', { class: 'tool-btn', dataset: { action: 'cursor' }, title: '커서 (Esc)', 'aria-label': '커서', html: ICONS.cursor, onclick: () => this.cancelTool() }),
       h('div', { class: 'tool-sep' }),
@@ -544,6 +570,7 @@ export class App {
     this.el.drawbar.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((b) => b.classList.toggle('active', b.dataset.tool === this.activeTool));
     this.el.drawbar.querySelector('[data-action="cursor"]')?.classList.toggle('active', this.activeTool === null);
     this.el.drawbar.querySelector('[data-action="magnet"]')?.classList.toggle('active', this.magnet);
+    this.renderMagnet();
     this.el.drawbar.querySelector('[data-action="lock-all"]')?.classList.toggle('active', this.allLocked);
     this.el.drawbar.querySelector('[data-action="hide-all"]')?.classList.toggle('active', this.allHidden);
     this.favBar.setActive(this.activeTool);
@@ -970,7 +997,7 @@ export class App {
     const id = this.chart.createOverlay({
       name: overlayName,
       groupId: DRAWINGS_GROUP,
-      mode: this.magnet ? 'weak_magnet' : 'normal',
+      mode: this.magnetMode,
       ...this.overlayHandlers(),
     });
     if (typeof id !== 'string') {
@@ -1086,12 +1113,53 @@ export class App {
     this.chart.removeOverlay({ groupId: DRAWINGS_GROUP });
   }
 
-  toggleMagnet(): void {
-    this.magnet = !this.magnet;
+  toggleMagnet(on = !this.magnet, strength = this.magnetStrength): void {
+    this.magnet = on;
+    this.magnetStrength = strength;
+    localStorage.setItem('scandle.magnet', on ? '1' : '0');
+    localStorage.setItem('scandle.magnet.strength', strength);
     for (const o of this.chart.getOverlays({ groupId: DRAWINGS_GROUP })) {
-      this.chart.overrideOverlay({ id: o.id, mode: this.magnet ? 'weak_magnet' : 'normal' });
+      this.chart.overrideOverlay({ id: o.id, mode: this.magnetMode });
     }
+    this.renderMagnet();
     this.updateDrawbar();
+  }
+
+  private magnetEl: HTMLElement | null = null;
+  private renderMagnet(): void {
+    const btn = this.magnetEl?.querySelector('[data-action="magnet"]');
+    if (!btn) return;
+    btn.innerHTML = this.magnetStrength === 'strong' ? MAGNET_STRONG : MAGNET_ICON;
+    (btn as HTMLElement).title = `마그넷: ${this.magnetStrength === 'strong' ? '강한' : '약한'} 마그넷 ${this.magnet ? '켜짐' : '꺼짐'} (Alt+M)`;
+  }
+
+  private openMagnetMenu(anchor: HTMLElement): void {
+    document.querySelector('.magnet-menu')?.remove();
+    const item = (strength: 'weak' | 'strong', label: string, icon: string, hint: string) =>
+      h('button', {
+        class: `tool-flyout-item${this.magnet && this.magnetStrength === strength ? ' active' : ''}`,
+        title: hint,
+        onclick: () => {
+          const same = this.magnet && this.magnetStrength === strength;
+          this.toggleMagnet(!same, strength);
+          menu.remove();
+        },
+      }, h('span', { class: 'tool-flyout-icon', html: icon }), h('span', { class: 'tool-flyout-label' }, label));
+    const menu = h('div', { class: 'tool-flyout magnet-menu', role: 'menu' },
+      item('weak', '약한 마그넷', MAGNET_ICON, '점이 봉의 시가·고가·저가·종가 가까이 있을 때만 붙습니다'),
+      item('strong', '강한 마그넷', MAGNET_STRONG, '점이 항상 가장 가까운 시가·고가·저가·종가에 붙습니다'),
+    );
+    const r = anchor.getBoundingClientRect();
+    menu.style.left = `${r.right + 6}px`;
+    menu.style.top = `${r.top - 6}px`;
+    document.body.append(menu);
+    const close = (e: Event) => {
+      if (!menu.contains(e.target as Node) && e.target !== anchor) {
+        menu.remove();
+        document.removeEventListener('pointerdown', close, true);
+      }
+    };
+    setTimeout(() => document.addEventListener('pointerdown', close, true));
   }
 
   private serializeDrawings(): DrawingRecord[] {
@@ -1481,7 +1549,7 @@ export class App {
             : undefined,
         visible: this.drawingVisible(r),
         lock: this.allLocked || !!r.locked,
-        mode: this.magnet ? ('weak_magnet' as const) : ('normal' as const),
+        mode: this.magnetMode,
         ...handlers,
       })),
     );  this.objectTree.refresh();

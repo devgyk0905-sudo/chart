@@ -45,7 +45,7 @@ export interface StyleCaps {
 }
 
 const ELLIOTT = new Set(['elliottImpulse', 'elliottCorrection', 'elliottTriangle', 'elliottDoubleCombo', 'elliottTripleCombo']);
-const FILLED = new Set(['fibRetracement', 'fibExtension', 'parallelStraightLine', 'rectangle', 'circle', 'headShoulders', 'polyline', 'textNote']);
+const FILLED = new Set(['fibRetracement', 'fibExtension', 'parallelStraightLine', 'rectangle', 'circle', 'headShoulders', 'polyline', 'textNote', 'xabcdPattern', 'cypherPattern', 'abcdPattern', 'trianglePattern', 'threeDrivesPattern']);
 const EXTENDABLE = new Set(['segment', 'parallelStraightLine', 'fibRetracement', 'fibExtension']);
 
 export function styleCaps(name: string): StyleCaps {
@@ -87,6 +87,11 @@ const BASE: Record<string, DrawingStyle> = {
   rectangle: { color: '#2f80ed', width: 1, dash: 'solid', fill: '#2f80ed', fillOpacity: 14 },
   circle: { color: '#ff9800', width: 1, dash: 'solid', fill: '#ff9800', fillOpacity: 12 },
   headShoulders: { color: '#26a69a', width: 2, dash: 'solid', fill: '#26a69a', fillOpacity: 14 },
+  xabcdPattern: { color: '#2962ff', width: 2, dash: 'solid', fill: '#2962ff', fillOpacity: 14 },
+  cypherPattern: { color: '#7e57c2', width: 2, dash: 'solid', fill: '#7e57c2', fillOpacity: 14 },
+  abcdPattern: { color: '#089981', width: 2, dash: 'solid', fill: '#089981', fillOpacity: 0 },
+  trianglePattern: { color: '#ff9800', width: 2, dash: 'solid', fill: '#ff9800', fillOpacity: 10 },
+  threeDrivesPattern: { color: '#f23645', width: 2, dash: 'solid', fill: '#f23645', fillOpacity: 0 },
   elliottImpulse: { color: '#2f80ed', width: 2, degree: 'plain' },
   elliottCorrection: { color: '#ff9800', width: 2, degree: 'plain' },
   elliottTriangle: { color: '#9c27b0', width: 2, degree: 'plain' },
