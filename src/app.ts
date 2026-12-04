@@ -1521,6 +1521,9 @@ export class App {
       | undefined;
     const main = this.chart.getSize(CANDLE_PANE, 'main');
     if (!axis || axis.name !== 'logarithm' || !main?.height) return;
+    // Only a drag on the chart body pans; on the price axis the engine rescales, and that stays as is.
+    const body = this.chart.getDom(CANDLE_PANE, 'main')?.getBoundingClientRect();
+    if (body && (e.clientX < body.left || e.clientX > body.right || e.clientY < body.top || e.clientY > body.bottom)) return;
     const start = { ...axis.getRange() } as Record<string, number>;
     const y0 = e.clientY;
     let y = y0;
