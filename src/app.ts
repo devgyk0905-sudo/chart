@@ -1497,8 +1497,60 @@ export class App {
    */
   private installFreePan(): void {
     const el = this.el.chart;
-    el.addEventListener('pointerdown', () => this.lockPrice(), true);
+    el.addEventListener(
+      'pointerdown',
+      (e) => {
+        this.lockPrice();
+        if (e.button === 0) this.startLogPan(e);
+      },
+      true,
+    );
     el.addEventListener('wheel', () => this.lockPrice(), { capture: true, passive: true });
+  }
+
+  /**
+   * The engine pans a log price axis in prices rather than in log space, so dragging down squeezes
+   * the chart toward zero (a 10,000-400,000 range becomes 0-300,000). While the chart itself is
+   * being dragged on a log axis, the range is set again here from the drag distance in log space:
+   * the chart moves up and down without changing its scale.
+   */
+  private startLogPan(e: PointerEvent): void {
+    const axis = this.candleYAxes()[0] as
+      | (ReturnType<App['candleYAxes']>[number] & { name?: string; reverse?: boolean; setRange(r: object): void; getRange(): Record<string, number> })
+      | undefined;
+    const main = this.chart.getSize(CANDLE_PANE, 'main');
+    if (!axis || axis.name !== 'logarithm' || !main?.height) return;
+    const start = { ...axis.getRange() } as Record<string, number>;
+    const y0 = e.clientY;
+    let y = y0;
+    const track = (ev: PointerEvent) => {
+      y = ev.clientY;
+    };
+    // The engine calls setRange on this axis only while it pans the chart; hand it the range for
+    // the same drag measured in log space instead of in prices.
+    const own = Object.prototype.hasOwnProperty.call(axis, 'setRange');
+    const original = axis.setRange;
+    axis.setRange = (range: object) => {
+      const shift = ((y - y0) / main.height) * (start.realTo - start.realFrom) * (axis.reverse ? -1 : 1);
+      const realFrom = start.realFrom + shift;
+      const realTo = start.realTo + shift;
+      const from = 10 ** realFrom;
+      const to = 10 ** realTo;
+      const fixed = Number.isFinite(from) && Number.isFinite(to)
+        ? { ...range, from, to, range: to - from, realFrom, realTo, realRange: realTo - realFrom, displayFrom: from, displayTo: to, displayRange: to - from }
+        : range;
+      original.call(axis, fixed);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', track, true);
+      window.removeEventListener('pointerup', up, true);
+      window.removeEventListener('pointercancel', up, true);
+      if (own) axis.setRange = original;
+      else delete (axis as { setRange?: unknown }).setRange;
+    };
+    window.addEventListener('pointermove', track, true);
+    window.addEventListener('pointerup', up, true);
+    window.addEventListener('pointercancel', up, true);
   }
 
   private lockPrice(): void {
