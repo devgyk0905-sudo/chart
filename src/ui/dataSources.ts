@@ -44,7 +44,7 @@ function csvCard(source: DataSource, rerender: () => void): HTMLElement {
       csvBadge(),
       h('span', { class: 'ds-fresh' }, 'Static'),
       h('span', { class: 'spacer' }),
-      h('span', { class: 'ds-keystate ok' }, 'No key needed'),
+      h('span', { class: 'ds-keystate ok' }, '키 필요 없음'),
     ),
     h('p', { class: 'muted small ds-note' }, 'Your own OHLCV data from a CSV file. It is kept in this browser, never uploaded, and does not update, so alerts on it never fire.'),
     datasets.length
@@ -97,8 +97,8 @@ function sourceCard(source: DataSource, rerender: () => void): HTMLElement {
     h('span', { class: `ds-fresh ds-fresh-${freshness}` }, FRESHNESS_LABELS[freshness]),
     h('span', { class: 'spacer' }),
     source.auth
-      ? h('span', { class: `ds-keystate${hasKey(source) ? ' ok' : ''}` }, hasKey(source) ? 'Key saved' : 'Needs a free key')
-      : h('span', { class: 'ds-keystate ok' }, 'No key needed'),
+      ? h('span', { class: `ds-keystate${hasKey(source) ? ' ok' : ''}` }, hasKey(source) ? '저장됨' : '키 필요')
+      : h('span', { class: 'ds-keystate ok' }, '키 필요 없음'),
   );
   const card = h('section', { class: 'ds-card', dataset: { source: source.id } }, head);
   const auth = source.auth;
@@ -131,21 +131,21 @@ function sourceCard(source: DataSource, rerender: () => void): HTMLElement {
     const missing = inputs.filter(({ input }) => !input.value.trim()).map(({ field }) => field.label);
     keyStore().set(source.id, values);
     if (missing.length) {
-      setStatus(`Missing: ${missing.join(', ')}.`, 'error');
+      setStatus(`비어 있음: ${missing.join(', ')}`, 'error');
       return false;
     }
     return true;
   };
 
-  const testBtn = h('button', { class: 'btn small', type: 'button' }, 'Test connection') as HTMLButtonElement;
+  const testBtn = h('button', { class: 'btn small', type: 'button' }, '연결 확인') as HTMLButtonElement;
   testBtn.addEventListener('click', async () => {
     if (!save()) return;
     if (!source.testConnection) {
-      setStatus('Saved.', 'ok');
+      setStatus('저장했습니다.', 'ok');
       return;
     }
     testBtn.disabled = true;
-    setStatus('Testing...', 'info');
+    setStatus('확인 중...', 'info');
     try {
       setStatus(await source.testConnection(), 'ok');
     } catch (error) {
@@ -165,7 +165,7 @@ function sourceCard(source: DataSource, rerender: () => void): HTMLElement {
     h(
       'div',
       { class: 'ds-actions' },
-      h('a', { class: 'ds-link small', href: auth.signupUrl, target: '_blank', rel: 'noopener noreferrer' }, `Get a free ${source.name} key`),
+      h('a', { class: 'ds-link small', href: auth.signupUrl, target: '_blank', rel: 'noopener noreferrer' }, `${source.name} 키 발급`),
       h('span', { class: 'spacer' }),
       h(
         'button',
@@ -178,7 +178,7 @@ function sourceCard(source: DataSource, rerender: () => void): HTMLElement {
             rerender();
           },
         },
-        'Remove key',
+        '키 삭제',
       ),
       h(
         'button',
@@ -187,11 +187,16 @@ function sourceCard(source: DataSource, rerender: () => void): HTMLElement {
           type: 'button',
           onclick: () => {
             if (save()) {
-              rerender();
+              const badge = head.querySelector('.ds-keystate');
+              if (badge) {
+                badge.textContent = '저장됨';
+                badge.classList.add('ok');
+              }
+              setStatus('저장했습니다. 이 브라우저에만 보관됩니다.', 'ok');
             }
           },
         },
-        'Save',
+        '저장',
       ),
       testBtn,
     ),
