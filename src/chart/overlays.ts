@@ -644,16 +644,20 @@ export function registerCustomOverlays(): void {
     createPointFigures: ({ coordinates, overlay }): OverlayFigure[] => {
       if (coordinates.length < 1) return [];
       const text = overlay.extendData?.text || 'Note';
-      const noteColor = resolveStyle('textNote', overlay.extendData).color ?? ACCENT;
+      const st = resolveStyle('textNote', overlay.extendData);
+      // Notes saved before text and background colours were split kept the background in `color`.
+      const legacy = !(overlay.extendData as { style?: { fill?: string } } | undefined)?.style?.fill && !!(overlay.extendData as { style?: { color?: string } } | undefined)?.style?.color;
+      const textColor = legacy ? '#ffffff' : (st.color ?? '#ffffff');
+      const background = legacy ? (st.color ?? ACCENT) : rgba(st.fill ?? ACCENT, st.fillOpacity ?? 100);
       const { x, y } = coordinates[0];
       return [
         {
           type: 'text',
           attrs: { x, y, text, align: 'left', baseline: 'middle' },
           styles: {
-            color: '#ffffff',
+            color: textColor,
             size: 13,
-            backgroundColor: noteColor,
+            backgroundColor: background,
             borderRadius: 4,
             paddingLeft: 8,
             paddingRight: 8,

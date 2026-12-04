@@ -87,9 +87,17 @@ export class SelectionBar {
     });
     parts.push(grip);
     if (caps.line || caps.text || caps.degree) {
-      parts.push(this.swatchButton('선 색상', st.color ?? '#2962ff', (c) => this.host.setStyle(id, { color: c })));
+      parts.push(this.swatchButton(caps.text ? '글자 색상' : '선 색상', st.color ?? '#2962ff', (c) => this.host.setStyle(id, { color: c })));
     }
-    if (caps.fill) parts.push(this.swatchButton('채우기 색상', st.fill ?? st.color ?? '#2962ff', (c) => this.host.setStyle(id, { fill: c }), true));
+    if (caps.fill) {
+      const opacity = st.fillOpacity ?? 12;
+      parts.push(
+        this.swatchButton(caps.text ? '배경 색상·투명도' : '채우기 색상·투명도', st.fill ?? st.color ?? '#2962ff', (c) => this.host.setStyle(id, { fill: c }), true, {
+          value: opacity,
+          set: (v) => this.host.setStyle(id, { fillOpacity: v }),
+        }),
+      );
+    }
     if (caps.stroke) {
       const width = st.width ?? 1;
       parts.push(
@@ -110,23 +118,25 @@ export class SelectionBar {
       h('button', { class: 'sel-btn', title: '삭제 (Delete)', 'aria-label': '삭제', html: ICON.trash, onclick: () => this.host.remove(id) }),
     );
     this.el.replaceChildren(...parts);
+    // A style change re-renders the bar; keep an open palette (its opacity slider) in place.
+    if (this.palette) this.el.append(this.palette);
   }
 
-  private swatchButton(label: string, color: string, pick: (c: string) => void, fill = false): HTMLElement {
+  private swatchButton(label: string, color: string, pick: (c: string) => void, fill = false, opacity?: { value: number; set: (v: number) => void }): HTMLElement {
     const btn = h(
       'button',
       {
         class: 'sel-btn',
         title: label,
         'aria-label': label,
-        onclick: () => (this.palette ? this.closePalette() : this.openPalette(btn, pick)),
+        onclick: () => (this.palette ? this.closePalette() : this.openPalette(btn, pick, opacity)),
       },
       h('span', { class: `sel-swatch${fill ? ' fill' : ''}`, style: `background:${color}` }),
     );
     return btn;
   }
 
-  private openPalette(anchor: HTMLElement, pick: (c: string) => void): void {
+  private openPalette(anchor: HTMLElement, pick: (c: string) => void, opacity?: { value: number; set: (v: number) => void }): void {
     this.closePalette();
     const custom = h('input', { type: 'color', class: 'sel-custom', title: '다른 색' }) as HTMLInputElement;
     custom.addEventListener('change', () => {
@@ -150,6 +160,16 @@ export class SelectionBar {
       ),
       custom,
     );
+    if (opacity) {
+      // Opacity: 0 is fully transparent, 100 fully solid.
+      const range = h('input', { type: 'range', min: 0, max: 100, step: 1, value: String(opacity.value), class: 'sel-opacity', 'aria-label': '불투명도' }) as HTMLInputElement;
+      const out = h('span', { class: 'sel-opacity-val' }, `${opacity.value}%`);
+      range.addEventListener('input', () => {
+        out.textContent = `${range.value}%`;
+        opacity.set(Number(range.value));
+      });
+      this.palette.append(h('div', { class: 'sel-opacity-row' }, h('span', { class: 'small muted' }, '불투명도'), range, out));
+    }
     this.el.append(this.palette);
     this.palette.style.left = `${anchor.offsetLeft}px`;
   }

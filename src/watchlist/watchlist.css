@@ -97,8 +97,12 @@
   opacity: 0.5;
 }
 
-.wl-row:hover .wl-grip {
+.wl-row:hover .wl-grip,
+.wl-section:hover .wl-grip {
   opacity: 1;
+}
+.wl-sec-grip {
+  opacity: 0.35;
 }
 
 .wl-name {

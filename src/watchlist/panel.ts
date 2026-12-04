@@ -241,10 +241,56 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
     if (!controller.open) controller.setOpen(true);
   };
 
-  const sectionHeader = (sec: WatchSection, count: number): HTMLElement =>
-    h(
+  /** Drags a section with its rows; the new section order is saved on release. */
+  const startSectionDrag = (e: PointerEvent, header: HTMLElement) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const groupOf = (head: HTMLElement): HTMLElement[] => {
+      const out = [head];
+      let n = head.nextElementSibling as HTMLElement | null;
+      while (n && n.dataset.section === undefined) {
+        out.push(n);
+        n = n.nextElementSibling as HTMLElement | null;
+      }
+      return out;
+    };
+    const group = groupOf(header);
+    for (const el of group) el.classList.add('wl-dragging');
+    const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
+      const heads = ([...list.children] as HTMLElement[]).filter((r) => r.dataset.section !== undefined && r !== header);
+      for (const head of heads) {
+        const g = groupOf(head);
+        const top = g[0].getBoundingClientRect().top;
+        const bottom = g[g.length - 1].getBoundingClientRect().bottom;
+        if (ev.clientY < top || ev.clientY > bottom) continue;
+        const before = ev.clientY < (top + bottom) / 2;
+        const anchor = before ? g[0] : (g[g.length - 1].nextSibling as HTMLElement | null);
+        for (const el of group) list.insertBefore(el, anchor);
+        break;
+      }
+    };
+    const end = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', end);
+      document.removeEventListener('pointercancel', end);
+      for (const el of group) el.classList.remove('wl-dragging');
+      const order = ([...list.children] as HTMLElement[]).map((r) => r.dataset.section).filter((id): id is string => !!id);
+      const secs = controller.sections();
+      controller.setLayout(controller.items(), order.map((id) => secs.find((x) => x.id === id)).filter((x): x is WatchSection => !!x));
+    };
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', end);
+    document.addEventListener('pointercancel', end);
+  };
+
+  const sectionHeader = (sec: WatchSection, count: number): HTMLElement => {
+    const grip = h('span', { class: 'wl-grip wl-sec-grip', title: '끌어서 섹션 순서 바꾸기', 'aria-hidden': 'true', html: GRIP_ICON });
+    const li = h(
       'li',
       { class: `wl-section${sec.collapsed ? ' collapsed' : ''}`, dataset: { section: sec.id, collapsed: sec.collapsed ? '1' : '0' } },
+      grip,
       h('button', {
         class: 'wl-sec-toggle',
         title: sec.collapsed ? '펼치기' : '접기',
@@ -279,6 +325,9 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
         },
       }),
     );
+    grip.addEventListener('pointerdown', (e) => startSectionDrag(e, li));
+    return li;
+  };
 
   const renderList = () => {
     const items = controller.items();

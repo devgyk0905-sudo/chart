@@ -140,7 +140,7 @@ export function editDrawingStyle(
         ta.addEventListener('input', () => (text = ta.value));
         rows.push(h('div', { class: 'se-row col' }, h('span', { class: 'se-label' }, '텍스트'), ta));
       }
-      if (caps.line || caps.text || caps.degree) rows.push(colorField(caps.text ? '배경 색상' : '색상', s.color ?? '#2962ff', (v) => (s.color = v)));
+      if (caps.line || caps.text || caps.degree) rows.push(colorField(caps.text ? '글자 색상' : '색상', s.color ?? '#2962ff', (v) => (s.color = v)));
       if (caps.stroke) {
         rows.push(segmented('두께', [1, 2, 3, 4].map((n) => ({ value: n, text: `${n}px` })), s.width ?? 1, (v) => (s.width = v)));
         rows.push(
@@ -157,14 +157,14 @@ export function editDrawingStyle(
         );
       }
       if (caps.fill) {
-        rows.push(colorField(name === 'parallelStraightLine' ? '채널 내부' : '채우기', s.fill ?? s.color ?? '#2962ff', (v) => (s.fill = v)));
-        const range = h('input', { type: 'range', min: 0, max: 60, step: 1, value: String(s.fillOpacity ?? 12), class: 'se-range' }) as HTMLInputElement;
+        rows.push(colorField(caps.text ? '배경 색상' : name === 'parallelStraightLine' ? '채널 내부' : '채우기', s.fill ?? s.color ?? '#2962ff', (v) => (s.fill = v)));
+        const range = h('input', { type: 'range', min: 0, max: 100, step: 1, value: String(s.fillOpacity ?? 12), class: 'se-range' }) as HTMLInputElement;
         const out = h('span', { class: 'se-range-val' }, `${s.fillOpacity ?? 12}%`);
         range.addEventListener('input', () => {
           s.fillOpacity = Number(range.value);
           out.textContent = `${range.value}%`;
         });
-        rows.push(h('div', { class: 'se-row' }, h('span', { class: 'se-label' }, '채우기 진하기'), h('div', { class: 'se-range-wrap' }, range, out)));
+        rows.push(h('div', { class: 'se-row' }, h('span', { class: 'se-label' }, caps.text ? '배경 불투명도' : '불투명도'), h('div', { class: 'se-range-wrap' }, range, out)));
       }
       if (caps.middle) rows.push(h('div', { class: 'se-row' }, h('span', { class: 'se-label' }, '중앙선'), check('표시', !!s.middle, (v) => (s.middle = v))));
       if (caps.extend) {
