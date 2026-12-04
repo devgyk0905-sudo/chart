@@ -17,17 +17,21 @@ export interface IndicatorPanelOptions {
   update: (id: string, params: number[]) => void;
   /** Extra rows for the "On chart" list (scripts). Gets a callback that re-renders the list. */
   extraActive?: (rerender: () => void) => Node[];
+  /** Extra catalog groups (my scripts, script examples), filtered by the search text. */
+  extraCatalog?: (query: string, rerender: () => void) => Node[];
+  /** "+ 새 스크립트 만들기". */
+  newScript?: () => void;
 }
 
 export function createIndicatorPanel(options: IndicatorPanelOptions) {
-  const modal = createModal('Indicators', { className: 'modal-indicators' });
+  const modal = createModal('지표', { className: 'modal-indicators' });
   const filter = h('input', {
     class: 'search-input',
     type: 'text',
-    placeholder: 'Filter indicators',
+    placeholder: '지표 검색',
     autocomplete: 'off',
     spellcheck: 'false',
-    'aria-label': 'Filter indicators',
+    'aria-label': '지표 검색',
   }) as HTMLInputElement;
   const catalog = h('div', { class: 'catalog' });
   const activeList = h('div', { class: 'active-list' });
@@ -40,9 +44,12 @@ export function createIndicatorPanel(options: IndicatorPanelOptions) {
         'section',
         { class: 'ind-col' },
         h('div', { class: 'search-row' }, h('span', { class: 'search-icon', html: ICONS.search }), filter),
+        ...(options.newScript
+          ? [h('button', { class: 'btn btn-ghost ind-new-script', title: '스크립트(Pine v5 문법)로 지표를 직접 작성합니다', onclick: () => { modal.close(); options.newScript!(); } }, '+ 새 스크립트 만들기')]
+          : []),
         catalog,
       ),
-      h('section', { class: 'ind-col' }, h('h3', { class: 'col-title' }, 'On chart'), activeList),
+      h('section', { class: 'ind-col' }, h('h3', { class: 'col-title' }, '차트에 있는 지표'), activeList),
     ),
   );
 
@@ -75,7 +82,8 @@ export function createIndicatorPanel(options: IndicatorPanelOptions) {
       );
     };
     catalog.replaceChildren(
-      ...[group('main', 'Price overlays'), group('sub', 'Oscillators and volume')].filter((x): x is HTMLDivElement => !!x),
+      ...(options.extraCatalog?.(q, renderAll) ?? []),
+      ...[group('main', '가격 위 지표'), group('sub', '보조 지표·거래량')].filter((x): x is HTMLDivElement => !!x),
     );
   };
 
@@ -174,6 +182,10 @@ export function createIndicatorPanel(options: IndicatorPanelOptions) {
   };
 
   filter.addEventListener('input', renderCatalog);
+  function renderAll(): void {
+    renderCatalog();
+    renderActive();
+  }
   filter.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       const first = catalog.querySelector<HTMLButtonElement>('.catalog-item');

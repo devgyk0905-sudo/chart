@@ -29,6 +29,8 @@ export interface ScriptPanelOptions {
 export interface ScriptPanel {
   root: HTMLElement;
   open(scriptId?: string): void;
+  /** Opens the editor on a new script with this source (a library script or an example). */
+  openSource(source: string, note?: string): void;
   close(): void;
   toggle(): void;
   isOpen(): boolean;
@@ -320,6 +322,17 @@ export function createScriptPanel(opts: ScriptPanelOptions): ScriptPanel {
     root,
     view,
     run,
+    openSource(source: string, note?: string) {
+      target = NEW_TARGET;
+      setSource(source);
+      saveDraft();
+      refreshTargets();
+      root.hidden = false;
+      setTab('editor' as never);
+      opts.onVisibilityChange?.(true);
+      if (note) setMessage(note);
+      view.focus();
+    },
     open(scriptId?: string) {
       if (scriptId) {
         const info = manager.get(scriptId);

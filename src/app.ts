@@ -6,7 +6,7 @@ import { DRAWING_TOOLS, defaultFibExtLevels, defaultFibLevels, defaultFibLog, sa
 import { defaultStyle, resolveStyle, saveDefaultStyle, type DrawingStyle } from './chart/drawingStyle';
 import { editDrawingStyle } from './ui/styleEditor';
 import { DrawbarGroups, FavoritesBar } from './ui/drawbarGroups';
-import { EXAMPLES } from './script/examples';
+import { EXAMPLES, NEW_SCRIPT } from './script/examples';
 import { SelectionBar } from './ui/selectionBar';
 import { canvasStyles, loadCanvas, saveCanvas, type CanvasSettings } from './chart/canvasSettings';
 import { openChartSettings } from './ui/canvasDialog';
@@ -16,6 +16,7 @@ import { applyChartType, applyPriceScale, registerChartTypes } from './chart/cha
 import { SOURCES, cachedSymbols, getSource, loadSymbols } from './data/sources';
 import { createSyncButton } from './sync';
 import { hasNotes, onNotesChange, openNotes } from './notes';
+import { libraryScripts, removeFromLibrary, saveToLibrary } from './script/library';
 import { backfillFor, setBackfill } from './data/backfill';
 import { SeriesFeeds } from './data/feeds';
 import { CSV_SOURCE_ID, csvStore } from './data/csv';
@@ -265,6 +266,8 @@ export class App {
               symbols: () => loadSymbols(getSource(this.layout.source), this.storage).then((list) => list.map((s) => s.symbol)),
             })
           : [],
+      extraCatalog: (q, rerender) => this.scriptCatalog(q, rerender),
+      newScript: () => void this.openScriptSource(NEW_SCRIPT, '새 스크립트입니다. 작성한 뒤 Ctrl+Enter 또는 [차트에 추가]를 누르세요.'),
     });
     this.helpModal = this.buildHelp();
     this.compareSearch = createSymbolSearch({
@@ -2092,7 +2095,11 @@ export class App {
     });
     this.scripts = manager;
     manager.restore(this.layout.scripts ?? []);
-    manager.onChange(() => this.indicatorPanel.refresh());
+    manager.onChange(() => {
+      // Every script on a chart is kept in "내 스크립트", so it can be added again later.
+      for (const info of manager.list()) if (!info.error && info.title) saveToLibrary(info.title, info.source);
+      this.indicatorPanel.refresh();
+    });
 
     this.scriptsBtn.addEventListener('click', () => void this.toggleScriptEditor());
     const indicatorsBtn = this.root.querySelector('.topbar .tb-btn');
@@ -2134,6 +2141,57 @@ export class App {
       return panel;
     });
     return this.scriptPanelLoading;
+  }
+
+  async openScriptSource(source: string, note?: string): Promise<void> {
+    const panel = await this.loadScriptPanel();
+    panel.openSource(source, note);
+  }
+
+  /** Indicator dialog groups: the user's saved scripts and the bundled script examples. */
+  private scriptCatalog(q: string, rerender: () => void): Node[] {
+    const match = (t: string) => !q || t.toLowerCase().includes(q);
+    const addSource = (source: string, title: string) => {
+      const r = this.scripts?.add(source);
+      if (r && !r.ok) this.toast(`${title}: ${r.error ?? '추가하지 못했습니다'}`, 'error');
+      else this.toast(`${title} 추가`);
+      rerender();
+    };
+    const item = (title: string, label: string, source: string, removable: boolean) =>
+      h(
+        'div',
+        { class: 'catalog-item script-item', role: 'button', tabindex: '0', title: `${title} 추가`, onclick: () => addSource(source, title) },
+        h('span', { class: 'catalog-name' }, title),
+        h('span', { class: 'catalog-label muted' }, label),
+        h('button', {
+          class: 'icon-btn tiny',
+          title: '스크립트 편집기에서 열기',
+          onclick: (e: Event) => {
+            e.stopPropagation();
+            this.indicatorPanel.close();
+            void this.openScriptSource(source, `"${title}"을(를) 불러왔습니다. 고친 뒤 [차트에 추가]를 누르세요.`);
+          },
+        }, '✎'),
+        ...(removable
+          ? [h('button', {
+              class: 'icon-btn tiny',
+              title: '내 스크립트에서 지우기',
+              onclick: (e: Event) => {
+                e.stopPropagation();
+                if (!window.confirm(`"${title}"을(를) 내 스크립트에서 지울까요? (차트에 있는 것은 그대로입니다)`)) return;
+                removeFromLibrary(title);
+                rerender();
+              },
+            }, '×')]
+          : []),
+        h('span', { class: 'catalog-add' }, '+'),
+      );
+    const mine = libraryScripts().filter((x) => match(x.title));
+    const examples = EXAMPLES.filter((x) => match(x.name));
+    const out: Node[] = [];
+    if (mine.length) out.push(h('div', { class: 'catalog-group' }, h('div', { class: 'catalog-title muted' }, '내 스크립트'), ...mine.map((x) => item(x.title, '스크립트', x.source, true))));
+    if (examples.length) out.push(h('div', { class: 'catalog-group' }, h('div', { class: 'catalog-title muted' }, '스크립트 예제'), ...examples.map((x) => item(x.name, '예제', x.source, false))));
+    return out;
   }
 
   async openScriptEditor(scriptId?: string): Promise<void> {

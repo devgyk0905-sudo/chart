@@ -2140,3 +2140,38 @@ kbd {
   max-height: 80vh;
   overflow: auto;
 }
+
+.se-select,
+.se-inline .se-select {
+  padding: 4px 8px;
+  line-height: 1.3;
+  font-size: 13px;
+}
+.ind-new-script {
+  width: 100%;
+  margin: 6px 0 4px;
+}
+.catalog-item.script-item {
+  cursor: pointer;
+}
+.catalog-item.script-item .icon-btn {
+  opacity: 0.6;
+}
+.catalog-item.script-item:hover .icon-btn {
+  opacity: 1;
+}
+.catalog-item.script-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.catalog-item.script-item .catalog-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.catalog-item.script-item .catalog-label {
+  flex: none;
+}
