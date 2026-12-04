@@ -614,3 +614,15 @@
     display: none;
   }
 }
+/* The bottom part (symbol details + notes) scrolls as one, like the list above it. */
+.wl-bottom {
+  overflow-y: auto;
+}
+.wl-bottom .wl-notes,
+.wl-bottom:not(.sized) .wl-notes {
+  max-height: none;
+  flex: none;
+}
+.wl-bottom .wl-notes-list {
+  overflow: visible;
+}
