@@ -30,17 +30,18 @@ export interface CsvParseResult {
 
 export class CsvError extends Error {}
 
-const TIME_NAMES = ['time', 'date', 'datetime', 'timestamp', 'opentime', 'unix', 'ts', 'day'];
+// Korean names are those of Investing.com and Korean brokers' exports (날짜, 종가, 시가, 고가, 저가, 거래량).
+const TIME_NAMES = ['time', 'date', 'datetime', 'timestamp', 'opentime', 'unix', 'ts', 'day', '날짜', '일자', '일시', '기준일'];
 const COLUMN_NAMES: Record<'open' | 'high' | 'low' | 'close' | 'volume', string[]> = {
-  open: ['open', 'o', 'openprice'],
-  high: ['high', 'h', 'highprice'],
-  low: ['low', 'l', 'lowprice'],
-  close: ['close', 'c', 'closeprice', 'last', 'price'],
-  volume: ['volume', 'vol', 'v', 'basevolume', 'tickvol', 'tickvolume'],
+  open: ['open', 'o', 'openprice', '시가'],
+  high: ['high', 'h', 'highprice', '고가'],
+  low: ['low', 'l', 'lowprice', '저가'],
+  close: ['close', 'c', 'closeprice', 'last', 'price', '종가', '현재가'],
+  volume: ['volume', 'vol', 'v', 'basevolume', 'tickvol', 'tickvolume', '거래량'],
 };
 
-/** "Open Time", "<CLOSE>" and "open_time" all become "opentime" and "close". */
-const normalizeHeader = (h: string) => h.toLowerCase().replace(/[^a-z]/g, '');
+/** "Open Time", "<CLOSE>" and "open_time" all become "opentime" and "close"; Korean names are kept. */
+const normalizeHeader = (h: string) => h.toLowerCase().replace(/[^a-z가-힣]/g, '');
 
 /** Splits one line on `delim`, honouring double-quoted fields. */
 export function splitCsvLine(line: string, delim: string): string[] {
@@ -79,8 +80,14 @@ const DATE_TIME = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[ T](\d{1,2}):(\d{2})(
  * (read as UTC), or a Unix time in seconds, milliseconds or microseconds. NaN when unreadable.
  */
 export function parseTime(text: string): number {
-  const t = text.trim();
+  let t = text.trim();
   if (!t) return NaN;
+  // "1989년 11월 06일", "2026- 12- 04", "2026. 12. 04." and US "12/04/2026" (Investing.com exports).
+  const ko = /^(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일?$/.exec(t);
+  if (ko) t = `${ko[1]}-${ko[2]}-${ko[3]}`;
+  else if (/^\d{4}\s*[-/.]\s*\d{1,2}\s*[-/.]\s*\d{1,2}\.?$/.test(t)) t = t.replace(/\s+/g, '').replace(/\.$/, '');
+  const us = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(t);
+  if (us) t = `${us[3]}-${us[1]}-${us[2]}`;
   if (/^\d+(\.\d+)?$/.test(t)) {
     const n = Number(t);
     if (n >= 1e14) return Math.round(n / 1000); // microseconds
@@ -108,12 +115,27 @@ function parseNumber(text: string, decimalComma: boolean): number {
   let t = text.trim().replace(/^"|"$/g, '');
   if (!t) return NaN;
   if (decimalComma && /^-?\d+,\d+$/.test(t)) t = t.replace(',', '.');
+  // Thousands separators ("2,650.10") in files that use a decimal point.
+  if (!decimalComma && /^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(t)) t = t.replace(/,/g, '');
   if (!/^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(t)) return NaN;
   return Number(t);
 }
 
+/** Volume as exported by Investing.com: "1.23K", "4.5M", "2B", or "-" / empty when there is none. */
+function parseVolume(text: string, decimalComma: boolean): number {
+  const t = text.trim().replace(/^"|"$/g, '');
+  if (!t || t === '-') return 0;
+  const m = /^([\d.,]+)\s*([KMB])$/i.exec(t);
+  if (m) {
+    const n = parseNumber(m[1], decimalComma);
+    return n * ({ K: 1e3, M: 1e6, B: 1e9 } as Record<string, number>)[m[2].toUpperCase()];
+  }
+  return parseNumber(t, decimalComma);
+}
+
 function decimals(text: string): number {
-  const t = text.trim().replace(',', '.');
+  const raw = text.trim().replace(/^"|"$/g, '');
+  const t = /^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(raw) ? raw.replace(/,/g, '') : raw.replace(',', '.');
   const dot = t.indexOf('.');
   if (dot < 0 || /e/i.test(t)) return 0;
   // Exchange exports pad prices with zeros ("105552.15000000").
@@ -215,7 +237,7 @@ export function parseCsv(text: string): CsvParseResult {
     const low = parseNumber(f[col.low] ?? '', decimalComma);
     const close = parseNumber(f[col.close] ?? '', decimalComma);
     const volumeText = col.volume >= 0 ? (f[col.volume] ?? '') : '';
-    const volume = volumeText ? parseNumber(volumeText, decimalComma) : 0;
+    const volume = volumeText ? parseVolume(volumeText, decimalComma) : 0;
     if (![time, open, high, low, close, volume].every(Number.isFinite) || high < low) {
       malformed++;
       continue;
@@ -223,7 +245,7 @@ export function parseCsv(text: string): CsvParseResult {
     if (byTime.has(time)) duplicates++;
     byTime.set(time, { time, open, high, low, close, volume });
     for (const k of ['open', 'high', 'low', 'close'] as const) pricePrecision = Math.max(pricePrecision, decimals(f[col[k]]));
-    if (volumeText) volumePrecision = Math.max(volumePrecision, decimals(volumeText));
+    if (volumeText && !/[KMB]$/i.test(volumeText.trim())) volumePrecision = Math.max(volumePrecision, decimals(volumeText));
   }
   const raw = [...byTime.values()].sort((a, b) => a.time - b.time);
   if (raw.length < 2) throw new CsvError(raw.length === 0 ? 'No row has a readable time and prices.' : 'The file needs at least two bars.');

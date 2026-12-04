@@ -212,3 +212,25 @@ describe('CSV storage and source', () => {
     expect(symbolForName('x', ['X', 'X-2'])).toBe('X-3');
   });
 });
+
+describe('Investing.com exports', () => {
+  it('reads Korean headers, spaced dates, thousands separators and K/M volumes', () => {
+    const text = [
+      '﻿"날짜","종가","시가","고가","저가","거래량","변동 %"',
+      '"2026- 12- 04","4,213.50","4,190.00","4,230.10","4,180.20","1.25K","+0.55%"',
+      '"2026- 12- 03","4,190.40","4,170.00","4,200.00","4,160.00","","-0.10%"',
+      '"2026년 12월 02일","382.12","380.62","382.71","379.53","-","+0.73%"',
+    ].join('\n');
+    const r = parseCsv(text);
+    expect(r.candles).toHaveLength(3);
+    expect(r.candles[0]).toMatchObject({ time: Date.UTC(2026, 11, 2), close: 382.12 });
+    expect(r.candles[2]).toMatchObject({ time: Date.UTC(2026, 11, 4), open: 4190, high: 4230.1, close: 4213.5, volume: 1250 });
+    expect(r.pricePrecision).toBe(2);
+  });
+
+  it('reads the English export (Date, Price, Vol.) with US dates', () => {
+    const r = parseCsv(['"Date","Price","Open","High","Low","Vol.","Change %"', '"12/04/2026","31.20","30.90","31.50","30.80","2.3M","1.0%"', '"12/03/2026","30.90","30.70","31.00","30.50","2.1M","0.5%"'].join('\n'));
+    expect(r.candles.map((c) => c.time)).toEqual([Date.UTC(2026, 11, 3), Date.UTC(2026, 11, 4)]);
+    expect(r.candles[1].volume).toBe(2_300_000);
+  });
+});
