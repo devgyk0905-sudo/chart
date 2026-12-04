@@ -46,7 +46,7 @@ export function getSource(id: string): DataSource {
 const SYMBOL_CACHE_TTL = 24 * 60 * 60 * 1000;
 const memoryCache = new Map<string, Promise<SymbolMeta[]>>();
 
-const cacheKey = (source: DataSource) => `${APP.id}:symbols:${source.id}`;
+const cacheKey = (source: DataSource) => `${APP.id}:symbols2:${source.id}`;
 
 /** The stored symbol list if it is fresh, without touching the network. */
 export function cachedSymbols(source: DataSource, storage: KeyValueStorage, now = Date.now()): SymbolMeta[] | null {

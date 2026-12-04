@@ -279,8 +279,49 @@ export function bybitTickerFeed(options: TickerFeedOptions = {}): TickerFeed {
   const now = options.now ?? Date.now;
   return {
     watch(symbols, onTicker, onStatus) {
+      // Perpetuals ("BTCUSDT.P") stream from the linear market under their plain name.
+      const perps = symbols.filter((s) => s.endsWith('.P') && PLAIN.test(s.slice(0, -2)));
+      // Linear ticker pushes are deltas that carry only the changed fields, so keep the last values.
+      const last = new Map<string, { price: number; reference: number }>();
+      const perpRows = (message: unknown): Ticker[] => {
+        const m = message as { topic?: string; ts?: number; data?: unknown; result?: { list?: unknown[] }; time?: number } | null;
+        if (!m || typeof m !== 'object') return [];
+        const rows = Array.isArray(m.result?.list) ? m.result.list : typeof m.topic === 'string' && m.topic.startsWith('tickers.') ? [m.data] : [];
+        const time = num(m.ts ?? m.time);
+        const out: Ticker[] = [];
+        for (const row of rows) {
+          const r = row as Record<string, unknown> | null;
+          if (!r || typeof r.symbol !== 'string') continue;
+          const prev = last.get(r.symbol);
+          const price = r.lastPrice !== undefined ? num(r.lastPrice) : prev?.price;
+          const reference = r.prevPrice24h !== undefined ? num(r.prevPrice24h) : prev?.reference;
+          if (price === undefined || reference === undefined || !Number.isFinite(price) || !Number.isFinite(reference)) continue;
+          last.set(r.symbol, { price, reference });
+          out.push({ symbol: `${r.symbol}.P`, price, reference, time: Number.isFinite(time) ? time : now() });
+        }
+        return out;
+      };
+      const stopPerps = perps.length
+        ? runStream(
+            {
+              url: 'wss://stream.bybit.com/v5/public/linear',
+              heartbeat: { intervalMs: 20_000, message: JSON.stringify({ op: 'ping' }) },
+              subscribe: (ws) => {
+                for (let i = 0; i < perps.length; i += BYBIT_TOPICS_PER_REQUEST) {
+                  ws.send(JSON.stringify({ op: 'subscribe', args: perps.slice(i, i + BYBIT_TOPICS_PER_REQUEST).map((s) => `tickers.${s.slice(0, -2)}`) }));
+                }
+              },
+              parse: (m) => perpRows(m),
+              snapshot: async () => perpRows(await getJson(fetchFn, 'https://api.bybit.com/v5/market/tickers?category=linear')),
+            },
+            perps,
+            options,
+            onTicker,
+            onStatus,
+          )
+        : () => undefined;
       const list = symbols.filter((s) => PLAIN.test(s));
-      return runStream(
+      const stopSpot = runStream(
         {
           url: 'wss://stream.bybit.com/v5/public/spot',
           heartbeat: { intervalMs: 20_000, message: JSON.stringify({ op: 'ping' }) },
@@ -298,6 +339,10 @@ export function bybitTickerFeed(options: TickerFeedOptions = {}): TickerFeed {
         onTicker,
         onStatus,
       );
+      return () => {
+        stopSpot();
+        stopPerps();
+      };
     },
   };
 }

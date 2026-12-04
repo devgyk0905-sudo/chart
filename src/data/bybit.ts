@@ -3,7 +3,16 @@ import { defaultWebSocketFactory, openManagedSocket } from './socket';
 import { RateLimiter, requestJson, type Problem } from './http';
 import type { Candle, DataSource, FetchCandlesOptions, FetchLike, SubscribeOptions, SymbolMeta, WebSocketFactory } from './types';
 
-/** Bybit spot market data (v5 public API). No key needed. */
+/**
+ * Bybit market data (v5 public API). No key needed. Spot pairs use their plain name (BTCUSDT);
+ * USDT perpetuals carry TradingView's ".P" suffix (BTCUSDT.P) and come from the linear market.
+ */
+
+/** Market and API symbol of an s.candle Bybit symbol. */
+export function bybitMarket(symbol: string): { category: 'spot' | 'linear'; api: string } {
+  const s = symbol.toUpperCase();
+  return s.endsWith('.P') ? { category: 'linear', api: s.slice(0, -2) } : { category: 'spot', api: s };
+}
 
 const INTERVALS: Record<TimeframeId, string> = {
   '1m': '1',
@@ -63,22 +72,28 @@ interface BybitInstrument {
   quoteCoin: string;
   status: string;
   priceFilter?: { tickSize?: string };
-  lotSizeFilter?: { basePrecision?: string };
+  lotSizeFilter?: { basePrecision?: string; qtyStep?: string };
+  contractType?: string;
 }
 
-export function parseBybitInstruments(json: unknown): SymbolMeta[] {
+export function parseBybitInstruments(json: unknown, category: 'spot' | 'linear' = 'spot'): SymbolMeta[] {
   const list = (json as { result?: { list?: BybitInstrument[] } })?.result?.list;
   if (!Array.isArray(list)) throw new Error('Unexpected instruments payload from Bybit');
   return list
-    .filter((s) => s.status === 'Trading')
-    .map((s) => ({
-      symbol: s.symbol,
-      base: s.baseCoin,
-      quote: s.quoteCoin,
-      pricePrecision: s.priceFilter?.tickSize ? precisionFromIncrement(s.priceFilter.tickSize) : 2,
-      volumePrecision: s.lotSizeFilter?.basePrecision ? precisionFromIncrement(s.lotSizeFilter.basePrecision) : 4,
-      market: 'crypto' as const,
-    }))
+    .filter((s) => s.status === 'Trading' && (category === 'spot' || s.contractType === undefined || s.contractType === 'LinearPerpetual'))
+    .map((s) => {
+      const step = s.lotSizeFilter?.basePrecision ?? s.lotSizeFilter?.qtyStep;
+      const meta: SymbolMeta = {
+        symbol: category === 'linear' ? `${s.symbol}.P` : s.symbol,
+        base: s.baseCoin,
+        quote: s.quoteCoin,
+        pricePrecision: s.priceFilter?.tickSize ? precisionFromIncrement(s.priceFilter.tickSize) : 2,
+        volumePrecision: step ? precisionFromIncrement(step) : 4,
+        market: 'crypto' as const,
+      };
+      if (category === 'linear') meta.name = `${s.baseCoin}${s.quoteCoin} 무기한 선물`;
+      return meta;
+    })
     .sort((a, b) => a.symbol.localeCompare(b.symbol));
 }
 
@@ -129,13 +144,21 @@ export class BybitSource implements DataSource {
   }
 
   async listSymbols(): Promise<SymbolMeta[]> {
-    return parseBybitInstruments(await this.get('/v5/market/instruments-info?category=spot'));
+    const spot = parseBybitInstruments(await this.get('/v5/market/instruments-info?category=spot'));
+    let perps: SymbolMeta[] = [];
+    try {
+      perps = parseBybitInstruments(await this.get('/v5/market/instruments-info?category=linear&limit=1000'), 'linear');
+    } catch {
+      /* spot still works without the perpetual list */
+    }
+    return [...spot, ...perps];
   }
 
   async getSymbol(symbol: string): Promise<SymbolMeta | null> {
     try {
-      const json = await this.get(`/v5/market/instruments-info?category=spot&symbol=${encodeURIComponent(symbol.toUpperCase())}`);
-      return parseBybitInstruments(json)[0] ?? null;
+      const m = bybitMarket(symbol);
+      const json = await this.get(`/v5/market/instruments-info?category=${m.category}&symbol=${encodeURIComponent(m.api)}`);
+      return parseBybitInstruments(json, m.category)[0] ?? null;
     } catch {
       return null;
     }
@@ -143,7 +166,8 @@ export class BybitSource implements DataSource {
 
   async fetchCandles(symbol: string, timeframe: TimeframeId, options: FetchCandlesOptions = {}): Promise<Candle[]> {
     const limit = Math.max(1, Math.min(options.limit ?? 500, BYBIT_MAX_LIMIT));
-    const params = new URLSearchParams({ category: 'spot', symbol: symbol.toUpperCase(), interval: bybitInterval(timeframe), limit: String(limit) });
+    const m = bybitMarket(symbol);
+    const params = new URLSearchParams({ category: m.category, symbol: m.api, interval: bybitInterval(timeframe), limit: String(limit) });
     // `end` is inclusive on the bar start time.
     if (options.before !== undefined) params.set('end', String(options.before - 1));
     const json = (await this.get(`/v5/market/kline?${params.toString()}`)) as { result?: { list?: unknown[] } };
@@ -157,9 +181,10 @@ export class BybitSource implements DataSource {
   }
 
   subscribe(symbol: string, timeframe: TimeframeId, onCandle: (candle: Candle) => void, options: SubscribeOptions = {}): () => void {
-    const topic = `kline.${bybitInterval(timeframe)}.${symbol.toUpperCase()}`;
+    const m = bybitMarket(symbol);
+    const topic = `kline.${bybitInterval(timeframe)}.${m.api}`;
     return openManagedSocket({
-      url: this.wsUrl,
+      url: m.category === 'linear' ? this.wsUrl.replace(/\/spot$/, '/linear') : this.wsUrl,
       factory: this.wsFactory,
       onStatus: options.onStatus,
       // Bybit closes connections that stay quiet for more than about 30 s.
