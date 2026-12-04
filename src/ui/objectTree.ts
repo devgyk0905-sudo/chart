@@ -22,6 +22,9 @@ export interface ObjectTreeHost {
   exportAll(): void;
   edit(id: string): void;
   importAll(): void;
+  /** Copies every drawing on this chart, to paste on another symbol. */
+  copyAll(): void;
+  paste(): void;
 }
 
 const svg = (body: string, size = 16) =>
@@ -65,6 +68,8 @@ export class ObjectTree {
         h('button', { class: 'ot-btn', title: '새 폴더', 'aria-label': '새 폴더', html: TREE_ICONS.folderPlus, onclick: () => void this.addFolder() }),
         h('button', { class: 'ot-btn', title: '백업 파일로 내보내기 (모든 종목)', 'aria-label': '백업 내보내기', html: svg('<path d="M12 4v11M7 10l5 5 5-5"/><path d="M4 19h16"/>'), onclick: () => this.host.exportAll() }),
         h('button', { class: 'ot-btn', title: '백업 파일 불러오기', 'aria-label': '백업 불러오기', html: svg('<path d="M12 15V4M7 9l5-5 5 5"/><path d="M4 19h16"/>'), onclick: () => this.host.importAll() }),
+        h('button', { class: 'ot-btn', title: '이 종목 드로잉 모두 복사 (다른 종목에서 붙여넣기)', 'aria-label': '드로잉 모두 복사', html: svg('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>'), onclick: () => this.host.copyAll() }),
+        h('button', { class: 'ot-btn', title: '복사한 드로잉 붙여넣기 (Ctrl+V)', 'aria-label': '드로잉 붙여넣기', html: svg('<path d="M9 4h6v3H9z"/><path d="M15 5h3a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h3"/>'), onclick: () => this.host.paste() }),
         h('button', { class: 'ot-btn', title: '모두 숨기기/보이기', 'aria-label': '모두 숨기기/보이기', html: TREE_ICONS.eye, onclick: () => this.toggleAll() }),
         h('button', { class: 'ot-btn', title: '닫기', 'aria-label': '닫기', html: ICONS.close, onclick: () => this.setOpen(false) }),
       ),

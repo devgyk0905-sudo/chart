@@ -43,6 +43,7 @@ import { CompareController, type CompareReport } from './compare/controller';
 import { createComparePanel, type ComparePanel } from './compare/panel';
 import { MAX_COMPARE, type CompareSymbol } from './compare/series';
 
+const CLIPBOARD_KEY = 'scandle.drawing-clipboard';
 const DRAWINGS_GROUP = 'drawings';
 
 /** Scripts every browser starts with (names from the script examples). */
@@ -189,6 +190,8 @@ export class App {
     exportAll: () => this.exportDrawings(),
     edit: (id) => void this.editDrawing(id),
     importAll: () => this.importDrawings(),
+    copyAll: () => this.copyDrawings(false),
+    paste: () => this.pasteDrawings(),
     select: (id) => this.focusDrawing(id),
   });
   private magnet = false;
@@ -914,6 +917,74 @@ export class App {
     this.objectTree.refresh();
   }
 
+  /**
+   * Copy and paste between symbols (TradingView's Ctrl+C / Ctrl+V): the selected drawing, or every
+   * drawing with its folders from the object tree. The copy is kept in this browser, so it survives
+   * switching symbols or reloading.
+   */
+  private copyDrawings(selectedOnly: boolean): void {
+    // All drawings come from storage, so a chart whose prices failed to load can still be copied.
+    let drawings = selectedOnly ? this.serializeDrawings() : this.store.loadDrawings(this.layout.source, this.layout.symbol);
+    if (selectedOnly) {
+      const ids = this.chart
+        .getOverlays({ groupId: DRAWINGS_GROUP })
+        .filter((o) => o.currentStep === -1)
+        .map((o) => o.id);
+      const i = ids.indexOf(this.selectedDrawing ?? '');
+      drawings = i >= 0 ? [drawings[i]] : [];
+    }
+    if (drawings.length === 0) {
+      this.toast('복사할 드로잉이 없습니다');
+      return;
+    }
+    const used = new Set(drawings.map((d) => d.folder).filter(Boolean));
+    const clip = { drawings, folders: this.folders.filter((f) => used.has(f.id)), from: `${this.meta ? displayName(this.meta) : this.layout.symbol}` };
+    try {
+      window.localStorage.setItem(CLIPBOARD_KEY, JSON.stringify(clip));
+    } catch {
+      this.toast('브라우저 저장 공간이 부족해 복사하지 못했습니다', 'error');
+      return;
+    }
+    this.toast(`드로잉 ${drawings.length}개를 복사했습니다. 다른 종목에서 Ctrl+V 또는 오브젝트 트리의 붙여넣기`);
+  }
+
+  private loadClipboard(): { drawings: DrawingRecord[]; folders: DrawingFolder[]; from: string } | null {
+    try {
+      const raw = JSON.parse(window.localStorage.getItem(CLIPBOARD_KEY) ?? 'null') as { drawings?: unknown; folders?: unknown; from?: unknown } | null;
+      if (!raw) return null;
+      const drawings = sanitizeDrawings(raw.drawings);
+      return drawings.length ? { drawings, folders: sanitizeFolders(raw.folders), from: typeof raw.from === 'string' ? raw.from : '' } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private pasteDrawings(): void {
+    const clip = this.loadClipboard();
+    if (!clip) {
+      this.toast('복사한 드로잉이 없습니다');
+      return;
+    }
+    this.saveDrawings();
+    const current = this.store.loadDrawings(this.layout.source, this.layout.symbol);
+    const folders = [...this.folders];
+    for (const f of clip.folders) if (!folders.some((x) => x.id === f.id)) folders.push(f);
+    this.store.saveFolders(this.layout.source, this.layout.symbol, folders);
+    const next = [...current, ...clip.drawings];
+    if (this.lastDrawingSnap !== null) this.drawingHistory.push(this.lastDrawingSnap);
+    this.lastDrawingSnap = JSON.stringify(next);
+    this.store.saveDrawings(this.layout.source, this.layout.symbol, next);
+    this.cancelTool();
+    this.removeAllDrawingsFromChart();
+    this.restoringDrawings = true;
+    this.restoreDrawings(false);
+    setTimeout(() => {
+      this.restoringDrawings = false;
+      this.objectTree.refresh();
+    }, 0);
+    this.toast(`${clip.from ? `${clip.from}에서 ` : ''}드로잉 ${clip.drawings.length}개를 붙여넣었습니다 (Ctrl+Z로 되돌리기)`);
+  }
+
   /** Ctrl+Z: puts the drawings on this symbol back as they were before the last change. */
   undoDrawing(): void {
     const prev = this.drawingHistory.pop();
@@ -1380,6 +1451,16 @@ export class App {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyZ') {
         e.preventDefault();
         this.undoDrawing();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyC' && this.selectedDrawing && !window.getSelection()?.toString()) {
+        e.preventDefault();
+        this.copyDrawings(true);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyV' && this.loadClipboard()) {
+        e.preventDefault();
+        this.pasteDrawings();
         return;
       }
       if (e.ctrlKey || e.metaKey) return;
