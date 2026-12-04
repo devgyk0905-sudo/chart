@@ -15,7 +15,7 @@ import { CHART_TYPE_LABELS, nextChartType, parseChartStyleChange, type ChartStyl
 import { applyChartType, applyPriceScale, registerChartTypes } from './chart/chartStyleRender';
 import { SOURCES, cachedSymbols, getSource, loadSymbols } from './data/sources';
 import { createSyncButton } from './sync';
-import { hasNotes, onNotesChange, openMemo } from './notes';
+import { hasNotes, onNotesChange, openMemo, setChartSnapshot } from './notes';
 import { libraryScripts, removeFromLibrary, saveToLibrary } from './script/library';
 import { backfillFor, setBackfill } from './data/backfill';
 import { SeriesFeeds } from './data/feeds';
@@ -324,6 +324,10 @@ export class App {
     this.installFreePan();
     onNotesChange(() => this.updateLegendButtons());
     this.installIndicatorButtons();
+    setChartSnapshot(() => {
+      const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#0f1115';
+      return this.chart.getConvertPictureUrl(true, 'png', bg);
+    });
     this.chart.setOffsetRightDistance(60);
     applyChartType(this.chart, this.chartStyle().type);
     applyPriceScale(this.chart, this.chartStyle().scale);
