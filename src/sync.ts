@@ -12,6 +12,11 @@ import { createModal } from './ui/modal';
 const META_KEY = 'scandle.sync.meta';
 const DIRTY_KEY = 'scandle.sync.dirty';
 const OFF_KEY = 'scandle.sync.off';
+/** Set once this browser has taken the cloud's copy; before that, the cloud wins every key it has. */
+const JOINED_KEY = 'scandle.sync.joined';
+/** What a pull replaced here, so it can be put back. */
+const BACKUP_KEY = 'scandle.sync.backup';
+const MAX_BACKUP_CHARS = 2_000_000;
 const PASS_KEY = 'kandle:apikey:kis';
 const ENDPOINT = '/api/sync';
 /** Vercel functions accept bodies up to about 4.5 MB; stay well under it per request. */
@@ -61,7 +66,8 @@ export function syncPasscode(): string | null {
   return readJson<{ passcode?: string }>(PASS_KEY, {}).passcode || null;
 }
 
-const enabled = () => !!syncPasscode() && ls().getItem(OFF_KEY) !== '1';
+const joined = () => ls().getItem(JOINED_KEY) === '1';
+const enabled = () => !!syncPasscode() && ls().getItem(OFF_KEY) !== '1' && joined();
 
 function touched(key: string): void {
   if (applying || !isSyncedKey(key)) return;
@@ -137,17 +143,31 @@ async function push(): Promise<void> {
 }
 
 /** Takes newer items from the cloud and queues local ones the cloud lacks. Returns the keys that changed here. */
-async function pull(): Promise<string[]> {
-  if (!enabled()) return [];
+async function pull(join = false): Promise<string[]> {
+  if (!syncPasscode() || ls().getItem(OFF_KEY) === '1' || (!joined() && !join)) return [];
   setStatus('syncing');
   try {
     const { items } = (await call('GET')) as { items: Record<string, { t: number; v: string | null }> };
     const changed: string[] = [];
+    const first = !joined();
+    const backup = readJson<Record<string, string>>(BACKUP_KEY, {});
+    let backedUp = false;
     applying = true;
     try {
       for (const [k, it] of Object.entries(items ?? {})) {
-        if (!isSyncedKey(k) || dirty.has(k)) continue;
-        if (it.t > (meta[k] ?? 0)) {
+        if (!isSyncedKey(k)) continue;
+        if (first) dirty.delete(k);
+        else if (dirty.has(k)) continue;
+        if (first || it.t > (meta[k] ?? 0)) {
+          const old = ls().getItem(k);
+          if (old === it.v) {
+            meta[k] = it.t;
+            continue;
+          }
+          if (old !== null && !k.includes(':csv:data') && old.length < MAX_BACKUP_CHARS) {
+            backup[k] = old;
+            backedUp = true;
+          }
           if (it.v === null) rawRemove.call(ls(), k);
           else rawSet.call(ls(), k, it.v);
           meta[k] = it.t;
@@ -157,6 +177,21 @@ async function pull(): Promise<string[]> {
     } finally {
       applying = false;
     }
+    if (backedUp) {
+      let size = 0;
+      const kept: Record<string, string> = {};
+      for (const [k, v] of Object.entries(backup).reverse()) {
+        if (size + v.length > MAX_BACKUP_CHARS) break;
+        kept[k] = v;
+        size += v.length;
+      }
+      try {
+        rawSet.call(ls(), BACKUP_KEY, JSON.stringify(kept));
+      } catch {
+        /* storage full: no backup this time */
+      }
+    }
+    rawSet.call(ls(), JOINED_KEY, '1');
     // What only this browser has (a first sync, or edits made offline) goes up.
     for (let i = 0; i < ls().length; i++) {
       const k = ls().key(i);
@@ -189,11 +224,13 @@ export async function startSync(waitMs = 4000): Promise<void> {
   meta = readJson<Record<string, number>>(META_KEY, {});
   dirty = new Set(readJson<string[]>(DIRTY_KEY, []));
   watchStorage();
-  if (!enabled()) {
-    setStatus('off');
-    return;
+  // Browsers that already synced before the join step existed keep their place.
+  if (!joined() && Object.keys(meta).length > 0 && syncPasscode() && ls().getItem('scandle.sync.v2') === null && ls().getItem(DIRTY_KEY) !== null) {
+    rawSet.call(ls(), JOINED_KEY, '1');
   }
-  await Promise.race([pull(), new Promise((r) => setTimeout(r, waitMs))]);
+  rawSet.call(ls(), 'scandle.sync.v2', '1');
+  if (enabled()) await Promise.race([pull(), new Promise((r) => setTimeout(r, waitMs))]);
+  else setStatus('off');
   // Back in the tab: take what other devices changed meanwhile, reloading when this chart changed.
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
@@ -260,7 +297,7 @@ function openSyncDialog(): void {
     const current = readJson<Record<string, string>>(PASS_KEY, {});
     rawSet.call(ls(), PASS_KEY, JSON.stringify({ ...current, passcode: value }));
     rawRemove.call(ls(), OFF_KEY);
-    const keys = await pull();
+    const keys = await pull(true);
     if (status === 'idle' && keys.length > 0) {
       state.textContent = '다른 기기의 차트를 받았습니다. 새로고침합니다…';
       setTimeout(() => window.location.reload(), 800);
@@ -285,6 +322,46 @@ function openSyncDialog(): void {
             h('button', { class: 'btn btn-primary', onclick: () => void turnOn() }, '지금 동기화'),
           ]
         : [h('button', { class: 'btn btn-primary', onclick: () => void turnOn() }, '켜기')]),
+    ),
+    h(
+      'div',
+      { class: 'modal-actions' },
+      h('button', {
+        class: 'btn btn-ghost',
+        title: '이 브라우저의 드로잉·관심종목·설정을 가장 최신으로 표시해 클라우드와 다른 기기에 퍼뜨립니다.',
+        onclick: () => {
+          if (!enabled()) return;
+          const now = Date.now();
+          for (let i = 0; i < ls().length; i++) {
+            const k = ls().key(i);
+            if (k && isSyncedKey(k)) {
+              meta[k] = now;
+              dirty.add(k);
+            }
+          }
+          saveMeta();
+          saveDirty();
+          void push().then(() => {
+            state.textContent = status === 'idle' ? '이 브라우저의 내용으로 클라우드를 덮어썼습니다.' : state.textContent;
+          });
+        },
+      }, '이 브라우저 내용 올리기'),
+      h('button', {
+        class: 'btn btn-ghost',
+        title: '동기화로 덮어쓰기 전의 이 브라우저 내용(관심종목·드로잉·설정)을 되살리고 클라우드에도 올립니다.',
+        onclick: () => {
+          const backup = readJson<Record<string, string>>(BACKUP_KEY, {});
+          const keys = Object.keys(backup);
+          if (keys.length === 0) {
+            state.textContent = '되살릴 이전 데이터가 없습니다.';
+            return;
+          }
+          for (const k of keys) ls().setItem(k, backup[k]);
+          rawRemove.call(ls(), BACKUP_KEY);
+          state.textContent = `${keys.length}개 항목을 되살렸습니다. 새로고침합니다…`;
+          void push().finally(() => setTimeout(() => window.location.reload(), 800));
+        },
+      }, '덮어쓰기 전 데이터 되살리기'),
     ),
   );
   modal.open();
