@@ -1,4 +1,4 @@
-import { precisionFromIncrement, type TimeframeId } from './timeframes';
+import { precisionFromIncrement, type TimeframeId, type BaseTimeframeId } from './timeframes';
 import { defaultWebSocketFactory, openManagedSocket } from './socket';
 import { RateLimiter, requestJson, type Problem } from './http';
 import type { Candle, DataSource, FetchCandlesOptions, FetchLike, SubscribeOptions, SymbolMeta, WebSocketFactory } from './types';
@@ -14,7 +14,7 @@ export function bybitMarket(symbol: string): { category: 'spot' | 'linear'; api:
   return s.endsWith('.P') ? { category: 'linear', api: s.slice(0, -2) } : { category: 'spot', api: s };
 }
 
-const INTERVALS: Record<TimeframeId, string> = {
+const INTERVALS: Record<BaseTimeframeId, string> = {
   '1m': '1',
   '5m': '5',
   '15m': '15',
@@ -23,13 +23,12 @@ const INTERVALS: Record<TimeframeId, string> = {
   '1D': 'D',
   '1W': 'W',
   '1M': 'M',
-  '6M': 'M',
 };
 
 export const BYBIT_MAX_LIMIT = 1000;
 
 export function bybitInterval(timeframe: TimeframeId): string {
-  return INTERVALS[timeframe];
+  return INTERVALS[timeframe as BaseTimeframeId];
 }
 
 /** One row of /v5/market/kline: [start, open, high, low, close, volume, turnover], all strings. */
@@ -121,7 +120,7 @@ export interface BybitOptions {
 export class BybitSource implements DataSource {
   readonly id = 'bybit';
   readonly name = 'Bybit';
-  readonly timeframes: readonly TimeframeId[] = ['1m', '5m', '15m', '1h', '4h', '1D', '1W', '1M', '6M'];
+  readonly timeframes: readonly TimeframeId[] = ['1m', '5m', '15m', '1h', '4h', '1D', '1W', '1M'];
   readonly markets = ['crypto'] as const;
   readonly freshness = 'live' as const;
 

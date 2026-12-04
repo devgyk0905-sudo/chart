@@ -51,7 +51,7 @@ export function parseRequestSymbol(text: string): Pick<SecurityRequest, 'symbol'
   return { source: null, symbol: t };
 }
 
-export const timeframeMessage = (text: string): string => `Timeframe "${text}" is not available; use 1, 5, 15, 60, 240, D or W`;
+export const timeframeMessage = (text: string): string => `Timeframe "${text}" is not available; use 1, 3, 5, 15, 30, 60, 120, 180, 240, D, W, M, 3M, 6M or 12M`;
 
 /** A request with the chart's symbol, source and timeframe filled in. */
 export interface ResolvedRequest {
@@ -109,7 +109,19 @@ const TIMEFRAME_NAMES: Record<string, TimeframeId> = {
   '1w': '1W',
   M: '1M',
   '1M': '1M',
+  '3': '3m',
+  '3m': '3m',
+  '30': '30m',
+  '30m': '30m',
+  '120': '2h',
+  '2h': '2h',
+  '2H': '2h',
+  '180': '3h',
+  '3h': '3h',
+  '3H': '3h',
+  '3M': '3M',
   '6M': '6M',
+  '12M': '12M',
 };
 
 /** Kandle timeframe for a script timeframe string ("60", "240", "D", "1W", "4h"...), or null. */
@@ -126,8 +138,10 @@ export function periodOf(tf: TimeframeId): string {
       return 'W';
     case '1M':
       return 'M';
+    case '3M':
     case '6M':
-      return '6M';
+    case '12M':
+      return tf;
     default:
       return String(getTimeframe(tf)!.ms / 60_000);
   }

@@ -1,5 +1,5 @@
 import { aggregateCandles } from './coinbase';
-import { type TimeframeId } from './timeframes';
+import { type TimeframeId, type BaseTimeframeId } from './timeframes';
 import { defaultWebSocketFactory, openManagedSocket } from './socket';
 import { RateLimiter, TtlCache, missingKeyError, requestJson, type Problem } from './http';
 import { keyStore, type KeyValues } from './keys';
@@ -18,6 +18,9 @@ import type {
   WebSocketLike,
 } from './types';
 
+/** Bar sizes this provider serves (no monthly bars). */
+type NoMonth = Exclude<BaseTimeframeId, '1M'>;
+
 /**
  * Alpaca market data: US stocks and ETFs with the user's own key pair. The free plan uses the
  * IEX exchange feed, which is live but covers only trades on IEX, so volume is lower than the
@@ -26,7 +29,7 @@ import type {
 
 const NEW_YORK = 'America/New_York';
 
-const TIMEFRAMES: Record<TimeframeId, string> = {
+const TIMEFRAMES: Record<NoMonth, string> = {
   '1m': '1Min',
   '5m': '5Min',
   '15m': '15Min',
@@ -35,9 +38,6 @@ const TIMEFRAMES: Record<TimeframeId, string> = {
   '1D': '1Day',
   // Built from daily bars so weeks start on Monday like everywhere else in the app.
   '1W': '1Day',
-  // Monthly timeframes are not offered for Alpaca (not in `timeframes`).
-  '1M': '1Day',
-  '6M': '1Day',
 };
 
 export const ALPACA_MAX_LIMIT = 10_000;
@@ -45,7 +45,7 @@ export const ALPACA_MAX_LIMIT = 10_000;
 const HISTORY_START = Date.UTC(2016, 0, 1);
 
 export function alpacaTimeframe(timeframe: TimeframeId): string {
-  return TIMEFRAMES[timeframe];
+  return TIMEFRAMES[timeframe as NoMonth];
 }
 
 interface AlpacaBar {

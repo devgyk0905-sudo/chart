@@ -206,7 +206,7 @@ describe('share links: hostile input', () => {
     expect(bad({ s: 'nasdaq' })).toThrow(/unknown data source/);
     expect(bad({ y: 'ETH USDT"><script>' })).toThrow(/invalid symbol/);
     expect(bad({ y: 'X'.repeat(41) })).toThrow(/invalid symbol/);
-    expect(bad({ t: '2h' })).toThrow(/unknown timeframe/);
+    expect(bad({ t: '7h' })).toThrow(/unknown timeframe/);
     expect(bad({ k: 'renko', a: 'log' })).toThrow(/chart type/);
     expect(bad({ k: 'line' })).toThrow(/price scale/);
     expect(bad({ r: [T0, 0] })).toThrow(/bar spacing/);

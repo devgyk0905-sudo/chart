@@ -1,4 +1,4 @@
-import { bucketStart, getTimeframe, precisionFromIncrement, type TimeframeId } from './timeframes';
+import { bucketStart, getTimeframe, precisionFromIncrement, type TimeframeId, type BaseTimeframeId } from './timeframes';
 import { defaultWebSocketFactory, openManagedSocket } from './socket';
 import type {
   Candle,
@@ -9,6 +9,9 @@ import type {
   SymbolMeta,
   WebSocketFactory,
 } from './types';
+
+/** Bar sizes this provider serves (no monthly bars). */
+type NoMonth = Exclude<BaseTimeframeId, '1M'>;
 
 /** Coinbase returns at most 300 bars per candles request. */
 export const COINBASE_MAX_BARS = 300;
@@ -26,7 +29,7 @@ interface Granularity {
   factor: number;
 }
 
-const GRANULARITY: Record<TimeframeId, Granularity> = {
+const GRANULARITY: Record<NoMonth, Granularity> = {
   '1m': { native: 60, factor: 1 },
   '5m': { native: 300, factor: 1 },
   '15m': { native: 900, factor: 1 },
@@ -34,9 +37,6 @@ const GRANULARITY: Record<TimeframeId, Granularity> = {
   '4h': { native: 3600, factor: 4 },
   '1D': { native: 86400, factor: 1 },
   '1W': { native: 86400, factor: 7 },
-  // Not offered for Coinbase (not in `timeframes`).
-  '1M': { native: 86400, factor: 30 },
-  '6M': { native: 86400, factor: 182 },
 };
 
 /** Parses one row of GET /products/{id}/candles: [time (s), low, high, open, close, volume]. */
@@ -110,7 +110,7 @@ export function coinbasePageWindow(
   limit: number,
   now: number = Date.now(),
 ): { start: number; end: number; bars: number } {
-  const { native, factor } = GRANULARITY[timeframe];
+  const { native, factor } = GRANULARITY[timeframe as NoMonth];
   const barMs = getTimeframe(timeframe)!.ms;
   const maxBars = Math.max(1, Math.floor(COINBASE_MAX_BARS / factor));
   const bars = Math.max(1, Math.min(limit, maxBars));
@@ -167,7 +167,7 @@ export class CoinbaseSource implements DataSource {
   }
 
   async fetchCandles(symbol: string, timeframe: TimeframeId, options: FetchCandlesOptions = {}): Promise<Candle[]> {
-    const { native, factor } = GRANULARITY[timeframe];
+    const { native, factor } = GRANULARITY[timeframe as NoMonth];
     const { start, end } = coinbasePageWindow(timeframe, options.before, options.limit ?? COINBASE_MAX_BARS, this.now());
     const params = new URLSearchParams({
       granularity: String(native),

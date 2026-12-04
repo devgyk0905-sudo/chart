@@ -1,4 +1,4 @@
-import { precisionFromIncrement, type TimeframeId } from './timeframes';
+import { precisionFromIncrement, type TimeframeId, type BaseTimeframeId } from './timeframes';
 import { defaultWebSocketFactory, openManagedSocket } from './socket';
 import type {
   Candle,
@@ -10,7 +10,7 @@ import type {
   WebSocketFactory,
 } from './types';
 
-const INTERVALS: Record<TimeframeId, string> = {
+const INTERVALS: Record<BaseTimeframeId, string> = {
   '1m': '1m',
   '5m': '5m',
   '15m': '15m',
@@ -19,14 +19,12 @@ const INTERVALS: Record<TimeframeId, string> = {
   '1D': '1d',
   '1W': '1w',
   '1M': '1M',
-  // 6M is built from 1M bars by withHalfYears().
-  '6M': '1M',
 };
 
 export const BINANCE_MAX_LIMIT = 1000;
 
 export function binanceInterval(timeframe: TimeframeId): string {
-  return INTERVALS[timeframe];
+  return INTERVALS[timeframe as BaseTimeframeId];
 }
 
 /** Parses one row of GET /api/v3/klines: [openTime, open, high, low, close, volume, closeTime, ...]. */
@@ -110,7 +108,7 @@ export interface BinanceOptions {
 export class BinanceSource implements DataSource {
   readonly id = 'binance';
   readonly name = 'Binance';
-  readonly timeframes: readonly TimeframeId[] = ['1m', '5m', '15m', '1h', '4h', '1D', '1W', '1M', '6M'];
+  readonly timeframes: readonly TimeframeId[] = ['1m', '5m', '15m', '1h', '4h', '1D', '1W', '1M'];
 
   private readonly fetchFn: FetchLike;
   private readonly wsFactory: WebSocketFactory;

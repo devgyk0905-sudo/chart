@@ -123,8 +123,9 @@ describe('CSV timeframe detection', () => {
     expect(medianSpacing([0, 60_000, 120_000, 600_000, 660_000])).toBe(60_000);
     expect(detectTimeframe(DAY)).toEqual({ timeframe: '1D', resampled: false });
     expect(detectTimeframe(7 * DAY)).toEqual({ timeframe: '1W', resampled: false });
-    expect(detectTimeframe(30 * 60_000)).toEqual({ timeframe: '1h', resampled: true });
-    expect(detectTimeframe(2 * 3_600_000)).toEqual({ timeframe: '4h', resampled: true });
+    expect(detectTimeframe(30 * 60_000)).toEqual({ timeframe: '30m', resampled: false });
+    expect(detectTimeframe(20 * 60_000)).toEqual({ timeframe: '1h', resampled: true });
+    expect(detectTimeframe(2 * 3_600_000)).toEqual({ timeframe: '2h', resampled: false });
     expect(detectTimeframe(30 * 1000)).toEqual({ timeframe: '1m', resampled: true });
     expect(detectTimeframe(3 * DAY)).toBeNull();
   });
@@ -135,13 +136,13 @@ describe('CSV timeframe detection', () => {
   });
 
   it('combines bars that fit no timeframe into the next one up', () => {
-    const rows = Array.from({ length: 4 }, (_, i) => `${new Date(D0 + i * 1_800_000).toISOString()},${i + 1},${i + 2},${i},${i + 1.5},10`);
+    const rows = Array.from({ length: 4 }, (_, i) => `${new Date(D0 + i * 1_200_000).toISOString()},${i + 1},${i + 2},${i},${i + 1.5},10`);
     const r = parseCsv(['time,open,high,low,close,volume', ...rows].join('\n'));
     expect(r.resampled).toBe(true);
     expect(r.timeframe).toBe('1h');
     expect(r.candles).toEqual([
-      { time: D0, open: 1, high: 3, low: 0, close: 2.5, volume: 20 },
-      { time: D0 + 3_600_000, open: 3, high: 5, low: 2, close: 4.5, volume: 20 },
+      { time: D0, open: 1, high: 4, low: 0, close: 3.5, volume: 30 },
+      { time: D0 + 3_600_000, open: 4, high: 5, low: 3, close: 4.5, volume: 10 },
     ]);
   });
 });
@@ -180,8 +181,8 @@ describe('CSV storage and source', () => {
     const d = store.save('Data', parseCsv(dailyCsv(30)));
     const source = new CsvSource(() => store);
     expect(await source.listSymbols()).toEqual([{ symbol: 'DATA', base: 'Data', quote: '', name: 'Data', pricePrecision: 2, volumePrecision: 0 }]);
-    expect(source.timeframesFor('DATA')).toEqual(['1D', '1W', '1M', '6M']);
-    expect(datasetTimeframes({ timeframe: '15m' })).toEqual(['15m', '1h', '4h', '1D', '1W']);
+    expect(source.timeframesFor('DATA')).toEqual(['1D', '1W', '1M', '3M', '6M', '12M']);
+    expect(datasetTimeframes({ timeframe: '15m' })).toEqual(['15m', '30m', '1h', '2h', '3h', '4h', '1D', '1W']);
     const latest = await source.fetchCandles('DATA', '1D', { limit: 10 });
     expect(latest.map((c) => c.time)).toEqual(Array.from({ length: 10 }, (_, i) => D0 + (20 + i) * DAY));
     const older = await source.fetchCandles('DATA', '1D', { before: latest[0].time, limit: 100 });
@@ -191,7 +192,7 @@ describe('CSV storage and source', () => {
     // 2024-01-01 is a Monday, so 30 days make 4 full weeks and 2 days.
     expect(weekly.map((c) => c.time)).toEqual([0, 1, 2, 3, 4].map((w) => D0 + w * 7 * DAY));
     expect(weekly[0]).toMatchObject({ open: 100, high: 108.5, low: 99, close: 107.25, volume: 7021 });
-    await expect(source.fetchCandles('DATA', '1h')).rejects.toThrow('Data has 날 bars, so it can be shown in 날, 주, 달, 6달');
+    await expect(source.fetchCandles('DATA', '1h')).rejects.toThrow('Data has 날 bars, so it can be shown in 날, 주, 달, 3달, 6달, 12달');
     await expect(source.fetchCandles('GONE', '1D')).rejects.toThrow(/No imported dataset GONE/);
     expect(d.symbol).toBe('DATA');
   });

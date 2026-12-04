@@ -313,7 +313,7 @@ plotchar(tf == timeframe.period and sym == syminfo.tickerid, "same", "x")`);
     expect(validateInput(tf, '60')).toBe('60');
     expect(validateInput(tf, ' 1W ')).toBe('1W');
     expect(validateInput(tf, '')).toBe('');
-    expect(validateInput(tf, '30')).toBe('D');
+    expect(validateInput(tf, '45')).toBe('D');
     expect(validateInput(tf, 60)).toBe('D');
     expect(validateInput(sym, ' BINANCE:SOLUSDT ')).toBe('BINANCE:SOLUSDT');
     expect(validateInput(sym, 'EUR/USD')).toBe('EUR/USD');
@@ -329,14 +329,20 @@ plotchar(tf == timeframe.period and sym == syminfo.tickerid, "same", "x")`);
     expect(choices.map((c) => [c.value, c.label])).toEqual([
       ['', 'Chart'],
       ['1', '1분'],
+      ['3', '3분'],
       ['5', '5분'],
       ['15', '15분'],
+      ['30', '30분'],
       ['60', '1시'],
+      ['120', '2시'],
+      ['180', '3시'],
       ['240', '4시'],
       ['D', '날'],
       ['W', '주'],
       ['M', '달'],
+      ['3M', '3달'],
       ['6M', '6달'],
+      ['12M', '12달'],
     ]);
     // Any spelling of a timeframe selects its entry.
     expect(selectedChoice(tf, choices, 'D')?.label).toBe('날');
@@ -365,8 +371,8 @@ plotchar(tf == timeframe.period and sym == syminfo.tickerid, "same", "x")`);
       const r = compileScript(`indicator("t")\n${s}\nplot(close)`);
       return r.ok ? null : r.error.message;
     };
-    expect(error('tf = input.timeframe("30", "TF")')).toBe('Timeframe "30" is not available; use 1, 5, 15, 60, 240, D or W');
-    expect(error('tf = input.timeframe("D", "TF", options = ["D", "3D"])')).toBe('Timeframe "3D" is not available; use 1, 5, 15, 60, 240, D or W');
+    expect(error('tf = input.timeframe("45", "TF")')).toBe('Timeframe "45" is not available; use 1, 3, 5, 15, 30, 60, 120, 180, 240, D, W, M, 3M, 6M or 12M');
+    expect(error('tf = input.timeframe("D", "TF", options = ["D", "3D"])')).toBe('Timeframe "3D" is not available; use 1, 3, 5, 15, 30, 60, 120, 180, 240, D, W, M, 3M, 6M or 12M');
     expect(error('tf = input.timeframe(60, "TF")')).toBe('input.timeframe needs a timeframe string such as "60" or "D"');
     expect(error('s = input.symbol(1, "S")')).toBe('input.symbol needs a string');
     expect(error('s = input.symbol(str.tostring(close), "S")')).toBe('An input default must be a constant value');

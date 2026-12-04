@@ -17,7 +17,7 @@ describe('한국투자증권 overseas symbols', () => {
     expect((await src.search('나스닥')).map((s) => s.symbol)).toContain('COMP');
     expect((await src.search('환율')).map((s) => s.symbol)).toEqual(['USDKRW']);
     expect((await src.search('spcx')).map((s) => s.symbol)).toContain('SPCX');
-    expect(src.timeframesFor('SPCX')).toEqual(['1D', '1W', '1M', '6M']);
+    expect(src.timeframesFor('SPCX')).toEqual(['1D', '1W', '1M']);
   });
 
   it('asks the relay for US bars with type=us', async () => {

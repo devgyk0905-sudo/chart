@@ -1,9 +1,12 @@
 import { aggregateCandles } from './coinbase';
-import { type TimeframeId } from './timeframes';
+import { type TimeframeId, type BaseTimeframeId } from './timeframes';
 import { ProviderError, RateLimiter, TtlCache, missingKeyError, requestJson, type Problem } from './http';
 import { keyStore, type KeyValues } from './keys';
 import { dayStartInZone, sessionLookback } from './live';
 import type { Candle, DataSource, FetchCandlesOptions, FetchLike, MarketType, SourceAuth, SubscribeOptions, SymbolMeta } from './types';
+
+/** Bar sizes this provider serves (no monthly bars). */
+type NoMonth = Exclude<BaseTimeframeId, '1M'>;
 
 /**
  * Polygon.io (now also branded Massive) aggregates with the user's own key. The free plan has
@@ -13,7 +16,7 @@ import type { Candle, DataSource, FetchCandlesOptions, FetchLike, MarketType, So
 
 const NEW_YORK = 'America/New_York';
 
-const RANGES: Record<TimeframeId, { multiplier: number; timespan: string }> = {
+const RANGES: Record<NoMonth, { multiplier: number; timespan: string }> = {
   '1m': { multiplier: 1, timespan: 'minute' },
   '5m': { multiplier: 5, timespan: 'minute' },
   '15m': { multiplier: 15, timespan: 'minute' },
@@ -22,15 +25,12 @@ const RANGES: Record<TimeframeId, { multiplier: number; timespan: string }> = {
   '1D': { multiplier: 1, timespan: 'day' },
   // Polygon weeks start on Sunday; build Monday weeks from days like the other sources.
   '1W': { multiplier: 1, timespan: 'day' },
-  // Monthly timeframes are not offered for Polygon (not in `timeframes`).
-  '1M': { multiplier: 1, timespan: 'day' },
-  '6M': { multiplier: 1, timespan: 'day' },
 };
 
 export const POLYGON_PER_MINUTE = 5;
 
 export function polygonRange(timeframe: TimeframeId): { multiplier: number; timespan: string } {
-  return RANGES[timeframe];
+  return RANGES[timeframe as NoMonth];
 }
 
 /** Market type from a ticker prefix: C: forex, X: crypto, I: index, otherwise stock. */

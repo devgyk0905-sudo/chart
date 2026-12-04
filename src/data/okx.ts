@@ -1,11 +1,11 @@
-import { precisionFromIncrement, type TimeframeId } from './timeframes';
+import { precisionFromIncrement, type TimeframeId, type BaseTimeframeId } from './timeframes';
 import { defaultWebSocketFactory, openManagedSocket } from './socket';
 import { RateLimiter, requestJson, type Problem } from './http';
 import type { Candle, DataSource, FetchCandlesOptions, FetchLike, SubscribeOptions, SymbolMeta, WebSocketFactory } from './types';
 
 /** OKX spot market data (v5 public API). No key needed. */
 
-const BARS: Record<TimeframeId, string> = {
+const BARS: Record<BaseTimeframeId, string> = {
   '1m': '1m',
   '5m': '5m',
   '15m': '15m',
@@ -15,13 +15,12 @@ const BARS: Record<TimeframeId, string> = {
   '1D': '1Dutc',
   '1W': '1Wutc',
   '1M': '1Mutc',
-  '6M': '1Mutc',
 };
 
 export const OKX_MAX_LIMIT = 300;
 
 export function okxBar(timeframe: TimeframeId): string {
-  return BARS[timeframe];
+  return BARS[timeframe as BaseTimeframeId];
 }
 
 /** One candle row: [ts, o, h, l, c, vol, volCcy, volCcyQuote, confirm], all strings. */
@@ -102,7 +101,7 @@ export interface OkxOptions {
 export class OkxSource implements DataSource {
   readonly id = 'okx';
   readonly name = 'OKX';
-  readonly timeframes: readonly TimeframeId[] = ['1m', '5m', '15m', '1h', '4h', '1D', '1W', '1M', '6M'];
+  readonly timeframes: readonly TimeframeId[] = ['1m', '5m', '15m', '1h', '4h', '1D', '1W', '1M'];
   readonly markets = ['crypto'] as const;
   readonly freshness = 'live' as const;
 

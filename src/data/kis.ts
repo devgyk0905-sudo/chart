@@ -128,7 +128,7 @@ export interface KisOptions {
 export class KisSource implements DataSource {
   readonly id = 'kis';
   readonly name = '한국투자증권';
-  readonly timeframes: readonly TimeframeId[] = ['1m', '5m', '15m', '1h', '4h', '1D', '1W', '1M', '6M'];
+  readonly timeframes: readonly TimeframeId[] = ['1m', '5m', '15m', '1h', '4h', '1D', '1W', '1M'];
   readonly markets = ['stock', 'etf', 'index'] as const;
   readonly freshness = 'live' as const;
   readonly note = '국내 주식·ETF·지수. 분봉은 최근 1년까지, 1분마다 갱신';
@@ -152,7 +152,7 @@ export class KisSource implements DataSource {
 
   timeframesFor(symbol: string): readonly TimeframeId[] {
     // Minute bars come only for Korean stocks; indexes and overseas symbols start at daily.
-    return kisKind(symbol) === 'stock' ? this.timeframes : ['1D', '1W', '1M', '6M'];
+    return kisKind(symbol) === 'stock' ? this.timeframes : ['1D', '1W', '1M'];
   }
 
   /** KIS allows only a few calls per second per app, so relay calls go out one at a time. */

@@ -1,4 +1,4 @@
-import { bucketStart, type TimeframeId } from './timeframes';
+import { bucketStart, type TimeframeId, type BaseTimeframeId } from './timeframes';
 import { defaultWebSocketFactory, openManagedSocket } from './socket';
 import { RateLimiter, TtlCache, missingKeyError, requestJson, type Problem } from './http';
 import { keyStore, type KeyValues } from './keys';
@@ -21,7 +21,7 @@ import type {
  * where the plan allows the symbol; otherwise the adapter polls once a minute.
  */
 
-const INTERVALS: Record<TimeframeId, string> = {
+const INTERVALS: Record<BaseTimeframeId, string> = {
   '1m': '1min',
   '5m': '5min',
   '15m': '15min',
@@ -30,14 +30,13 @@ const INTERVALS: Record<TimeframeId, string> = {
   '1D': '1day',
   '1W': '1week',
   '1M': '1month',
-  '6M': '1month',
 };
 
 export const TWELVEDATA_MAX_OUTPUT = 5000;
 export const TWELVEDATA_PER_MINUTE = 8;
 
 export function twelveDataInterval(timeframe: TimeframeId): string {
-  return INTERVALS[timeframe];
+  return INTERVALS[timeframe as BaseTimeframeId];
 }
 
 /** "2026-10-15 09:30:00" or "2026-10-15", already in UTC because requests ask for timezone=UTC. */
@@ -185,10 +184,20 @@ export interface TwelveDataOptions {
   pollMs?: number;
 }
 
+/** Commodities from Twelve Data's /commodities list, with the names TradingView users type. */
+const COMMODITIES: Array<SymbolMeta & { aliases: string[] }> = [
+  { symbol: 'WTI/USD', base: 'WTI', quote: 'USD', name: 'WTI 원유 (Crude Oil WTI Spot)', aliases: ['WTI', 'CL1!', 'CL', 'OIL', 'CRUDE', '원유', '유가'] },
+  { symbol: 'XBR/USD', base: 'XBR', quote: 'USD', name: '브렌트유 (Brent Spot)', aliases: ['BRENT', 'BRN', 'UKOIL', '브렌트'] },
+  { symbol: 'HG1', base: 'HG1', quote: 'USD', name: '구리 (Copper Spot)', aliases: ['HG1!', 'COPPER', 'XCU', '구리'] },
+  { symbol: 'XAU/USD', base: 'XAU', quote: 'USD', name: '금 (Gold Spot)', aliases: ['GOLD', 'GC1!', '금'] },
+  { symbol: 'XAG/USD', base: 'XAG', quote: 'USD', name: '은 (Silver Spot)', aliases: ['SILVER', 'SI1!', '은'] },
+  { symbol: 'XPT/USD', base: 'XPT', quote: 'USD', name: '백금 (Platinum Spot)', aliases: ['PLATINUM', '백금'] },
+].map((c) => ({ ...c, pricePrecision: 3, volumePrecision: 0, market: 'index' as const }));
+
 export class TwelveDataSource implements DataSource {
   readonly id = 'twelvedata';
   readonly name = 'Twelve Data';
-  readonly timeframes: readonly TimeframeId[] = ['1m', '5m', '15m', '1h', '4h', '1D', '1W', '1M', '6M'];
+  readonly timeframes: readonly TimeframeId[] = ['1m', '5m', '15m', '1h', '4h', '1D', '1W', '1M'];
   readonly markets = ['stock', 'etf', 'forex', 'crypto'] as const;
   readonly freshness = 'live' as const;
   readonly auth: SourceAuth = {
@@ -252,13 +261,29 @@ export class TwelveDataSource implements DataSource {
   async search(query: string): Promise<SymbolMeta[]> {
     const q = query.trim();
     if (!q) return [...TWELVEDATA_POPULAR];
-    const json = await this.get(`/symbol_search?${new URLSearchParams({ symbol: q, outputsize: '30' }).toString()}`, { search: true });
-    return parseTwelveDataSearch(json);
+    // Symbol search does not cover commodities (WTI/USD, HG1...); match them by symbol or name.
+    const words = q.toUpperCase();
+    const commodities = COMMODITIES.filter(
+      (c) => c.symbol.toUpperCase().includes(words) || (c.name ?? '').toUpperCase().includes(words) || c.aliases.some((a) => a === words || (words.length >= 2 && a.startsWith(words))),
+    ).map(({ aliases: _a, ...meta }) => meta);
+    let found: SymbolMeta[] = [];
+    try {
+      const json = await this.get(`/symbol_search?${new URLSearchParams({ symbol: q, outputsize: '30' }).toString()}`, { search: true });
+      found = parseTwelveDataSearch(json);
+    } catch (error) {
+      if (commodities.length === 0) throw error;
+    }
+    return [...commodities, ...found.filter((f) => !commodities.some((c) => c.symbol === f.symbol))];
   }
 
   async getSymbol(symbol: string): Promise<SymbolMeta | null> {
     const popular = TWELVEDATA_POPULAR.find((s) => s.symbol === symbol);
     if (popular) return popular;
+    const commodity = COMMODITIES.find((c) => c.symbol === symbol);
+    if (commodity) {
+      const { aliases: _a, ...meta } = commodity;
+      return meta;
+    }
     try {
       const [bare] = symbol.split(':');
       const found = await this.search(bare);

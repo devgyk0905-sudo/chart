@@ -18,6 +18,7 @@ import { SeriesFeeds } from './data/feeds';
 import { CSV_SOURCE_ID, csvStore } from './data/csv';
 import { bindCsvDrop, setCsvImportHandler } from './ui/csvImport';
 import { TIMEFRAMES, getTimeframe, type TimeframeId } from './data/timeframes';
+import { loadFavorites, openTimeframeMenu } from './ui/timeframeMenu';
 import type { Candle, StreamStatus, SymbolMeta } from './data/types';
 import { DEFAULT_LAYOUT, LayoutStore, type DrawingFolder, type DrawingRecord, type KeyValueStorage, sanitizeDrawings, sanitizeFolders, type Layout, type Theme } from './store/layout';
 import { h, ICONS, isTypingTarget } from './ui/dom';
@@ -337,20 +338,60 @@ export class App {
 
   // ---------------------------------------------------------------- layout
 
-  private render(): void {
-    const tfButtons = TIMEFRAMES.map((tf, i) =>
-      h(
+  private tfFavorites: TimeframeId[] = loadFavorites();
+
+  /** Starred bar sizes, plus the current one when it is not starred, then the ▾ menu with all of them. */
+  private renderTimeframeButtons(): void {
+    const shown = TIMEFRAMES.filter((t) => this.tfFavorites.includes(t.id) || t.id === this.layout.timeframe);
+    const buttons = shown.map((tf) => {
+      const fav = this.tfFavorites.indexOf(tf.id);
+      return h(
         'button',
         {
-          class: 'seg-btn',
+          class: `seg-btn${fav === -1 ? ' tf-extra' : ''}`,
           dataset: { tf: tf.id },
-          title: `${tf.label} (Alt+${i + 1})`,
+          title: fav >= 0 && fav < 9 ? `${tf.label} (Alt+${fav + 1})` : tf.label,
           onclick: () => this.setTimeframe(tf.id),
         },
         tf.label,
-      ),
-    );
-    this.el.timeframes.append(...tfButtons);
+      );
+    });
+    const more: HTMLButtonElement = h('button', {
+      class: 'seg-btn tf-more',
+      title: '모든 봉 단위 (별표하면 위에 고정)',
+      'aria-label': '모든 봉 단위',
+      html: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
+      onclick: () => {
+        if (this.closeTfMenu) {
+          this.closeTfMenu();
+          this.closeTfMenu = null;
+          return;
+        }
+        const close = openTimeframeMenu({
+          anchor: more,
+          current: this.layout.timeframe,
+          allowed: this.allowedTimeframes(),
+          favorites: this.tfFavorites,
+          pick: (id) => this.setTimeframe(id),
+          favoritesChanged: (ids) => {
+            this.tfFavorites = ids;
+            this.renderTimeframeButtons();
+            this.updateHeader();
+          },
+        });
+        this.closeTfMenu = () => {
+          close();
+          this.closeTfMenu = null;
+        };
+      },
+    }) as HTMLButtonElement;
+    this.el.timeframes.replaceChildren(...buttons, more);
+  }
+
+  private closeTfMenu: (() => void) | null = null;
+
+  private render(): void {
+    this.renderTimeframeButtons();
     const select = this.el.timeframeSelect;
     select.append(...TIMEFRAMES.map((tf) => h('option', { value: tf.id }, tf.label)));
     select.addEventListener('change', () => {
@@ -567,7 +608,10 @@ export class App {
     const timeframe = allowed.includes(this.layout.timeframe) || allowed.length === 0 ? this.layout.timeframe : allowed[0];
     const periodChanged = timeframe !== this.layout.timeframe;
     this.layout = { ...this.layout, source: sourceId, symbol: meta.symbol, timeframe };
-    if (periodChanged) this.chart.setPeriod(getTimeframe(timeframe)!.period);
+    if (periodChanged) {
+      this.chart.setPeriod(getTimeframe(timeframe)!.period);
+      this.renderTimeframeButtons();
+    }
     this.meta = meta;
     this.lastPrice = null;
     this.el.price.textContent = '';
@@ -589,6 +633,7 @@ export class App {
     this.cancelTool();
     this.layout = { ...this.layout, timeframe: id };
     this.persistLayout();
+    this.renderTimeframeButtons();
     this.autoFitPrice();
     this.chart.setPeriod(tf.period);
     this.applyDrawingVisibility();
@@ -1302,10 +1347,10 @@ export class App {
         }
         const digit = /^Digit([1-9])$/.exec(code);
         if (digit) {
-          const tf = TIMEFRAMES[Number(digit[1]) - 1];
+          const tf = this.tfFavorites[Number(digit[1]) - 1];
           if (tf) {
             e.preventDefault();
-            this.setTimeframe(tf.id);
+            this.setTimeframe(tf);
           }
           return;
         }

@@ -190,7 +190,7 @@ describe('bridge handlers', () => {
     expect(main.pane.setTimeframe).not.toHaveBeenCalled();
     await call(handlers, 'set_timeframe', { timeframe: '4h' });
     expect(main.pane.setTimeframe).toHaveBeenCalledWith('4h');
-    await expect(call(handlers, 'set_timeframe', { timeframe: '2h' })).rejects.toThrow(/Unknown timeframe/);
+    await expect(call(handlers, 'set_timeframe', { timeframe: '7h' })).rejects.toThrow(/Unknown timeframe/);
   });
 
   it('returns candles with optional indicator columns', async () => {

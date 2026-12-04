@@ -1,8 +1,11 @@
 import { aggregateCandles } from './coinbase';
-import { bucketStart, type TimeframeId } from './timeframes';
+import { bucketStart, type TimeframeId, type BaseTimeframeId } from './timeframes';
 import { defaultWebSocketFactory, openManagedSocket } from './socket';
 import { RateLimiter, TtlCache, requestJson, type Problem } from './http';
 import type { Candle, DataSource, FetchCandlesOptions, FetchLike, SubscribeOptions, SymbolMeta, WebSocketFactory } from './types';
+
+/** Bar sizes this provider serves (no monthly bars). */
+type NoMonth = Exclude<BaseTimeframeId, '1M'>;
 
 /**
  * Kraken spot market data. No key needed.
@@ -12,7 +15,7 @@ import type { Candle, DataSource, FetchCandlesOptions, FetchLike, SubscribeOptio
  */
 
 /** Kraken intervals in minutes. Weekly bars are built from daily ones: Kraken's start on Thursday. */
-const INTERVALS: Record<TimeframeId, number> = {
+const INTERVALS: Record<NoMonth, number> = {
   '1m': 1,
   '5m': 5,
   '15m': 15,
@@ -20,15 +23,12 @@ const INTERVALS: Record<TimeframeId, number> = {
   '4h': 240,
   '1D': 1440,
   '1W': 1440,
-  // Not offered for Kraken (not in `timeframes`).
-  '1M': 1440,
-  '6M': 1440,
 };
 
 export const KRAKEN_MAX_BARS = 720;
 
 export function krakenInterval(timeframe: TimeframeId): number {
-  return INTERVALS[timeframe];
+  return INTERVALS[timeframe as NoMonth];
 }
 
 /** Kraken still uses XBT and XDG in REST names; its v2 websocket and most people say BTC and DOGE. */
