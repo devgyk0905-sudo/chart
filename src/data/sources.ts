@@ -1,4 +1,5 @@
 import { withDerived } from './derived';
+import { withBackfill } from './backfill';
 import { KisSource } from './kis';
 import { AlpacaSource } from './alpaca';
 import { BinanceSource } from './binance';
@@ -15,17 +16,20 @@ import type { KeyValueStorage } from '../store/layout';
 import { APP } from '../config';
 
 /** Keyless crypto exchanges first, then providers that need the user's own free key, then imported files. */
+const CSV = new CsvSource();
+const csvSource = () => CSV;
+
 export const SOURCES: readonly DataSource[] = [
-  withDerived(new BinanceSource()),
-  withDerived(new CoinbaseSource()),
-  withDerived(new BybitSource()),
-  withDerived(new OkxSource()),
-  withDerived(new KrakenSource()),
-  withDerived(new KisSource()),
-  withDerived(new TwelveDataSource()),
-  withDerived(new AlpacaSource()),
-  withDerived(new PolygonSource()),
-  new CsvSource(),
+  withBackfill(withDerived(new BinanceSource()), csvSource),
+  withBackfill(withDerived(new CoinbaseSource()), csvSource),
+  withBackfill(withDerived(new BybitSource()), csvSource),
+  withBackfill(withDerived(new OkxSource()), csvSource),
+  withBackfill(withDerived(new KrakenSource()), csvSource),
+  withBackfill(withDerived(new KisSource()), csvSource),
+  withBackfill(withDerived(new TwelveDataSource()), csvSource),
+  withBackfill(withDerived(new AlpacaSource()), csvSource),
+  withBackfill(withDerived(new PolygonSource()), csvSource),
+  CSV,
 ];
 
 /** Markets a source covers; sources that do not say are crypto exchanges. */

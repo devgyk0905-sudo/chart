@@ -14,6 +14,7 @@ import { ObjectTree, TREE_ICONS } from './ui/objectTree';
 import { CHART_TYPE_LABELS, nextChartType, parseChartStyleChange, type ChartStyle } from './chart/chartStyle';
 import { applyChartType, applyPriceScale, registerChartTypes } from './chart/chartStyleRender';
 import { SOURCES, cachedSymbols, getSource, loadSymbols } from './data/sources';
+import { backfillFor, setBackfill } from './data/backfill';
 import { SeriesFeeds } from './data/feeds';
 import { CSV_SOURCE_ID, csvStore } from './data/csv';
 import { bindCsvDrop, setCsvImportHandler } from './ui/csvImport';
@@ -1407,6 +1408,7 @@ export class App {
           'div',
           { class: 'scale-menu', role: 'menu' },
           item('가격 스케일 초기화', false, 'Alt+R', () => this.resetPriceScale()),
+          item(backfillFor(this.layout.source, this.layout.symbol) ? '과거 데이터 붙이기 (CSV) ✓' : '과거 데이터 붙이기 (CSV)…', false, '', () => this.openBackfill()),
           h('div', { class: 'sm-sep' }),
           item('레귤러', cur === 'normal', '', () => this.setChartStyle({ scale: 'normal' })),
           item('퍼센트', cur === 'percent', '', () => this.setChartStyle({ scale: 'percent' })),
@@ -1475,6 +1477,45 @@ export class App {
       true,
     );
     el.addEventListener('wheel', (e) => takeOver(e.clientX, e.clientY), { capture: true, passive: true });
+  }
+
+  /**
+   * Joins an imported CSV dataset in front of this chart's own history, for symbols whose live
+   * data starts late (Bybit silver from 2026, while the CSV goes back decades).
+   */
+  private openBackfill(): void {
+    const datasets = csvStore().list();
+    const current = backfillFor(this.layout.source, this.layout.symbol);
+    const here = this.meta ? displayName(this.meta) : this.layout.symbol;
+    const modal = createModal('과거 데이터 붙이기', { className: 'modal-small', onClose: () => modal.root.remove() });
+    const day = (t: number) => new Date(t).toISOString().slice(0, 10);
+    const apply = (symbol: string | null) => {
+      setBackfill(this.layout.source, this.layout.symbol, symbol);
+      modal.close();
+      (this.chart as unknown as { resetData?: () => void }).resetData?.();
+      this.toast(symbol ? `${here} 앞에 ${csvStore().get(symbol)?.name ?? symbol} 데이터를 붙였습니다` : '붙인 과거 데이터를 뗐습니다');
+    };
+    const list = h(
+      'div',
+      { class: 'ifs-list' },
+      ...(datasets.length
+        ? datasets.map((d) =>
+            h(
+              'button',
+              { class: `ifs-row${d.symbol === current ? ' on' : ''}`, onclick: () => apply(d.symbol) },
+              h('span', { class: 'ifs-sym' }, `${d.symbol === current ? '✓ ' : ''}${d.name}`),
+              h('span', { class: 'muted small' }, `${day(d.first)} ~ ${day(d.last)}`),
+              h('span', { class: 'ifs-count muted small' }, getTimeframe(d.timeframe)?.label ?? d.timeframe),
+            ),
+          )
+        : [h('p', { class: 'muted small' }, '불러온 CSV가 없습니다. 종목 검색창의 Import CSV로 먼저 불러와 주세요.')]),
+    );
+    modal.body.append(
+      h('p', { class: 'muted small' }, `${here} 차트가 가진 데이터보다 오래된 구간을 고른 CSV로 채웁니다. 최근 구간과 실시간 갱신은 지금 출처 그대로입니다.`),
+      list,
+      ...(current ? [h('button', { class: 'btn btn-ghost', style: 'margin-top:10px', onclick: () => apply(null) }, '붙인 데이터 떼기')] : []),
+    );
+    modal.open();
   }
 
   /** Back to the latest bar with the price axis fitted to it once (Alt+R). */
