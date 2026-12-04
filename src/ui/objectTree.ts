@@ -29,6 +29,11 @@ export interface ObjectTreeHost {
   importFromSymbol(): void;
   /** Drawings picked together; dragging one of them on the chart moves them all. */
   setGroup(ids: string[]): void;
+  /** Indicators on the chart (built in and scripts), shown above the drawings. */
+  indicators?(): Array<{ id: string; name: string; hidden: boolean }>;
+  setIndicatorHidden?(id: string, hidden: boolean): void;
+  deleteIndicator?(id: string): void;
+  indicatorSettings?(id: string): void;
 }
 
 const svg = (body: string, size = 16) =>
@@ -144,6 +149,24 @@ export class ObjectTree {
     }
     for (const item of items.filter((i) => !i.folder || !known.has(i.folder))) rows.push(this.itemRow(item, folders, false, false));
     if (rows.length === 0) rows.push(h('p', { class: 'ot-empty' }, '이 종목에 그린 드로잉이 없습니다.'));
+    const inds = this.host.indicators?.() ?? [];
+    if (inds.length) {
+      rows.unshift(
+        h('div', { class: 'ot-subtitle' }, '지표'),
+        ...inds.map((ind) =>
+          h(
+            'div',
+            { class: `ot-row ot-indicator${ind.hidden ? ' is-hidden' : ''}` },
+            h('span', { class: 'ot-icon', html: svg('<path d="M3 17l5-6 4 4 5-7 4 5"/>') }),
+            h('span', { class: 'ot-name', title: `${ind.name} · 더블클릭: 설정`, ondblclick: () => this.host.indicatorSettings?.(ind.id) }, ind.name),
+            h('button', { class: 'ot-btn', title: '설정', 'aria-label': '설정', html: svg('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>'), onclick: () => this.host.indicatorSettings?.(ind.id) }),
+            h('button', { class: 'ot-btn', title: ind.hidden ? '보이기' : '숨기기', 'aria-label': ind.hidden ? '보이기' : '숨기기', html: ind.hidden ? TREE_ICONS.eyeOff : TREE_ICONS.eye, onclick: () => { this.host.setIndicatorHidden?.(ind.id, !ind.hidden); this.refresh(); } }),
+            h('button', { class: 'ot-btn', title: '지우기', 'aria-label': '지우기', html: TREE_ICONS.trash, onclick: () => { this.host.deleteIndicator?.(ind.id); this.refresh(); } }),
+          ),
+        ),
+        h('div', { class: 'ot-subtitle' }, '드로잉'),
+      );
+    }
     const live = new Set(items.map((i) => i.id));
     const picked = [...this.group].filter((id) => live.has(id)).length;
     const head =

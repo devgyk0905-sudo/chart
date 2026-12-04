@@ -2175,3 +2175,9 @@ kbd {
 .catalog-item.script-item .catalog-label {
   flex: none;
 }
+
+.ot-subtitle {
+  padding: 8px 10px 4px;
+  font-size: 11px;
+  color: var(--muted);
+}

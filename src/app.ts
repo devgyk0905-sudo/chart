@@ -198,6 +198,10 @@ export class App {
     copyAll: () => this.copyDrawings(false),
     paste: () => this.pasteDrawings(),
     importFromSymbol: () => this.openImportFromSymbol(),
+    indicators: () => this.indicatorList(),
+    setIndicatorHidden: (id, hidden) => this.setIndicatorHidden(id, hidden),
+    deleteIndicator: (id) => this.deleteIndicator(id),
+    indicatorSettings: () => this.indicatorPanel.open(),
     setGroup: (ids) => {
       this.group = new Set(ids);
     },
@@ -308,6 +312,7 @@ export class App {
     this.applyCanvas();
     this.installFreePan();
     onNotesChange(() => this.updateLegendButtons());
+    this.installIndicatorButtons();
     this.chart.setOffsetRightDistance(60);
     applyChartType(this.chart, this.chartStyle().type);
     applyPriceScale(this.chart, this.chartStyle().scale);
@@ -608,6 +613,76 @@ export class App {
     if (this.legendFolded) this.legendTimer = window.setInterval(() => this.applyLegendFold(), 1500);
   }
 
+  /**
+   * TradingView's buttons after each indicator's name in the legend: hide/show, settings, source
+   * (scripts), delete. Hidden indicators are remembered per indicator.
+   */
+  private hiddenIndicators = new Set<string>(JSON.parse(localStorage.getItem('scandle.ind.hidden') ?? '[]') as string[]);
+  private installIndicatorButtons(): void {
+    // Text glyphs (icon_font) draw where they are clicked; the engine's path icons do not line up.
+    const icon = (id: string, code: string, size = 13) => ({
+      id, position: 'middle', type: 'icon_font', size, color: '#8a929e', activeColor: '#e6e8ec',
+      backgroundColor: 'transparent', activeBackgroundColor: 'rgba(128,128,128,0.28)', borderRadius: 3,
+      paddingLeft: 3, paddingRight: 3, paddingTop: 2, paddingBottom: 2, marginLeft: 2, marginRight: 0, marginTop: 0, marginBottom: 0,
+      content: { family: 'system-ui, sans-serif', code },
+    });
+    this.chart.setStyles({
+      indicator: { tooltip: { features: [icon('ind-eye', '◉'), icon('ind-settings', '⚙'), icon('ind-source', '{}', 12), icon('ind-delete', '✕', 12)] } },
+    } as never);
+    this.chart.subscribeAction('onIndicatorTooltipFeatureClick', (data: unknown) => {
+      const d = data as { indicator?: { id: string; name: string }; feature?: { id?: string } };
+      if (d.indicator && d.feature?.id) this.onIndicatorButton(d.indicator.id, d.feature.id);
+    });
+    window.setInterval(() => this.applyHiddenIndicators(), 1500);
+  }
+
+  /** Built-in indicators and scripts on the chart, named as in the legend. */
+  private indicatorList(): Array<{ id: string; name: string; hidden: boolean }> {
+    const out: Array<{ id: string; name: string; hidden: boolean }> = [];
+    for (const ind of this.indicators) out.push({ id: ind.id, name: ind.params.length ? `${ind.name} (${ind.params.join(', ')})` : ind.name, hidden: this.hiddenIndicators.has(ind.id) });
+    for (const ind of this.chart.getIndicators()) {
+      const scriptId = this.scripts?.scriptOfIndicator(ind.id);
+      if (!scriptId) continue;
+      out.push({ id: ind.id, name: this.scripts!.get(scriptId)?.title ?? '스크립트', hidden: this.hiddenIndicators.has(ind.id) });
+    }
+    return out;
+  }
+
+  private applyHiddenIndicators(): void {
+    for (const ind of this.chart.getIndicators()) {
+      const hide = this.hiddenIndicators.has(ind.id);
+      if (ind.visible === hide) this.chart.overrideIndicator({ id: ind.id, visible: !hide } as never);
+    }
+  }
+
+  setIndicatorHidden(id: string, hidden: boolean): void {
+    if (hidden) this.hiddenIndicators.add(id);
+    else this.hiddenIndicators.delete(id);
+    localStorage.setItem('scandle.ind.hidden', JSON.stringify([...this.hiddenIndicators]));
+    this.applyHiddenIndicators();
+    this.objectTree.refresh();
+  }
+
+  /** Removes an indicator from the chart, whether built in or a script. */
+  deleteIndicator(id: string): void {
+    const scriptId = this.scripts?.scriptOfIndicator(id);
+    if (scriptId) this.scripts!.remove(scriptId);
+    else this.removeIndicator(id);
+    this.hiddenIndicators.delete(id);
+    this.indicatorPanel.refresh();
+    this.objectTree.refresh();
+  }
+
+  private onIndicatorButton(indicatorId: string, button: string): void {
+    const scriptId = this.scripts?.scriptOfIndicator(indicatorId) ?? null;
+    if (button === 'ind-eye') this.setIndicatorHidden(indicatorId, !this.hiddenIndicators.has(indicatorId));
+    else if (button === 'ind-settings') this.indicatorPanel.open();
+    else if (button === 'ind-source') {
+      if (scriptId) void this.openScriptEditor(scriptId);
+      else this.toast('내장 지표라 소스 코드가 없습니다. 설정은 톱니바퀴로 바꿉니다.');
+    } else if (button === 'ind-delete') this.deleteIndicator(indicatorId);
+  }
+
   private onLegendFeature(id: string): void {
     if (id === 'notes') {
       const label = this.meta ? displayName(this.meta) : this.layout.symbol;
@@ -752,6 +827,7 @@ export class App {
   }
 
   removeIndicator(id: string): void {
+    queueMicrotask(() => this.objectTree.refresh());
     this.chart.removeIndicator({ id });
     this.indicators = this.indicators.filter((i) => i.id !== id);
     this.persistIndicators();
@@ -2099,6 +2175,7 @@ export class App {
       // Every script on a chart is kept in "내 스크립트", so it can be added again later.
       for (const info of manager.list()) if (!info.error && info.title) saveToLibrary(info.title, info.source);
       this.indicatorPanel.refresh();
+      this.objectTree.refresh();
     });
 
     this.scriptsBtn.addEventListener('click', () => void this.toggleScriptEditor());

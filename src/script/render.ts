@@ -120,7 +120,8 @@ export function scriptIndicator(opts: ScriptIndicatorOptions): Omit<IndicatorCre
       return {
         name: engine.lastError ? `${engine.meta.shortTitle} (error)` : engine.meta.shortTitle,
         calcParamsText: values.length ? `(${values.join(', ')})` : '',
-        features: [],
+        // Undefined: the chart's own legend buttons (hide, settings, source, delete) show.
+        features: undefined as never,
         legends,
       };
     },

@@ -168,6 +168,11 @@ export class ScriptManager {
     });
   }
 
+  /** The script drawn by a chart indicator, if any. */
+  scriptOfIndicator(indicatorId: string): string | null {
+    return this.items.find((i) => i.indicatorId === indicatorId)?.id ?? null;
+  }
+
   list(): ScriptInfo[] {
     return this.items.map((i) => this.info(i));
   }
