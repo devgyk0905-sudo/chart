@@ -6,6 +6,162 @@ export interface ScriptExample {
 
 export const EXAMPLES: readonly ScriptExample[] = [
   {
+    name: 'Kzx | RSI + Div',
+    source: `// Kzx | RSI + Div — K-zax의 원본(Pine v4, MPL 2.0)을 s.candle 스크립트(Pine v5 문법)로 옮긴 것.
+// This source code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// © K-zax
+//@version=5
+indicator("Kzx | RSI + Div")
+
+// INDICATOR INPUT
+rsiLen     = input.int(14, title="RSI Length", minval=1, group="RSI")
+show50Line = input.bool(true, "Show 50 line", group="RSI")
+showEma    = input.bool(true, "Show EMA", group="EMA")
+emaLen     = input.int(7, title="EMA Length", minval=1, group="EMA")
+
+// OVERSELL / OVERBUY LEVEL INPUT
+overbuy     = input.float(70, title="Overbuy", minval=0, maxval=100, group="Overbuy - Oversell")
+oversell    = input.float(30, title="Oversell", minval=0, maxval=100, group="Overbuy - Oversell")
+useFillObOs = input.bool(true, "Fill overbuy / oversell area", group="Overbuy - Oversell")
+useBgObOs   = input.bool(true, "Plot background on overbuy / oversell", group="Overbuy - Oversell")
+
+// DIVERGENCE INPUT
+priceTopBotSource = input.string("close", options=["High / Low", "close"], title="Price top / bot source", group="Input")
+loopback     = input.int(2, minval=1, title="Loopback", group="Divergence")
+confirmation = input.int(2, minval=0, title="Confirmation", group="Divergence")
+topLimit     = input.float(60, title="Top Detection Limit", minval=0, maxval=100, group="Divergence")
+botLimit     = input.float(40, title="Bottom Detection Limit", minval=0, maxval=100, group="Divergence")
+maxLoopback  = input.int(50, minval=1, title="Max Divergence Loopback", group="Divergence")
+showTopBotDiv = input.bool(true, "Highlight Div Top / Bot", group="Divergence")
+
+// COLOR
+rsiLineColor   = input.color(#0b9ebf, title="RSI line")
+rsi50LineColor = input.color(color.gray, title="RSI 50 line")
+emaLineColor   = input.color(color.gray, title="EMA line")
+obOsLineColor  = input.color(color.gray, title="Overbuy / oversell line")
+fillObColor    = input.color(#2caa83, title="Fill overbuy")
+fillOsColor    = input.color(#cc141e, title="Fill oversell")
+bgObColor      = input.color(#2caa83, title="Background overbuy")
+bgOsColor      = input.color(#cc141e, title="Background oversell")
+divLineColor   = input.color(color.yellow, title="Divergence line")
+topColor       = input.color(#2caa83, title="Divergence top")
+botColor       = input.color(#cc141e, title="Divergence bot")
+
+// INDICATOR
+_rsi = ta.rsi(close, rsiLen)
+_ema = ta.ema(_rsi, emaLen)
+
+hline(overbuy, title="Overbuy dot line", color=obOsLineColor, linestyle=hline.style_dotted)
+hline(oversell, title="Oversell dot line", color=obOsLineColor, linestyle=hline.style_dotted)
+hline(50, title="50 dot line", color=color.new(rsi50LineColor, show50Line ? 0 : 100), linestyle=hline.style_dotted)
+
+rsiPlot   = plot(_rsi, "RSI", rsiLineColor)
+upperLine = plot(overbuy, "Overbuy", color.new(color.black, 100))
+lowerLine = plot(oversell, "Oversell", color.new(color.black, 100))
+fill(rsiPlot, upperLine, color=useFillObOs and _rsi > overbuy ? color.new(fillObColor, 50) : na)
+fill(rsiPlot, lowerLine, color=useFillObOs and _rsi < oversell ? color.new(fillOsColor, 50) : na)
+
+bgcolor(useBgObOs and _rsi > overbuy ? color.new(bgObColor, 70) : na, title="Overbuy bg color")
+bgcolor(useBgObOs and _rsi < oversell ? color.new(bgOsColor, 70) : na, title="Oversell bg color")
+
+plot(_ema, "EMA", color.new(emaLineColor, showEma ? 0 : 100))
+
+// TOP / BOT FINDER
+current = nz(_rsi[confirmation])
+
+isTop = true
+isBot = true
+for i = 0 to (loopback + confirmation)
+    if _rsi[i] > current or current < 50
+        isTop := false
+    if _rsi[i] < current or current > 50
+        isBot := false
+
+// IS TOP
+var float top1 = 0.0
+var float top2 = 0.0
+var float top3 = 0.0
+var float priceTop1 = 0.0
+var float priceTop2 = 0.0
+var float priceTop3 = 0.0
+var int top1BarIndex = 0
+var int top2BarIndex = 0
+var int top3BarIndex = 0
+var int masterTopBarIndex = 0
+var float masterTopRsiValue = 0.0
+var float masterTopPriceValue = 0.0
+
+if isTop
+    top3 := top2
+    top2 := top1
+    top1 := current
+    priceTop3 := priceTop2
+    priceTop2 := priceTop1
+    priceTop1 := priceTopBotSource == "close" ? close[confirmation] : high[confirmation]
+    top3BarIndex := top2BarIndex
+    top2BarIndex := top1BarIndex
+    top1BarIndex := bar_index - confirmation
+
+isMasterTop = top3 < top2 and top2 > top1 and top2 > overbuy
+
+if isMasterTop
+    masterTopBarIndex := top2BarIndex
+    masterTopRsiValue := top2
+    masterTopPriceValue := priceTop2
+
+if top1BarIndex - masterTopBarIndex > maxLoopback
+    masterTopBarIndex := 0
+    masterTopRsiValue := 0.0
+    masterTopPriceValue := 0.0
+
+isBearDiv = isTop and not isMasterTop and top1 > topLimit and top1 < masterTopRsiValue and priceTop1 > masterTopPriceValue and top1BarIndex - masterTopBarIndex <= maxLoopback
+
+// 원본의 다이버전스 연결선(line.new)은 아직 s.candle 스크립트가 지원하지 않아 빠졌습니다.
+plotshape(isBearDiv and showTopBotDiv ? current + 10 : na, style=shape.diamond, location=location.absolute, color=topColor, offset=-confirmation, size=size.tiny, title="Div top")
+
+// IS BOT
+var float bot1 = 0.0
+var float bot2 = 0.0
+var float bot3 = 0.0
+var float priceBot1 = 0.0
+var float priceBot2 = 0.0
+var float priceBot3 = 0.0
+var int bot1BarIndex = 0
+var int bot2BarIndex = 0
+var int bot3BarIndex = 0
+var int masterBotBarIndex = 0
+var float masterBotRsiValue = 0.0
+var float masterBotPriceValue = 0.0
+
+if isBot
+    bot3 := bot2
+    bot2 := bot1
+    bot1 := current
+    priceBot3 := priceBot2
+    priceBot2 := priceBot1
+    priceBot1 := priceTopBotSource == "close" ? close[confirmation] : low[confirmation]
+    bot3BarIndex := bot2BarIndex
+    bot2BarIndex := bot1BarIndex
+    bot1BarIndex := bar_index - confirmation
+
+isMasterBot = bot3 > bot2 and bot2 < bot1 and bot2 < oversell
+
+if isMasterBot
+    masterBotBarIndex := bot2BarIndex
+    masterBotRsiValue := bot2
+    masterBotPriceValue := priceBot2
+
+if bot1BarIndex - masterBotBarIndex > maxLoopback
+    masterBotBarIndex := 0
+    masterBotRsiValue := 0.0
+    masterBotPriceValue := 0.0
+
+isBullDiv = isBot and not isMasterBot and bot1 < botLimit and bot1 > masterBotRsiValue and priceBot1 < masterBotPriceValue and bot1BarIndex - masterBotBarIndex <= maxLoopback
+
+plotshape(isBullDiv and showTopBotDiv ? current - 10 : na, style=shape.diamond, location=location.absolute, color=botColor, offset=-confirmation, size=size.tiny, title="Div bot")
+`,
+  },
+  {
     name: '레이디 5중 EMA (20/50/100/200/365)',
     source: `//@version=6
 indicator("레이디 5중 EMA (20/50/100/200/365)", overlay=true)

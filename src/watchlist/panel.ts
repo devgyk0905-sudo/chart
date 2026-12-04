@@ -57,6 +57,65 @@ const newSectionId = () => `s${Date.now().toString(36)}${Math.random().toString(
 const EXPORT_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg>';
 const IMPORT_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg>';
 
+/**
+ * TradingView-style flags: a coloured ribbon on the left edge of a row marks the important symbols.
+ * Click puts the red flag on or takes it off; right-click picks another colour.
+ */
+const FLAG_KEY = 'scandle.wl.flags';
+const FLAG_COLORS = ['#f23645', '#ff9800', '#ffeb3b', '#089981', '#2962ff', '#9c27b0'];
+function readFlags(): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem(FLAG_KEY) ?? '{}') as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+function setFlag(key: string, color: string | null): void {
+  const flags = readFlags();
+  if (color) flags[key] = color;
+  else delete flags[key];
+  try {
+    localStorage.setItem(FLAG_KEY, JSON.stringify(flags));
+  } catch {
+    /* storage full */
+  }
+}
+function flagButton(item: WatchItem): HTMLElement {
+  const key = itemKey(item);
+  const btn = h('button', { class: 'wl-flag', type: 'button', title: '깃발: 클릭으로 달기/떼기, 우클릭으로 색 고르기', 'aria-label': '깃발' });
+  const paint = () => {
+    const c = readFlags()[key];
+    btn.classList.toggle('on', !!c);
+    btn.style.setProperty('--flag', c ?? '#787b86');
+  };
+  paint();
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setFlag(key, readFlags()[key] ? null : FLAG_COLORS[0]);
+    paint();
+  });
+  btn.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    document.querySelector('.wl-flag-menu')?.remove();
+    const menu = h('div', { class: 'wl-flag-menu' },
+      ...FLAG_COLORS.map((c) => h('button', { class: 'wl-flag-pick', style: `background:${c}`, title: c, onclick: () => { setFlag(key, c); paint(); menu.remove(); } })),
+      h('button', { class: 'wl-flag-pick none', title: '떼기', onclick: () => { setFlag(key, null); paint(); menu.remove(); } }, '×'),
+    );
+    menu.style.left = `${e.clientX}px`;
+    menu.style.top = `${e.clientY}px`;
+    document.body.append(menu);
+    const close = (ev: Event) => {
+      if (!menu.contains(ev.target as Node)) {
+        menu.remove();
+        document.removeEventListener('pointerdown', close, true);
+      }
+    };
+    document.addEventListener('pointerdown', close, true);
+  });
+  return btn;
+}
+
 /** The watchlist column on the right of the charts, and its topbar button. */
 export function createWatchlistPanel(options: WatchlistPanelOptions) {
   const { controller } = options;
@@ -155,7 +214,7 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
         dataset: { key: itemKey(item) },
         // The whole row loads the symbol; the name button is the keyboard and screen reader target.
         onclick: (e: MouseEvent) => {
-          if ((e.target as HTMLElement).closest('.wl-x, .wl-grip')) return;
+          if ((e.target as HTMLElement).closest('.wl-x, .wl-grip, .wl-flag')) return;
           loadRow(item);
         },
         onkeydown: (e: KeyboardEvent) => {
@@ -196,6 +255,7 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
     );
     grip.addEventListener('pointerdown', (e) => startDrag(e, row, index));
     attachMemoTip(row, item.source, item.symbol);
+    row.prepend(flagButton(item));
     return { row, last, pct, abs, price: null };
   };
 

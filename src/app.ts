@@ -2022,7 +2022,7 @@ export class App {
   private scripts: ScriptManager | null = null;
   private scriptPanel: ScriptPanel | null = null;
   private scriptPanelLoading: Promise<ScriptPanel> | null = null;
-  private readonly scriptsBtn = h('button', { class: 'tb-btn', title: 'Script editor (Alt+S)' }, h('span', { class: 'tb-icon', html: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14"/></svg>' }), h('span', { class: 'tb-label' }, 'Scripts'));
+  private readonly scriptsBtn = h('button', { class: 'tb-btn', title: '스크립트 편집기 — 지표 직접 작성 (Alt+S)' }, h('span', { class: 'tb-icon', html: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14"/></svg>' }), h('span', { class: 'tb-label' }, '스크립트'));
 
   /**
    * One-time switch to s.candle's own indicator set: the user's 5-line EMA script and RSI divergence

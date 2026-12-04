@@ -359,3 +359,53 @@
   margin-top: 4px;
   font-size: 11px;
 }
+
+/* Flags (TradingView's coloured ribbons) on the left edge of a row */
+.wl-row {
+  position: relative;
+}
+.wl-flag {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 9px;
+  height: 18px;
+  margin-top: -9px;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  background: var(--flag, #787b86);
+  clip-path: polygon(0 0, 100% 0, 55% 50%, 100% 100%, 0 100%);
+  opacity: 0;
+}
+.wl-row:hover .wl-flag {
+  opacity: 0.35;
+}
+.wl-flag.on,
+.wl-row:hover .wl-flag.on {
+  opacity: 1;
+}
+.wl-flag-menu {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 6px;
+  background: var(--panel, #1e222d);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+}
+.wl-flag-pick {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  cursor: pointer;
+  color: #d1d4dc;
+  line-height: 18px;
+}
+.wl-flag-pick.none {
+  background: transparent;
+  border: 1px solid #555;
+}

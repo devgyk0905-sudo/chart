@@ -118,10 +118,10 @@ export function createScriptPanel(opts: ScriptPanelOptions): ScriptPanel {
       { label },
       ...EXAMPLES.flatMap((ex, i) => (/^strategy\(/m.test(ex.source) === strategies ? [h('option', { value: String(i) }, ex.name)] : [])),
     );
-  examples.append(h('option', { value: '' }, 'Examples'), exampleGroup('Indicators', false), exampleGroup('Strategies', true));
+  examples.append(h('option', { value: '' }, '예제'), exampleGroup('Indicators', false), exampleGroup('Strategies', true));
   const status = h('span', { class: 'sp-status muted', 'aria-live': 'polite' });
   const runBtn = h('button', { class: 'btn btn-primary sp-run', title: 'Add to chart (Ctrl+Enter or Cmd+Enter)' }) as HTMLButtonElement;
-  const newBtn = h('button', { class: 'btn sp-new', title: 'Start a new script' }, 'New');
+  const newBtn = h('button', { class: 'btn sp-new', title: '새 스크립트 시작' }, '새 스크립트');
   const closeBtn = h('button', { class: 'icon-btn', title: 'Close editor (Alt+S)', 'aria-label': 'Close editor', html: ICONS.close });
   const message = h('div', { class: 'sp-message', role: 'status' });
   const editorHost = h('div', { class: 'sp-editor' });

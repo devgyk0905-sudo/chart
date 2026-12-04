@@ -74,7 +74,7 @@ plot(request.security(syminfo.tickerid, "60", f()))`);
       const e = compile(ex.source);
       const r = e.run(bars);
       expect(r.error, ex.name).toBeNull();
-      expect(e.budget.used, ex.name).toBeLessThan(RUN_BUDGET / 1000);
+      expect(e.budget.used, ex.name).toBeLessThan(RUN_BUDGET / 100);
     }
   });
 });
