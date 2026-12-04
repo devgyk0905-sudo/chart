@@ -6,6 +6,7 @@ import { DRAWING_TOOLS, defaultFibExtLevels, defaultFibLevels, registerCustomOve
 import { defaultStyle, resolveStyle, saveDefaultStyle, type DrawingStyle } from './chart/drawingStyle';
 import { editDrawingStyle } from './ui/styleEditor';
 import { DrawbarGroups, FavoritesBar } from './ui/drawbarGroups';
+import { EXAMPLES } from './script/examples';
 import { SelectionBar } from './ui/selectionBar';
 import { ObjectTree, TREE_ICONS } from './ui/objectTree';
 import { CHART_TYPE_LABELS, nextChartType, parseChartStyleChange, type ChartStyle } from './chart/chartStyle';
@@ -39,6 +40,9 @@ import { createComparePanel, type ComparePanel } from './compare/panel';
 import { MAX_COMPARE, type CompareSymbol } from './compare/series';
 
 const DRAWINGS_GROUP = 'drawings';
+
+/** Scripts every browser starts with (names from the script examples). */
+const PERSONAL_DEFAULT_SCRIPTS = ['레이디 5중 EMA (20/50/100/200/365)', 'RSI Divergence Indicator'];
 
 /** What a drawing keeps in its overlay's extendData. */
 interface DrawingExt {
@@ -225,6 +229,7 @@ export class App {
   ) {
     this.store = new LayoutStore(storage);
     this.layout = this.store.loadLayout();
+    if (!shared) this.applyPersonalDefaults();
     this.symbolSearch = createSymbolSearch({
       storage,
       currentSource: () => this.layout.source,
@@ -1306,6 +1311,30 @@ export class App {
   private scriptPanel: ScriptPanel | null = null;
   private scriptPanelLoading: Promise<ScriptPanel> | null = null;
   private readonly scriptsBtn = h('button', { class: 'tb-btn', title: 'Script editor (Alt+S)' }, h('span', { class: 'tb-icon', html: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14"/></svg>' }), h('span', { class: 'tb-label' }, 'Scripts'));
+
+  /**
+   * One-time switch to s.candle's own indicator set: the user's 5-line EMA script and RSI divergence
+   * replace the stock EMA(20, 50, 200). Runs once per browser, so later changes the user makes stay.
+   */
+  private applyPersonalDefaults(): void {
+    const FLAG = 'scandle.defaults.v1';
+    try {
+      if (this.storage.getItem(FLAG) === '1') return;
+    } catch {
+      return;
+    }
+    const wanted = PERSONAL_DEFAULT_SCRIPTS.map((name, i) => ({ id: `default-${i + 1}`, source: EXAMPLES.find((e) => e.name === name)?.source ?? '' })).filter((r) => r.source);
+    const scripts = [...(this.layout.scripts ?? [])];
+    for (const w of wanted) if (!scripts.some((r) => r.source === w.source)) scripts.push({ ...w, inputs: {} });
+    const indicators = this.layout.indicators.filter((i) => !(i.name === 'EMA' && i.params.join(',') === '20,50,200'));
+    this.layout = { ...this.layout, indicators, scripts };
+    this.store.saveLayout(this.layout);
+    try {
+      this.storage.setItem(FLAG, '1');
+    } catch {
+      /* storage unavailable: runs again next time, which changes nothing */
+    }
+  }
 
   /** Sets up user scripts: restores saved ones, adds the toolbar button and the automation API. */
   private initScripts(): void {

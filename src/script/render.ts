@@ -570,6 +570,12 @@ function drawShapes(v: View, engine: ScriptEngine, s: ShapeOutput, overlay: bool
         above = true;
         y = v.y(value);
     }
+    if (s.char === null && (s.style === 'labelup' || s.style === 'labeldown')) {
+      // TradingView-style label: a filled box with the text, its pointer touching the value.
+      const tc = (s.textColors.length > 0 ? s.textColors[i] : s.textColor) ?? '#ffffff';
+      drawLabel(ctx, s.style === 'labelup', x, y, s.text ?? '', color, tc);
+      continue;
+    }
     if (s.char !== null) {
       ctx.fillStyle = color;
       ctx.font = `${Math.round(size * 1.3)}px sans-serif`;
@@ -592,6 +598,42 @@ function drawShapes(v: View, engine: ScriptEngine, s: ShapeOutput, overlay: bool
       });
     }
   }
+}
+
+function drawLabel(ctx: CanvasRenderingContext2D, up: boolean, x: number, y: number, text: string, color: string, textColor: string): void {
+  const lines = text.trim() ? text.trim().split('\n') : [''];
+  ctx.font = '600 11px sans-serif';
+  const w = Math.max(14, ...lines.map((l) => ctx.measureText(l).width)) + 12;
+  const h = lines.length * 13 + 6;
+  const tip = 5;
+  const top = up ? y + tip : y - tip - h;
+  const left = x - w / 2;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  if (up) {
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + tip, y + tip);
+    ctx.lineTo(x - tip, y + tip);
+  } else {
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + tip, y - tip);
+    ctx.lineTo(x - tip, y - tip);
+  }
+  ctx.closePath();
+  ctx.fill();
+  const r = 3;
+  ctx.beginPath();
+  ctx.moveTo(left + r, top);
+  ctx.arcTo(left + w, top, left + w, top + h, r);
+  ctx.arcTo(left + w, top + h, left, top + h, r);
+  ctx.arcTo(left, top + h, left, top, r);
+  ctx.arcTo(left, top, left + w, top, r);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = textColor;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  lines.forEach((line, k) => ctx.fillText(line, x, top + 4 + k * 13));
 }
 
 function drawShape(ctx: CanvasRenderingContext2D, style: ShapeOutput['style'], x: number, y: number, size: number, color: string): void {
