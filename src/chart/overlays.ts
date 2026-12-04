@@ -222,6 +222,43 @@ function elliottWave(name: string, labels: readonly string[]) {
 
 let registered = false;
 
+/** The drawing the user has selected; finished channels show their drag handles only then. */
+let selectedOverlayId: string | null = null;
+export function setSelectedOverlay(id: string | null): void {
+  selectedOverlayId = id;
+}
+
+const channelDrag = new Map<string, { a: Coordinate; b: Coordinate; dy: number }>();
+
+function lineYAt(a: Coordinate, b: Coordinate, x: number): number {
+  return a.x === b.x ? a.y : a.y + ((b.y - a.y) / (b.x - a.x)) * (x - a.x);
+}
+
+function toPixels(chart: { convertToPixel: (p: never, f: never) => unknown }, points: ReadonlyArray<unknown>): Coordinate[] {
+  const px = chart.convertToPixel(points as never, { paneId: 'candle_pane' } as never);
+  return (Array.isArray(px) ? px : [px]) as Coordinate[];
+}
+
+/**
+ * TradingView's channel handles: circles at both ends of each line and a square in the middle.
+ * A circle turns the channel around the other end (both lines stay parallel); a square moves
+ * only its own line, which changes the width.
+ */
+function channelHandles(a: Coordinate, b: Coordinate, dy: number): OverlayFigure[] {
+  const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  const style = { style: 'stroke_fill' as const, color: '#131722', borderColor: '#2962ff', borderSize: 1.5 };
+  const circle = (key: string, c: Coordinate): OverlayFigure => ({ key, type: 'circle', attrs: { x: c.x, y: c.y, r: 5 }, styles: style });
+  const square = (key: string, c: Coordinate): OverlayFigure => ({ key, type: 'rect', attrs: { x: c.x - 5, y: c.y - 5, width: 10, height: 10 }, styles: { ...style, borderRadius: 2 } });
+  return [
+    circle('ch_a0', a),
+    square('ch_am', mid),
+    circle('ch_a1', b),
+    circle('ch_b0', { x: a.x, y: a.y + dy }),
+    square('ch_bm', { x: mid.x, y: mid.y + dy }),
+    circle('ch_b1', { x: b.x, y: b.y + dy }),
+  ];
+}
+
 /** Registers drawing overlays that the chart engine does not ship. Safe to call more than once. */
 export function registerCustomOverlays(): void {
   if (registered) return;
@@ -334,7 +371,8 @@ export function registerCustomOverlays(): void {
   registerOverlay({
     name: 'parallelStraightLine',
     totalStep: 4,
-    needDefaultPointFigure: true,
+    // Finished channels draw TradingView's six handles themselves (see channelHandles).
+    needDefaultPointFigure: false,
     needDefaultXAxisFigure: true,
     needDefaultYAxisFigure: true,
     createPointFigures: ({ coordinates, overlay, bounding }): OverlayFigure[] => {
@@ -361,7 +399,43 @@ export function registerCustomOverlays(): void {
           styles: { ...ls, style: 'dashed', dashedValue: [4, 4], size: 1 },
         });
       }
+      const drawing = (overlay as { currentStep?: number }).currentStep !== undefined && (overlay as { currentStep?: number }).currentStep !== -1;
+      if (drawing || selectedOverlayId === overlay.id) figures.push(...channelHandles(a, b, dy));
       return figures;
+    },
+    onPressedMoveStart: (e) => {
+      const [a, b, c] = toPixels(e.chart, e.overlay.points);
+      if (!a || !b || !c) return false;
+      channelDrag.set(e.overlay.id, { a, b, dy: c.y - lineYAt(a, b, c.x) });
+      return false;
+    },
+    onPressedMoving: (e) => {
+      const key = (e.figure as { key?: string } | undefined)?.key ?? '';
+      const start = channelDrag.get(e.overlay.id);
+      if (!start || !key.startsWith('ch_')) return false;
+      let { a, b, dy } = start;
+      const m = { x: e.x ?? 0, y: e.y ?? 0 };
+      switch (key) {
+        case 'ch_a0': a = m; break;
+        case 'ch_a1': b = m; break;
+        case 'ch_b0': a = { x: m.x, y: m.y - dy }; break;
+        case 'ch_b1': b = { x: m.x, y: m.y - dy }; break;
+        case 'ch_am': {
+          // Moves the first line up or down; the second line stays put.
+          const d = m.y - (a.y + b.y) / 2;
+          a = { x: a.x, y: a.y + d };
+          b = { x: b.x, y: b.y + d };
+          dy -= d;
+          break;
+        }
+        case 'ch_bm': dy = m.y - (a.y + b.y) / 2; break;
+      }
+      const pts = e.chart.convertFromPixel([a, b, { x: a.x, y: a.y + dy }], { paneId: 'candle_pane' });
+      const list = Array.isArray(pts) ? pts : [pts];
+      if (list.length === 3 && list.every((pt) => typeof pt.timestamp === 'number' && typeof pt.value === 'number')) {
+        e.chart.overrideOverlay({ id: e.overlay.id, points: list as never });
+      }
+      return false;
     },
   });
 

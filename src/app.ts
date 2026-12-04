@@ -2,7 +2,7 @@ import { init, type Chart, type DeepPartial, type Overlay, type OverlayEvent, ty
 import { APP } from './config';
 import { createDataLoader } from './chart/loader';
 import { getIndicatorDef, registerCustomIndicators } from './chart/indicators';
-import { DRAWING_TOOLS, defaultFibExtLevels, defaultFibLevels, defaultFibLog, saveDefaultFibLog, registerCustomOverlays, saveDefaultFibExtLevels, saveDefaultFibLevels } from './chart/overlays';
+import { DRAWING_TOOLS, defaultFibExtLevels, defaultFibLevels, defaultFibLog, saveDefaultFibLog, registerCustomOverlays, saveDefaultFibExtLevels, saveDefaultFibLevels, setSelectedOverlay } from './chart/overlays';
 import { defaultStyle, resolveStyle, saveDefaultStyle, type DrawingStyle } from './chart/drawingStyle';
 import { editDrawingStyle } from './ui/styleEditor';
 import { DrawbarGroups, FavoritesBar } from './ui/drawbarGroups';
@@ -188,11 +188,7 @@ export class App {
     exportAll: () => this.exportDrawings(),
     edit: (id) => void this.editDrawing(id),
     importAll: () => this.importDrawings(),
-    select: (id) => {
-      const o = this.chart.getOverlays({ id })[0];
-      const t = o?.points[0]?.timestamp;
-      if (typeof t === 'number') this.chart.scrollToTimestamp(t, 200);
-    },
+    select: (id) => this.focusDrawing(id),
   });
   private magnet = false;
   private restoringDrawings = false;
@@ -653,17 +649,51 @@ export class App {
         setTimeout(() => this.saveDrawings(), 0);
       },
       onSelected: (e: OverlayEvent<unknown>) => {
+        setSelectedOverlay(e.overlay.id);
         this.selectedDrawing = e.overlay.id;
         this.updateDrawbar();
       },
       onDeselected: (e: OverlayEvent<unknown>) => {
-        if (this.selectedDrawing === e.overlay.id) this.selectedDrawing = null;
+        if (this.selectedDrawing === e.overlay.id) {
+          this.selectedDrawing = null;
+          setSelectedOverlay(null);
+        }
         this.updateDrawbar();
       },
       onDoubleClick: (e: OverlayEvent<unknown>) => {
         void this.editDrawing(e.overlay.id);
       },
     };
+  }
+
+  /**
+   * Object tree click: centres the drawing on screen and selects it, so its points can be
+   * dragged right away (KLineChart only offers selection by clicking the drawing itself).
+   */
+  private focusDrawing(id: string): void {
+    const o = this.chart.getOverlays({ id })[0];
+    if (!o) return;
+    const times = o.points.map((p) => p.timestamp).filter((t): t is number => typeof t === 'number');
+    if (times.length > 0) {
+      const mid = (Math.min(...times) + Math.max(...times)) / 2;
+      const bars = this.chart.getDataList();
+      // Snap to a loaded bar so the scroll lands exactly; fall back to the raw time.
+      const bar = bars.reduce<number | null>((best, b) => (best === null || Math.abs(b.timestamp - mid) < Math.abs(best - mid) ? b.timestamp : best), null);
+      const target = bar ?? mid;
+      this.chart.scrollToTimestamp(target, 0);
+      const px = this.chart.convertToPixel([{ timestamp: target, value: 0 }], { paneId: 'candle_pane' });
+      const x = (Array.isArray(px) ? px[0] : px)?.x;
+      const width = this.chart.getSize('candle_pane', 'main')?.width ?? this.chart.getSize('candle_pane')?.width;
+      if (typeof x === 'number' && typeof width === 'number') this.chart.scrollByDistance(width / 2 - x, 200);
+    }
+    if (!o.visible) return;
+    const store = (this.chart as unknown as { getChartStore?: () => { setClickOverlayInfo: (...a: unknown[]) => void } }).getChartStore?.();
+    if (!store) return;
+    store.setClickOverlayInfo(
+      { paneId: 'candle_pane', overlay: o, figureType: 'none', figureIndex: -1, figure: null },
+      (sel: Overlay) => sel.onSelected?.({ overlay: sel, chart: this.chart } as never),
+      (des: Overlay) => des.onDeselected?.({ overlay: des, chart: this.chart } as never),
+    );
   }
 
   startTool(overlayName: string): void {

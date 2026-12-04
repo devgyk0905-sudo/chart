@@ -35,6 +35,8 @@ export class SelectionBar {
   private id: string | null = null;
   private frame = 0;
   private palette: HTMLElement | null = null;
+  /** Where the user dragged the bar to (relative to the chart); null follows the drawing. */
+  private pinned: { x: number; y: number } | null = loadPinned();
 
   constructor(private readonly host: SelectionHost) {
     this.el = h('div', { class: 'sel-bar', role: 'toolbar', 'aria-label': '선택한 드로잉', hidden: true });
@@ -71,6 +73,19 @@ export class SelectionBar {
     const caps = styleCaps(info.name);
     const st = info.style;
     const parts: HTMLElement[] = [];
+    const grip = h('button', {
+      class: `sel-btn sel-grip${this.pinned ? ' on' : ''}`,
+      title: this.pinned ? '끌어서 옮기기 · 더블클릭하면 다시 드로잉을 따라감' : '끌어서 옮기기',
+      'aria-label': '도구 막대 옮기기',
+      html: '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>',
+    });
+    grip.addEventListener('pointerdown', (e) => this.startDrag(e));
+    grip.addEventListener('dblclick', () => {
+      this.pinned = null;
+      savePinned(null);
+      this.render();
+    });
+    parts.push(grip);
     if (caps.line || caps.text || caps.degree) {
       parts.push(this.swatchButton('선 색상', st.color ?? '#2962ff', (c) => this.host.setStyle(id, { color: c })));
     }
@@ -144,8 +159,42 @@ export class SelectionBar {
     this.palette = null;
   }
 
+  private startDrag(e: PointerEvent): void {
+    const parent = this.el.parentElement;
+    if (!parent) return;
+    e.preventDefault();
+    const box = this.el.getBoundingClientRect();
+    const host = parent.getBoundingClientRect();
+    const dx = e.clientX - box.left;
+    const dy = e.clientY - box.top;
+    const move = (ev: PointerEvent) => {
+      this.pinned = this.clamp(ev.clientX - host.left - dx, ev.clientY - host.top - dy);
+      this.place();
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      if (this.pinned) savePinned(this.pinned);
+      this.render();
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  }
+
+  private clamp(x: number, y: number): { x: number; y: number } {
+    const parent = this.el.parentElement;
+    const maxX = parent ? parent.clientWidth - this.el.offsetWidth - 4 : x;
+    const maxY = parent ? parent.clientHeight - this.el.offsetHeight - 4 : y;
+    return { x: Math.max(4, Math.min(x, maxX)), y: Math.max(4, Math.min(y, maxY)) };
+  }
+
   private place(): void {
     if (!this.id) return;
+    if (this.pinned) {
+      const p = this.clamp(this.pinned.x, this.pinned.y);
+      this.el.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px)`;
+      return;
+    }
     const a = this.host.anchor(this.id);
     const parent = this.el.parentElement;
     if (!a || !parent) return;
@@ -153,5 +202,23 @@ export class SelectionBar {
     const x = Math.max(4, Math.min(a.x - w / 2, parent.clientWidth - w - 70));
     const y = Math.max(4, a.y - this.el.offsetHeight - 18);
     this.el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+  }
+}
+
+const PIN_KEY = 'scandle.selbar.pos';
+function loadPinned(): { x: number; y: number } | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(PIN_KEY) ?? 'null') as { x?: unknown; y?: unknown } | null;
+    return v && typeof v.x === 'number' && typeof v.y === 'number' ? { x: v.x, y: v.y } : null;
+  } catch {
+    return null;
+  }
+}
+function savePinned(p: { x: number; y: number } | null): void {
+  try {
+    if (p) localStorage.setItem(PIN_KEY, JSON.stringify(p));
+    else localStorage.removeItem(PIN_KEY);
+  } catch {
+    /* storage blocked */
   }
 }

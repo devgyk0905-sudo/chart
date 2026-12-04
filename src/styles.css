@@ -1518,6 +1518,16 @@ kbd {
 .sel-bar[hidden] {
   display: none;
 }
+.sel-grip {
+  min-width: 20px;
+  padding: 0 2px;
+  cursor: grab;
+  touch-action: none;
+  color: var(--muted);
+}
+.sel-grip:active {
+  cursor: grabbing;
+}
 .sel-btn {
   display: flex;
   align-items: center;
