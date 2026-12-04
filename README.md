@@ -1,5 +1,21 @@
 > **s.candle** — 개인용 수정판입니다. 원본: [Kernel-Hunter/kandle](https://github.com/Kernel-Hunter/kandle) (MIT 라이선스). 추가한 기능: 엘리어트 파동 5종, 평행 채널·추세선 스타일, 추세 기반 피보나치 확장, 헤드 앤 숄더, 원·화살표, 매수·매도 포지션, 오브젝트 트리(폴더), 즐겨찾기·선택 툴바, 드로잉 설정 창(좌표·표시 주기·템플릿), 실행 취소, 드로잉 백업, 관심종목 섹션, 오른쪽 사이드 패널, RSI 다이버전스·5중 EMA 스크립트.
 
+## 내 것으로 배포하기 (친구용 안내)
+
+이 저장소는 화면과 기능만 담은 틀입니다. 키·드로잉·관심종목은 들어 있지 않으며, 각자 자기 GitHub·Vercel·API 키로 따로 띄웁니다.
+
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fdevgyk0905-sudo%2Fchart&project-name=s-candle&repository-name=s-candle&env=SCANDLE_PASSCODE&envDescription=%EB%82%B4%20%EC%84%9C%EB%B2%84(%ED%95%9C%ED%88%AC%20%EC%A4%91%EA%B3%84%C2%B7%ED%81%B4%EB%9D%BC%EC%9A%B0%EB%93%9C%20%EB%8F%99%EA%B8%B0%ED%99%94)%EB%A5%BC%20%EC%93%B8%20%EB%95%8C%20%EB%84%A3%EB%8A%94%20%EC%A0%91%EC%86%8D%20%EB%B9%84%EB%B0%80%EB%B2%88%ED%98%B8)
+
+1. **GitHub·Vercel 계정**을 만들고, 위 버튼을 누릅니다. 내 GitHub에 저장소가 복사되고 Vercel에 배포됩니다.
+   - 버튼 대신 이 저장소를 Fork한 뒤 Vercel에서 Add New → Project로 가져와도 됩니다.
+2. 배포 중 `SCANDLE_PASSCODE`를 묻습니다. 나만 아는 비밀번호를 정해 넣습니다.
+3. **(선택) 한국투자증권 국내·미국 주식:** 한국투자증권 Open API에서 앱 키를 발급받아, Vercel 프로젝트 → Settings → Environment Variables에 `KIS_APP_KEY`, `KIS_APP_SECRET`을 넣고 Redeploy합니다. 앱의 데이터 소스 창에서 한투를 고르고 2번의 비밀번호를 넣습니다.
+4. **(선택) 클라우드 동기화(여러 기기에서 같은 차트):** Vercel 프로젝트 → Storage → Upstash Redis를 만들어 이 프로젝트에 Connect하고 Redeploy합니다. 앱 상단 ☁ 버튼에서 같은 비밀번호로 켭니다.
+5. **(선택) Twelve Data(원자재·외환 등):** twelvedata.com에서 무료 키를 받아 앱의 데이터 소스 창에 넣습니다.
+
+주의: 키는 반드시 Vercel 환경 변수나 앱 안에만 넣고, 코드나 GitHub에는 올리지 마세요(Fork한 저장소는 공개입니다). 바이낸스·바이비트 코인 차트는 키 없이 바로 됩니다.
+
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/banner-dark.png">
   <img alt="Kandle: free, open source charts in your browser that your AI agent can read and draw on" src="docs/readme/banner-light.png">
