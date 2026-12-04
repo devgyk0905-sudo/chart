@@ -27,6 +27,8 @@ export interface WatchlistPanelOptions {
   /** Opens symbol search; the pick is added to the watchlist. */
   search: () => void;
   sourceName: (id: string) => string;
+  /** Name shown instead of the code (Korean stocks), with the line under it. */
+  label?: (item: { source: string; symbol: string }) => { name: string; sub: string } | null;
   /** Tick size of a symbol when its source's symbol list is cached. */
   precision: (item: WatchItem) => number | undefined;
   toast: (message: string, kind?: 'info' | 'error') => void;
@@ -149,8 +151,8 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
           type: 'button',
           title: `Open ${item.symbol}. Alt+Up and Alt+Down move it, Delete removes it.`,
         },
-        h('span', { class: 'wl-sym' }, item.symbol),
-        h('span', { class: 'wl-src muted' }, options.sourceName(item.source)),
+        h('span', { class: 'wl-sym' }, options.label?.(item)?.name ?? item.symbol),
+        h('span', { class: 'wl-src muted' }, options.label?.(item)?.sub ?? options.sourceName(item.source)),
       ),
       last,
       h('span', { class: 'wl-chg' }, pct, abs),
@@ -360,7 +362,7 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
     const dir = direction(change?.change ?? null);
     const basis = q.basis === '24h' ? '24시간 대비' : q.basis === 'prev_close' ? '전일 종가 대비' : q.basis === 'prev_bar' ? '직전 봉 대비' : '';
     detail.replaceChildren(
-      h('div', { class: 'wl-d-head' }, h('span', { class: 'wl-d-sym' }, item.symbol), h('span', { class: 'wl-d-src muted' }, options.sourceName(item.source))),
+      h('div', { class: 'wl-d-head' }, h('span', { class: 'wl-d-sym' }, options.label?.(item)?.name ?? item.symbol), h('span', { class: 'wl-d-src muted' }, options.label?.(item)?.sub ?? options.sourceName(item.source))),
       h('div', { class: 'wl-d-price' }, q.price === null ? '—' : formatPrice(q.price, precision)),
       h(
         'div',

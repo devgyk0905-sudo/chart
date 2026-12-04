@@ -21,11 +21,44 @@ interface Listing {
 /** Index codes are four digits (0001 KOSPI); stock and ETF codes are six characters. */
 export const isKisIndex = (symbol: string) => /^\d{4}$/.test(symbol);
 
+const NAMES_KEY = 'scandle.kis.names';
+let names: Record<string, string> | null = null;
+function nameStore(): Record<string, string> {
+  if (names) return names;
+  try {
+    names = JSON.parse(localStorage.getItem(NAMES_KEY) ?? '{}') ?? {};
+  } catch {
+    names = {};
+  }
+  return names!;
+}
+function rememberName(code: string, name: string): void {
+  const store = nameStore();
+  if (!name || store[code] === name) return;
+  store[code] = name;
+  try {
+    localStorage.setItem(NAMES_KEY, JSON.stringify(store));
+  } catch {
+    /* storage full or blocked: names just stay codes */
+  }
+}
+
+/** Korean name of a KIS code seen before (search, chart), e.g. 005930 → 삼성전자. */
+export function kisName(code: string): string | undefined {
+  return nameStore()[code];
+}
+
+/** Market label shown next to a KIS code: 코스피, 코스닥 or KRX 지수. */
+export function kisMarketLabel(meta: SymbolMeta): string {
+  return meta.exchange === 'KOSDAQ' ? '코스닥' : meta.exchange === 'KOSPI' ? '코스피' : (meta.exchange ?? 'KRX');
+}
+
 export function kisMeta(l: Listing): SymbolMeta {
   const index = l.group === 'IX' || isKisIndex(l.code);
+  rememberName(l.code, l.name);
   return {
     symbol: l.code,
-    base: l.code,
+    base: l.name || l.code,
     quote: 'KRW',
     name: l.name,
     exchange: index ? 'KRX 지수' : l.market,

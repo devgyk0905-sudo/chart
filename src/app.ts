@@ -28,6 +28,7 @@ import { createChartStyleControl } from './ui/chartStyleMenu';
 import { createTopbarFit, type TopbarFit } from './ui/topbarFit';
 import { createFeatures, type Features } from './features';
 import { displayName } from './data/search';
+import { kisMarketLabel } from './data/kis';
 import { keyStore } from './data/keys';
 import { createDataSourcesButton } from './ui/dataSources';
 import { ScriptManager, scriptApi } from './script/manager';
@@ -495,8 +496,11 @@ export class App {
     this.el.symbolBtn.replaceChildren(
       h('span', { html: ICONS.search, class: 'symbol-icon' }),
       h('span', { class: 'symbol-name' }, this.meta ? displayName(this.meta) : this.layout.symbol),
-      h('span', { class: 'symbol-source muted' }, source.name),
+      h('span', { class: 'symbol-source muted' }, source.id === 'kis' && this.meta ? `${this.layout.symbol} · ${kisMarketLabel(this.meta)}` : source.name),
     );
+    // Legend title: the name for Korean stocks and the Korean timeframe label (KLineChart would print 1W).
+    const title = source.id === 'kis' && this.meta ? `${displayName(this.meta)} ${this.layout.symbol}` : this.layout.symbol;
+    this.chart.setStyles({ candle: { tooltip: { title: { template: `${title.replace(/[{}]/g, '')} · ${getTimeframe(this.layout.timeframe)?.label ?? ''}` } } } });
     const allowed = this.allowedTimeframes();
     this.el.timeframes.querySelectorAll<HTMLButtonElement>('[data-tf]').forEach((b) => {
       const on = b.dataset.tf === this.layout.timeframe;

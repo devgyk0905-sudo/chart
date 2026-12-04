@@ -1,3 +1,4 @@
+import { kisName } from '../data/kis';
 import { csvStore } from '../data/csv';
 import { keyStore } from '../data/keys';
 import type { KrakenSource } from '../data/kraken';
@@ -57,6 +58,10 @@ export function createWatchlist(deps: WatchlistDeps) {
     },
     search: () => search.open(),
     sourceName: (id) => source(id)?.name ?? id,
+    label: (item) => {
+      const name = item.source === 'kis' ? kisName(item.symbol) : undefined;
+      return name ? { name, sub: `${item.symbol} · KRX` } : null;
+    },
     precision: (item) => {
       const s = source(item.source);
       return s ? cachedSymbols(s, deps.storage)?.find((m) => m.symbol === item.symbol)?.pricePrecision : undefined;
