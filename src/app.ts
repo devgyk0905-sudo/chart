@@ -231,7 +231,10 @@ export class App {
   ) {
     this.store = new LayoutStore(storage);
     this.layout = this.store.loadLayout();
-    if (!shared) this.applyPersonalDefaults();
+    if (!shared) {
+      this.applyPersonalDefaults();
+      this.moveUsDrawingsToKis();
+    }
     this.symbolSearch = createSymbolSearch({
       storage,
       currentSource: () => this.layout.source,
@@ -1506,6 +1509,35 @@ export class App {
    * One-time switch to s.candle's own indicator set: the user's 5-line EMA script and RSI divergence
    * replace the stock EMA(20, 50, 200). Runs once per browser, so later changes the user makes stay.
    */
+  /**
+   * US stocks and the dollar-won rate now come from 한국투자증권. Drawings imported from
+   * TradingView were filed under Twelve Data; copy them to the KIS symbol once (only where that
+   * symbol has none yet). The Twelve Data copies stay.
+   */
+  private moveUsDrawingsToKis(): void {
+    const FLAG = 'scandle.kis-us.v1';
+    try {
+      if (this.storage.getItem(FLAG) === '1') return;
+      const keys: string[] = [];
+      for (let i = 0; i < (this.storage as Storage).length; i++) {
+        const k = (this.storage as Storage).key?.(i);
+        if (k) keys.push(k);
+      }
+      for (const k of keys) {
+        const m = /^[^:]+:drawings:twelvedata:(.+)$/.exec(k);
+        if (!m) continue;
+        const from = m[1];
+        const to = from === 'USD/KRW' ? 'USDKRW' : /^[A-Z][A-Z.]{0,9}$/.test(from) ? from : null;
+        if (!to || this.store.loadDrawings('kis', to).length > 0) continue;
+        this.store.saveDrawings('kis', to, this.store.loadDrawings('twelvedata', from));
+        this.store.saveFolders('kis', to, this.store.loadFolders('twelvedata', from));
+      }
+      this.storage.setItem(FLAG, '1');
+    } catch {
+      /* storage blocked: nothing to move */
+    }
+  }
+
   private applyPersonalDefaults(): void {
     const FLAG = 'scandle.defaults.v1';
     try {

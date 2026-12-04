@@ -124,49 +124,24 @@ function group(bars: Bar[], keyOf: (t: number) => number): Bar[] {
 
 const PERIOD: Record<string, string> = { '1D': 'D', '1W': 'W', '1M': 'M', '6M': 'M', '1Y': 'Y' };
 
-async function periodBars(code: string, tf: string, before: number, limit: number, index: boolean): Promise<Bar[]> {
-  const period = PERIOD[tf];
+/** One page of daily-or-longer rows, newest first, already parsed. `next` is the date to ask for next (older). */
+type Page = { bars: Bar[]; next: string | null };
+
+const dateUtc = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8));
+
+/**
+ * Daily and longer bars. Each bar is stamped at 00:00 UTC of its date, like the crypto sources, so
+ * the app's calendar buckets (weeks from Monday, months from the 1st) line up.
+ */
+async function periodBars(tf: string, before: number, limit: number, page: (end: string) => Promise<Page>): Promise<Bar[]> {
   const want = tf === '6M' ? limit * 6 : limit;
-  let end = ymd(before - 1);
+  let end: string | null = ymd(Math.min(before - 1, Date.now()));
   const all: Bar[] = [];
-  for (let i = 0; i < 12 && all.length < want; i++) {
-    const start = '19800101';
-    const json = index
-      ? await kis('/uapi/domestic-stock/v1/quotations/inquire-daily-indexchartprice', 'FHKUP03500100', {
-          FID_COND_MRKT_DIV_CODE: 'U',
-          FID_INPUT_ISCD: code,
-          FID_INPUT_DATE_1: start,
-          FID_INPUT_DATE_2: end,
-          FID_PERIOD_DIV_CODE: period,
-        })
-      : await kis('/uapi/domestic-stock/v1/quotations/inquire-daily-itemchartprice', 'FHKST03010100', {
-          FID_COND_MRKT_DIV_CODE: 'J',
-          FID_INPUT_ISCD: code,
-          FID_INPUT_DATE_1: start,
-          FID_INPUT_DATE_2: end,
-          FID_PERIOD_DIV_CODE: period,
-          FID_ORG_ADJ_PRC: '0',
-        });
-    const rows: any[] = (json.output2 ?? []).filter((r: any) => r && r.stck_bsop_date);
-    if (rows.length === 0) break;
-    for (const r of rows) {
-      const open = num(r.stck_oprc ?? r.bstp_nmix_oprc);
-      const close = num(r.stck_clpr ?? r.bstp_nmix_prpr);
-      if (!close) continue;
-      // Daily and longer bars are stamped at 00:00 UTC of their date, like the crypto sources, so the app's
-      // calendar bucketing (days, weeks from Monday, months) lines up.
-      all.push({
-        time: Date.UTC(+r.stck_bsop_date.slice(0, 4), +r.stck_bsop_date.slice(4, 6) - 1, +r.stck_bsop_date.slice(6, 8)),
-        open: open || close,
-        high: num(r.stck_hgpr ?? r.bstp_nmix_hgpr) || close,
-        low: num(r.stck_lwpr ?? r.bstp_nmix_lwpr) || close,
-        close,
-        volume: num(r.acml_vol),
-      });
-    }
-    const oldest = rows[rows.length - 1].stck_bsop_date as string;
-    end = ymd(kstTime(oldest) - 1);
-    if (rows.length < 50) break;
+  for (let i = 0; i < 12 && end && all.length < want; i++) {
+    const res = await page(end);
+    if (res.bars.length === 0) break;
+    all.push(...res.bars);
+    end = res.next;
   }
   let bars = all.sort((a, b) => a.time - b.time).filter((b, i, arr) => i === 0 || b.time !== arr[i - 1].time);
   // KIS dates weekly bars by their first trading day and monthly bars by the first or last; snap them
@@ -178,6 +153,129 @@ async function periodBars(code: string, tf: string, before: number, limit: numbe
     bars = group(bars, (t) => { const d = new Date(t); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() < 6 ? 0 : 6, 1); });
   }
   return bars.filter((b) => b.time < before).slice(-limit);
+}
+
+const olderThan = (rows: Array<{ time: number }>, minRows: number): string | null =>
+  rows.length < minRows ? null : ymd(Math.min(...rows.map((r) => r.time)) - KST - 1);
+
+/** Korean stocks (J) and indexes (U): date range ending at `end`, up to 100 rows. */
+function domesticPage(code: string, tf: string, index: boolean) {
+  return async (end: string): Promise<Page> => {
+    const params = {
+      FID_COND_MRKT_DIV_CODE: index ? 'U' : 'J',
+      FID_INPUT_ISCD: code,
+      FID_INPUT_DATE_1: '19800101',
+      FID_INPUT_DATE_2: end,
+      FID_PERIOD_DIV_CODE: PERIOD[tf],
+      ...(index ? {} : { FID_ORG_ADJ_PRC: '0' }),
+    };
+    const json = index
+      ? await kis('/uapi/domestic-stock/v1/quotations/inquire-daily-indexchartprice', 'FHKUP03500100', params)
+      : await kis('/uapi/domestic-stock/v1/quotations/inquire-daily-itemchartprice', 'FHKST03010100', params);
+    const bars: Bar[] = [];
+    for (const r of (json.output2 ?? []) as any[]) {
+      if (!r?.stck_bsop_date) continue;
+      const close = num(r.stck_clpr ?? r.bstp_nmix_prpr);
+      if (!close) continue;
+      const open = num(r.stck_oprc ?? r.bstp_nmix_oprc);
+      bars.push({
+        time: dateUtc(r.stck_bsop_date),
+        open: open || close,
+        high: num(r.stck_hgpr ?? r.bstp_nmix_hgpr) || close,
+        low: num(r.stck_lwpr ?? r.bstp_nmix_lwpr) || close,
+        close,
+        volume: num(r.acml_vol),
+      });
+    }
+    return { bars, next: olderThan(bars, 40) };
+  };
+}
+
+/**
+ * Overseas indexes (N: COMP, SPX, .DJI, NDX) and exchange rates (X: FX@KRW) through
+ * inquire-daily-chartprice (FHKST03030100).
+ */
+export const OVERSEAS: Record<string, { market: 'N' | 'X'; code: string; name: string }> = {
+  COMP: { market: 'N', code: 'COMP', name: '나스닥 종합' },
+  NDX: { market: 'N', code: 'NDX', name: '나스닥 100' },
+  SPX: { market: 'N', code: 'SPX', name: 'S&P 500' },
+  '.DJI': { market: 'N', code: '.DJI', name: '다우존스' },
+  USDKRW: { market: 'X', code: 'FX@KRW', name: '달러/원 환율' },
+};
+
+function overseasIndexPage(key: string, tf: string) {
+  const o = OVERSEAS[key];
+  return async (end: string): Promise<Page> => {
+    const json = await kis('/uapi/overseas-price/v1/quotations/inquire-daily-chartprice', 'FHKST03030100', {
+      FID_COND_MRKT_DIV_CODE: o.market,
+      FID_INPUT_ISCD: o.code,
+      FID_INPUT_DATE_1: '19800101',
+      FID_INPUT_DATE_2: end,
+      FID_PERIOD_DIV_CODE: PERIOD[tf],
+    });
+    const bars: Bar[] = [];
+    for (const r of (json.output2 ?? []) as any[]) {
+      if (!r?.stck_bsop_date) continue;
+      const close = num(r.ovrs_nmix_prpr);
+      if (!close) continue;
+      bars.push({
+        time: dateUtc(r.stck_bsop_date),
+        open: num(r.ovrs_nmix_oprc) || close,
+        high: num(r.ovrs_nmix_hgpr) || close,
+        low: num(r.ovrs_nmix_lwpr) || close,
+        close,
+        volume: num(r.acml_vol),
+      });
+    }
+    return { bars, next: olderThan(bars, 40) };
+  };
+}
+
+/** US stocks and ETFs: dailyprice (HHDFS76240000) walks back from a base date, 100 rows a call. */
+const US_EXCHANGES = ['NAS', 'NYS', 'AMS'] as const;
+const usExchange = new Map<string, string>();
+
+async function usRows(excd: string, symb: string, tf: string, bymd: string): Promise<any[]> {
+  const json = await kis('/uapi/overseas-price/v1/quotations/dailyprice', 'HHDFS76240000', {
+    AUTH: '',
+    EXCD: excd,
+    SYMB: symb,
+    GUBN: tf === '1W' ? '1' : tf === '1M' || tf === '6M' ? '2' : '0',
+    BYMD: bymd,
+    MODP: '1',
+  });
+  return ((json.output2 ?? []) as any[]).filter((r) => r && r.xymd && num(r.clos));
+}
+
+function usPage(symb: string, tf: string) {
+  return async (end: string): Promise<Page> => {
+    let excd = usExchange.get(symb);
+    let rows: any[] = [];
+    if (excd) rows = await usRows(excd, symb, tf, end);
+    else {
+      // The ticker alone does not say where it trades; try NASDAQ, NYSE, then NYSE American.
+      for (const x of US_EXCHANGES) {
+        rows = await usRows(x, symb, tf, end);
+        if (rows.length > 0) {
+          excd = x;
+          usExchange.set(symb, x);
+          break;
+        }
+      }
+    }
+    const bars: Bar[] = rows.map((r) => {
+      const close = num(r.clos);
+      return {
+        time: dateUtc(r.xymd),
+        open: num(r.open) || close,
+        high: num(r.high) || close,
+        low: num(r.low) || close,
+        close,
+        volume: num(r.tvol),
+      };
+    });
+    return { bars, next: olderThan(bars, 60) };
+  };
 }
 
 // ---------------------------------------------------------------- minutes (up to a year back, 120 per call)
@@ -308,16 +406,28 @@ export default async function handler(req: any, res: any): Promise<void> {
         res.status(200).json({ ok: true });
         return;
       case 'candles': {
-        const code = String(q.code ?? '');
+        const code = String(q.code ?? '').toUpperCase();
         const tf = String(q.tf ?? '1D');
-        const index = q.type === 'index';
-        if (!/^[0-9A-Z]{4,6}$/.test(code)) throw new Error('종목 코드가 올바르지 않습니다.');
+        const type = String(q.type ?? 'stock');
         const before = Number(q.before) || Date.now() + DAY;
         const limit = Math.max(1, Math.min(Number(q.limit) || 300, 1000));
         let bars: Bar[];
-        if (PERIOD[tf]) bars = await periodBars(code, tf, before, limit, index);
-        else if (MINUTES[tf] && !index) bars = await minuteBars(code, tf, before, limit);
-        else throw new Error('지원하지 않는 봉 단위입니다.');
+        if (type === 'us' || type === 'overseas') {
+          if (!PERIOD[tf]) throw new Error('해외 종목은 날·주·달·6달 봉만 볼 수 있습니다.');
+          if (type === 'overseas') {
+            if (!OVERSEAS[code]) throw new Error('지원하지 않는 해외 지수입니다.');
+            bars = await periodBars(tf, before, limit, overseasIndexPage(code, tf));
+          } else {
+            if (!/^[A-Z][A-Z.]{0,9}$/.test(code)) throw new Error('미국 종목 티커가 올바르지 않습니다.');
+            bars = await periodBars(tf, before, limit, usPage(code, tf));
+          }
+        } else {
+          const index = type === 'index';
+          if (!/^[0-9A-Z]{4,6}$/.test(code)) throw new Error('종목 코드가 올바르지 않습니다.');
+          if (PERIOD[tf]) bars = await periodBars(tf, before, limit, domesticPage(code, tf, index));
+          else if (MINUTES[tf] && !index) bars = await minuteBars(code, tf, before, limit);
+          else throw new Error('지원하지 않는 봉 단위입니다.');
+        }
         res.status(200).json({ bars });
         return;
       }

@@ -21,6 +21,33 @@ interface Listing {
 /** Index codes are four digits (0001 KOSPI); stock and ETF codes are six characters. */
 export const isKisIndex = (symbol: string) => /^\d{4}$/.test(symbol);
 
+/** Overseas indexes and the dollar-won rate the relay serves (FHKST03030100). */
+export const KIS_OVERSEAS: Record<string, string> = {
+  COMP: '나스닥 종합',
+  NDX: '나스닥 100',
+  SPX: 'S&P 500',
+  '.DJI': '다우존스',
+  USDKRW: '달러/원 환율',
+};
+const OVERSEAS_WORDS: Record<string, string[]> = {
+  COMP: ['나스닥', 'NASDAQ', 'IXIC', 'COMP'],
+  NDX: ['나스닥100', '나스닥 100', 'NDX', 'NASDAQ100'],
+  SPX: ['S&P', 'SPX', 'SP500', '에스앤피'],
+  '.DJI': ['다우', 'DOW', 'DJI'],
+  USDKRW: ['환율', '달러', '원달러', '달러원', 'USD', 'KRW', 'USDKRW'],
+};
+
+/** What kind of KIS symbol this is: a Korean index, a Korean stock or ETF, an overseas index or rate, or a US ticker. */
+export function kisKind(symbol: string): 'index' | 'stock' | 'overseas' | 'us' {
+  if (isKisIndex(symbol)) return 'index';
+  if (KIS_OVERSEAS[symbol]) return 'overseas';
+  if (/^[0-9][0-9A-Z]{5}$/.test(symbol)) return 'stock';
+  return 'us';
+}
+
+/** US tickers are letters (BRK.B has a dot); Korean codes start with a digit. */
+const US_TICKER = /^[A-Za-z][A-Za-z.]{0,9}$/;
+
 const NAMES_KEY = 'scandle.kis.names';
 let names: Record<string, string> | null = null;
 function nameStore(): Record<string, string> {
@@ -54,6 +81,20 @@ export function kisMarketLabel(meta: SymbolMeta): string {
 }
 
 export function kisMeta(l: Listing): SymbolMeta {
+  const kind = kisKind(l.code);
+  if (kind === 'us' || kind === 'overseas') {
+    if (kind === 'overseas') rememberName(l.code, l.name);
+    return {
+      symbol: l.code,
+      base: kind === 'overseas' ? l.name : l.code,
+      quote: kind === 'overseas' && l.code === 'USDKRW' ? 'KRW' : 'USD',
+      name: l.name,
+      exchange: kind === 'overseas' ? '해외 지수' : '미국',
+      market: kind === 'overseas' ? 'index' : 'stock',
+      pricePrecision: 2,
+      volumePrecision: 0,
+    };
+  }
   const index = l.group === 'IX' || isKisIndex(l.code);
   rememberName(l.code, l.name);
   return {
@@ -110,8 +151,8 @@ export class KisSource implements DataSource {
   }
 
   timeframesFor(symbol: string): readonly TimeframeId[] {
-    // KIS serves index minute bars from a different endpoint the relay does not use yet.
-    return isKisIndex(symbol) ? ['1D', '1W', '1M', '6M'] : this.timeframes;
+    // Minute bars come only for Korean stocks; indexes and overseas symbols start at daily.
+    return kisKind(symbol) === 'stock' ? this.timeframes : ['1D', '1W', '1M', '6M'];
   }
 
   /** KIS allows only a few calls per second per app, so relay calls go out one at a time. */
@@ -151,13 +192,29 @@ export class KisSource implements DataSource {
   }
 
   async search(query: string): Promise<SymbolMeta[]> {
-    const json = (await this.get({ fn: 'search', q: query.trim() }, { search: true })) as { symbols?: Listing[] };
-    return (json.symbols ?? []).map(kisMeta);
+    const q = query.trim();
+    const upper = q.toUpperCase().replace(/\s+/g, '');
+    const overseas = Object.keys(KIS_OVERSEAS)
+      .filter((code) => upper && OVERSEAS_WORDS[code].some((w) => w.toUpperCase().replace(/\s+/g, '').startsWith(upper) || upper.startsWith(w.toUpperCase().replace(/\s+/g, ''))))
+      .map((code) => kisMeta({ code, name: KIS_OVERSEAS[code], market: '해외', group: 'OV' }));
+    // A typed US ticker is offered as is; the relay finds its exchange (NASDAQ, NYSE or NYSE American).
+    const us = US_TICKER.test(q) && !KIS_OVERSEAS[upper] ? [kisMeta({ code: upper, name: `${upper} (미국 주식·ETF)`, market: '미국', group: 'US' })] : [];
+    let domestic: SymbolMeta[] = [];
+    try {
+      const json = (await this.get({ fn: 'search', q }, { search: true })) as { symbols?: Listing[] };
+      domestic = (json.symbols ?? []).map(kisMeta);
+    } catch (error) {
+      if (overseas.length === 0 && us.length === 0) throw error;
+    }
+    return [...overseas, ...us, ...domestic];
   }
 
   async getSymbol(symbol: string): Promise<SymbolMeta | null> {
     const popular = POPULAR.find((s) => s.symbol === symbol);
     if (popular) return popular;
+    const kind = kisKind(symbol);
+    if (kind === 'overseas') return kisMeta({ code: symbol, name: KIS_OVERSEAS[symbol], market: '해외', group: 'OV' });
+    if (kind === 'us') return US_TICKER.test(symbol) ? kisMeta({ code: symbol.toUpperCase(), name: symbol.toUpperCase(), market: '미국', group: 'US' }) : null;
     try {
       const json = (await this.get({ fn: 'symbol', code: symbol }, { search: true })) as { symbol?: Listing | null };
       return json.symbol ? kisMeta(json.symbol) : null;
@@ -173,7 +230,7 @@ export class KisSource implements DataSource {
 
   async fetchCandles(symbol: string, timeframe: TimeframeId, options: FetchCandlesOptions = {}): Promise<Candle[]> {
     const params: Record<string, string> = { fn: 'candles', code: symbol, tf: timeframe, limit: String(Math.min(options.limit ?? 300, 600)) };
-    if (isKisIndex(symbol)) params.type = 'index';
+    params.type = kisKind(symbol);
     if (options.before !== undefined) params.before = String(options.before);
     const json = (await this.get(params)) as { bars?: Candle[] };
     const bars = (json.bars ?? []).filter((b) => Number.isFinite(b.time) && Number.isFinite(b.close));
@@ -193,7 +250,7 @@ export class KisSource implements DataSource {
       intervalMs: 60_000,
       poll: async () => {
         const params: Record<string, string> = { fn: 'candles', code: symbol, tf: timeframe, limit: '2' };
-        if (isKisIndex(symbol)) params.type = 'index';
+        params.type = kisKind(symbol);
         const json = (await this.get(params, { noCache: true })) as { bars?: Candle[] };
         return json.bars ?? [];
       },
