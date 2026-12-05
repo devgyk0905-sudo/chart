@@ -1143,16 +1143,19 @@ export class App {
       },
       onPressedMoveStart: (e: OverlayEvent<unknown>) => {
         if (e.overlay.name === 'parallelStraightLine') channelMoveStart(e as never);
+        else this.startScreenMove(e);
         this.startGroupMove(e);
         return false;
       },
       onPressedMoving: (e: OverlayEvent<unknown>) => {
         if (e.overlay.name === 'parallelStraightLine') channelMoving(e as never);
+        else this.screenMoving(e);
         this.groupMoving(e);
         return false;
       },
       onPressedMoveEnd: () => {
         this.groupMove = null;
+        this.screenMove = null;
         this.saveDrawings();
       },
       onRemoved: (e: OverlayEvent<unknown>) => {
@@ -1220,6 +1223,31 @@ export class App {
   private toPixels(points: ReadonlyArray<unknown>): Array<{ x: number; y: number }> {
     const px = this.chart.convertToPixel(points as never, { paneId: CANDLE_PANE });
     return ((Array.isArray(px) ? px : [px]) as Array<{ x?: number; y?: number }>).map((p) => ({ x: p.x ?? NaN, y: p.y ?? NaN }));
+  }
+
+  /**
+   * Dragging a drawing by its body (not a point) moves it by the same distance on screen. The engine
+   * moves every point by the same price change, which on a log scale bends the drawing: lines get
+   * steeper or flatter and boxes taller or shorter.
+   */
+  private screenMove: { id: string; px: Array<{ x: number; y: number }>; m0: { x: number; y: number } } | null = null;
+  private startScreenMove(e: OverlayEvent<unknown>): void {
+    this.screenMove = null;
+    const key = (e.figure as { key?: string } | undefined)?.key ?? '';
+    if (key.includes('point') || e.overlay.points.length < 2 || typeof e.x !== 'number' || typeof e.y !== 'number') return;
+    const px = this.toPixels(e.overlay.points);
+    if (!px.every((p) => p && Number.isFinite(p.x) && Number.isFinite(p.y))) return;
+    this.screenMove = { id: e.overlay.id, px, m0: { x: e.x, y: e.y } };
+  }
+
+  private screenMoving(e: OverlayEvent<unknown>): void {
+    const m = this.screenMove;
+    if (!m || m.id !== e.overlay.id || typeof e.x !== 'number' || typeof e.y !== 'number') return;
+    const dx = e.x - m.m0.x;
+    const dy = e.y - m.m0.y;
+    const pts = this.chart.convertFromPixel(m.px.map((p) => ({ x: p.x + dx, y: p.y + dy })), { paneId: CANDLE_PANE });
+    const list = (Array.isArray(pts) ? pts : [pts]) as Array<{ timestamp?: number; value?: number }>;
+    if (list.every((p) => typeof p.timestamp === 'number' && typeof p.value === 'number')) this.chart.overrideOverlay({ id: e.overlay.id, points: list as never });
   }
 
   private startGroupMove(e: OverlayEvent<unknown>): void {
