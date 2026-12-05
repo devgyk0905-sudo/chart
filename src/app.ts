@@ -720,8 +720,16 @@ export class App {
     }
     this.drawbarTab.title = folded ? '도구 모음 펴기' : '도구 모음 접기';
     this.drawbarTab.setAttribute('aria-label', this.drawbarTab.title);
-    this.drawbarTab.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${folded ? 'M10 6l6 6-6 6' : 'M14 6l-6 6 6 6'}"/></svg>`;
-    window.dispatchEvent(new Event('resize'));
+    // One left-pointing arrow; CSS turns it around when folded, so the turn animates.
+    if (!this.drawbarTab.firstChild) this.drawbarTab.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 6l-6 6 6 6"/></svg>';
+    // The toolbar's width slides (CSS); the chart is resized every frame so it follows smoothly.
+    const until = performance.now() + 320;
+    const step = () => {
+      this.chart.resize();
+      if (performance.now() < until) requestAnimationFrame(step);
+      else window.dispatchEvent(new Event('resize'));
+    };
+    requestAnimationFrame(step);
   }
 
   /** Phones: undo and redo for drawings, at the chart's bottom left (no keyboard there). */
