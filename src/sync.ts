@@ -405,7 +405,7 @@ function historySection(state: HTMLElement): HTMLElement {
   return box;
 }
 
-function openSyncDialog(): void {
+export function openSyncDialog(): void {
   const modal = createModal('클라우드 동기화', {
     className: 'modal-small',
     onClose: () => {
@@ -507,4 +507,9 @@ function openSyncDialog(): void {
   );
   modal.open();
   pass.focus();
+}
+
+/** For the More menu on phones: the cloud state in words. */
+export function syncStatusText(): string {
+  return status === 'off' ? '클라우드 동기화 (꺼짐)' : status === 'error' ? '클라우드 동기화 (오류)' : status === 'syncing' ? '클라우드 동기화 (동기화 중)' : '클라우드 동기화 (켜짐)';
 }

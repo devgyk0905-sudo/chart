@@ -86,6 +86,15 @@ export interface TopbarFit {
   /** Measures again on the next frame. */
   schedule(): void;
   plan(): TopbarPlan;
+  /** A row always added at the end of the More menu while `show()` is true (phones: cloud sync). */
+  addMenuEnd(item: MenuEndItem): void;
+}
+
+export interface MenuEndItem {
+  icon: string;
+  label: () => string;
+  show: () => boolean;
+  run: () => void;
 }
 
 const MORE_ICON =
@@ -124,6 +133,7 @@ export function createTopbarFit(options: TopbarFitOptions): TopbarFit {
     html: MORE_ICON,
   });
   const menu = h('div', { class: 'popover tb-menu', role: 'menu', 'aria-label': 'More tools', hidden: true });
+  const endItems: MenuEndItem[] = [];
   document.body.append(menu);
 
   /** Content width of the bar, padding included, read while measuring. */
@@ -161,7 +171,7 @@ export function createTopbarFit(options: TopbarFitOptions): TopbarFit {
     bar.classList.toggle('tb-icons', !plan.labels);
     bar.classList.toggle('tb-tf-compact', plan.compactTimeframes);
     for (const item of items) item.el.classList.toggle('tb-in-menu', plan.overflow.includes(item.id));
-    more.hidden = plan.overflow.length === 0;
+    more.hidden = plan.overflow.length === 0 && !endItems.some((x) => x.show());
     if (more.hidden) close();
   };
 
@@ -228,6 +238,15 @@ export function createTopbarFit(options: TopbarFitOptions): TopbarFit {
         return row;
       }),
     );
+    for (const extra of endItems) {
+      if (!extra.show()) continue;
+      const row = h('button', { class: 'tb-menu-item tb-menu-end', type: 'button', role: 'menuitem' }, h('span', { html: extra.icon }), h('span', { class: 'tb-label' }, extra.label()));
+      row.addEventListener('click', () => {
+        close();
+        extra.run();
+      });
+      menu.append(row);
+    }
     menu.hidden = false;
     more.setAttribute('aria-expanded', 'true');
     const r = more.getBoundingClientRect();
@@ -257,5 +276,11 @@ export function createTopbarFit(options: TopbarFitOptions): TopbarFit {
     },
     schedule,
     plan: () => current,
+    addMenuEnd(item) {
+      endItems.push(item);
+      // The More button must show for it even when nothing else overflows.
+      more.classList.add('tb-more-end');
+      schedule();
+    },
   };
 }

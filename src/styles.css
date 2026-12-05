@@ -2537,3 +2537,7 @@ input.switch:checked::after {
 .modal-small .modal-actions .btn {
   white-space: nowrap;
 }
+
+.phone .sync-btn {
+  display: none !important;
+}

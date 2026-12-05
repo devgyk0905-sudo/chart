@@ -14,7 +14,7 @@ import { ObjectTree, TREE_ICONS } from './ui/objectTree';
 import { CHART_TYPE_LABELS, nextChartType, parseChartStyleChange, type ChartStyle } from './chart/chartStyle';
 import { applyChartType, applyPriceScale, registerChartTypes } from './chart/chartStyleRender';
 import { SOURCES, cachedSymbols, getSource, loadSymbols } from './data/sources';
-import { createSyncButton } from './sync';
+import { createSyncButton, openSyncDialog, syncStatusText } from './sync';
 import { hasNotes, onNotesChange, openMemo, setChartSnapshot } from './notes';
 import { NOTES_ICON, NotesPanel } from './ui/notesPanel';
 import { libraryScripts, removeFromLibrary, saveToLibrary } from './script/library';
@@ -2689,6 +2689,13 @@ export class App {
     const button = createDataSourcesButton();
     status?.before(button);
     status?.before(createSyncButton());
+    // Phones: the small cloud button is hidden; cloud sync is the last row of the More menu instead.
+    this.topbar.addMenuEnd({
+      icon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 9.1 4.5 4.5 0 0 0 7 18z"/></svg>',
+      label: syncStatusText,
+      show: () => window.matchMedia('(max-width: 640px)').matches,
+      run: openSyncDialog,
+    });
     this.topbar.add({ id: 'data', el: button });
     keyStore().onChange((sourceId) => {
       if (sourceId === this.layout.source) this.chart.resetData();
