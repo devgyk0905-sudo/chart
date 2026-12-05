@@ -100,9 +100,13 @@ async function telegram(text: string): Promise<void> {
   });
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as { description?: string } | null;
+    // What the server holds, without the secret part: the bot number before the colon, the length,
+    // and which Vercel environment this is, so it can be compared with getMe in the browser.
+    const botNo = token.includes(':') ? token.slice(0, token.indexOf(':')) : '(콜론 없음)';
+    const seen = ` [서버 토큰: 봇 번호 ${botNo}, 길이 ${token.length}자, 환경 ${process.env.VERCEL_ENV ?? '?'}]`;
     const hint =
       res.status === 404 || res.status === 401
-        ? ' — 봇 토큰이 맞지 않습니다. BotFather가 준 토큰(숫자:영문 형태) 전체를 TELEGRAM_BOT_TOKEN에 다시 넣고 Redeploy해 주세요.'
+        ? ` — 봇 토큰이 맞지 않습니다.${seen} 브라우저 getMe 결과의 "id"(봇 번호)와 같은지, 길이가 BotFather 토큰과 같은지 확인해 주세요.`
         : res.status === 400 || res.status === 403
           ? ' — 채팅 ID가 맞지 않거나, 봇에게 먼저 메시지를 보내지 않았습니다.'
           : '';
