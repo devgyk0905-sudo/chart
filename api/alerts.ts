@@ -83,8 +83,15 @@ async function redis(commands: unknown[][]): Promise<unknown[]> {
 }
 
 async function telegram(text: string): Promise<void> {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
-  const chat = process.env.TELEGRAM_CHAT_ID;
+  // Forgiving about how the token was pasted: spaces, quotes, a leading "bot", or the whole URL.
+  const token = (process.env.TELEGRAM_BOT_TOKEN ?? '')
+    .trim()
+    .replace(/^["']|["']$/g, '')
+    .replace(/^https?:\/\/api\.telegram\.org\//, '')
+    .replace(/^bot/, '')
+    .replace(/\/.*$/, '')
+    .trim();
+  const chat = (process.env.TELEGRAM_CHAT_ID ?? '').trim().replace(/^["']|["']$/g, '');
   if (!token || !chat) throw new Error('Vercel 환경 변수 TELEGRAM_BOT_TOKEN과 TELEGRAM_CHAT_ID를 넣어 주세요.');
   const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
     method: 'POST',
@@ -93,7 +100,13 @@ async function telegram(text: string): Promise<void> {
   });
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as { description?: string } | null;
-    throw new Error(`텔레그램 오류: ${body?.description ?? res.status}`);
+    const hint =
+      res.status === 404 || res.status === 401
+        ? ' — 봇 토큰이 맞지 않습니다. BotFather가 준 토큰(숫자:영문 형태) 전체를 TELEGRAM_BOT_TOKEN에 다시 넣고 Redeploy해 주세요.'
+        : res.status === 400 || res.status === 403
+          ? ' — 채팅 ID가 맞지 않거나, 봇에게 먼저 메시지를 보내지 않았습니다.'
+          : '';
+    throw new Error(`텔레그램 오류: ${body?.description ?? res.status}${hint}`);
   }
 }
 
