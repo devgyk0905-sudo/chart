@@ -603,6 +603,7 @@ export class App {
     const query = window.matchMedia('(max-width: 640px)');
     const styles = this.chart.getStyles() as unknown as { candle: { tooltip: { showRule: string } }; indicator: { tooltip: { showRule: string } } };
     const desktop = { candle: styles.candle.tooltip.showRule, indicator: styles.indicator.tooltip.showRule };
+    const desktopType = (styles.candle.tooltip as { showType?: string }).showType ?? 'standard';
     const apply = () => {
       const phone = query.matches;
       document.documentElement.classList.toggle('phone', phone);
@@ -613,8 +614,16 @@ export class App {
         else if (!phone && rail.parentElement === this.el.drawbar) workspace.append(rail);
       }
       this.chart.setStyles({
-        candle: { tooltip: { showRule: phone ? 'follow_cross' : desktop.candle } },
-        indicator: { tooltip: { showRule: phone ? 'follow_cross' : desktop.indicator } },
+        // Phones: the crosshair values sit in a filled box, so drawings underneath cannot hide them.
+        candle: {
+          tooltip: {
+            showRule: phone ? 'follow_cross' : desktop.candle,
+            showType: phone ? 'rect' : desktopType,
+            rect: { color: 'rgba(19,23,34,0.94)', borderColor: 'rgba(120,123,134,0.5)', borderSize: 1, borderRadius: 6, paddingLeft: 8, paddingRight: 8, paddingTop: 6, paddingBottom: 6, offsetLeft: 8, offsetTop: 8, offsetRight: 8, offsetBottom: 8, position: 'fixed' },
+          },
+        },
+        // Phones: indicator values go into the name list at the top left (it has a background).
+        indicator: { tooltip: { showRule: phone ? 'none' : desktop.indicator } },
       } as never);
       this.legendBox?.toggleAttribute('hidden', phone);
       if (phone) {
@@ -625,6 +634,22 @@ export class App {
       window.dispatchEvent(new Event('resize'));
     };
     query.addEventListener('change', apply);
+    this.chart.subscribeAction('onCrosshairChange', (d: unknown) => {
+      if (!query.matches) return;
+      const c = d as { x?: number; dataIndex?: number } | undefined;
+      let i = c?.dataIndex;
+      if (typeof i !== 'number' && typeof c?.x === 'number') {
+        const pt = this.chart.convertFromPixel([{ x: c.x, y: 0 }], { paneId: CANDLE_PANE }) as Array<{ dataIndex?: number }>;
+        i = pt[0]?.dataIndex;
+      }
+      this.phoneCrossIndex = typeof i === 'number' ? i : null;
+      this.paintPhoneLegendValues();
+    });
+    this.el.chart.addEventListener('touchend', (e) => {
+      if (e.touches.length > 0 || this.phoneCrossIndex === null) return;
+      this.phoneCrossIndex = null;
+      this.paintPhoneLegendValues();
+    });
     // The watchlist adds its button to the rail after start-up; wait for it before moving the rail.
     setTimeout(apply, 0);
     setTimeout(apply, 1500);
@@ -726,6 +751,7 @@ export class App {
         'div',
         { class: `pl-row${sel ? ' sel' : ''}${ind.hidden ? ' off' : ''}`, onclick: () => { this.phoneLegendSel = sel ? null : ind.id; this.renderPhoneLegend(); } },
         h('span', { class: 'pl-name' }, ind.name),
+        h('span', { class: 'pl-vals', dataset: { id: ind.id } }),
         ...(sel
           ? [
               act(ind.hidden ? '보이기' : '숨기기', ind.hidden ? ICON_EYE_OFF : ICON_EYE, () => this.setIndicatorHidden(ind.id, !ind.hidden)),
@@ -755,6 +781,47 @@ export class App {
     });
     if (list.length === 0) this.phoneLegend.replaceChildren();
     else this.phoneLegend.replaceChildren(...rows, foldBtn);
+    this.paintPhoneLegendValues();
+  }
+
+  /** Keeps the crosshair's price box just below the name list. */
+  private phoneRectTop = -1;
+  private placePhoneRect(): void {
+    if (!this.phoneLegend) return;
+    const top = Math.round(this.phoneLegend.offsetTop + this.phoneLegend.offsetHeight + 6);
+    if (top === this.phoneRectTop) return;
+    this.phoneRectTop = top;
+    this.chart.setStyles({ candle: { tooltip: { rect: { offsetTop: top } } } } as never);
+  }
+
+  /** The crosshair bar's indicator values next to each name (cleared when the finger lifts). */
+  private phoneCrossIndex: number | null = null;
+  private paintPhoneLegendValues(): void {
+    if (!this.phoneLegend) return;
+    const idx = this.phoneCrossIndex;
+    const fallback = (this.chart.getStyles() as unknown as { indicator: { lines: Array<{ color: string }> } }).indicator.lines;
+    for (const el of this.phoneLegend.querySelectorAll<HTMLElement>('.pl-vals')) {
+      const ind = idx === null ? undefined : (this.chart.getIndicators({ id: el.dataset.id }) as unknown as Array<{ result: Array<Record<string, unknown>>; figures: Array<{ key: string; title?: string; type?: string }>; styles?: { lines?: Array<{ color?: string }> } }>)[0];
+      const row = ind?.result?.[idx ?? -1];
+      if (!ind || !row) {
+        el.replaceChildren();
+        continue;
+      }
+      let li = 0;
+      const parts: HTMLElement[] = [];
+      for (const f of ind.figures ?? []) {
+        const lineIndex = f.type === undefined || f.type === 'line' ? li++ : -1;
+        const v = row[f.key];
+        if (typeof v !== 'number' || !Number.isFinite(v)) continue;
+        const own = lineIndex >= 0 ? ind.styles?.lines?.[lineIndex]?.color : undefined;
+        const color = own ?? (lineIndex >= 0 && !this.scripts?.scriptOfIndicator(el.dataset.id ?? '') ? fallback[lineIndex % fallback.length]?.color : undefined);
+        const abs = Math.abs(v);
+        const text = v.toLocaleString(undefined, { maximumFractionDigits: abs >= 1000 ? 1 : abs >= 1 ? 2 : 4 });
+        parts.push(h('span', { class: 'pl-val', style: color ? `color:${color}` : '' }, f.title ? `${f.title.replace(/[:：]\s*$/, '')} ${text}` : text));
+      }
+      el.replaceChildren(...parts);
+    }
+    this.placePhoneRect();
   }
 
   private legendBox: HTMLElement | null = null;
