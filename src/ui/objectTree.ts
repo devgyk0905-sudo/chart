@@ -164,7 +164,7 @@ export class ObjectTree {
     const inds = this.host.indicators?.() ?? [];
     if (inds.length) {
       rows.unshift(
-        h('div', { class: 'ot-subtitle' }, '지표'),
+        h('div', { class: 'ot-subtitle', title: document.documentElement.classList.contains('phone') ? '휴대폰에서 숨긴 지표는 PC에서는 그대로 보입니다' : '' }, document.documentElement.classList.contains('phone') ? '지표 · 눈 버튼은 휴대폰에서만 숨김' : '지표'),
         ...inds.map((ind) =>
           h(
             'div',

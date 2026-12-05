@@ -607,6 +607,8 @@ export class App {
         indicator: { tooltip: { showRule: phone ? 'follow_cross' : desktop.indicator } },
       } as never);
       this.legendBox?.toggleAttribute('hidden', phone);
+      this.applyHiddenIndicators();
+      this.objectTree?.refresh();
       window.dispatchEvent(new Event('resize'));
     };
     query.addEventListener('change', apply);
@@ -699,7 +701,25 @@ export class App {
    * TradingView's buttons after each indicator's name in the legend: hide/show, settings, source
    * (scripts), delete. Hidden indicators are remembered per indicator.
    */
-  private hiddenIndicators = new Set<string>(JSON.parse(localStorage.getItem('scandle.ind.hidden') ?? '[]') as string[]);
+  // Hidden indicators are kept by name and settings (engine ids change on every load).
+  // Phones keep their own list, so the small screen can show fewer indicators than the PC.
+  private hiddenKeys = new Set<string>(JSON.parse(localStorage.getItem('scandle.ind.hidden2') ?? '[]') as string[]);
+  private phoneHiddenKeys = new Set<string>(JSON.parse(localStorage.getItem('scandle.ind.hidden.phone') ?? '[]') as string[]);
+  private onPhone(): boolean {
+    return document.documentElement.classList.contains('phone');
+  }
+  private indicatorKey(id: string): string | null {
+    const scriptId = this.scripts?.scriptOfIndicator(id);
+    if (scriptId) return `script:${scriptId}`;
+    const ind = this.indicators.find((i) => i.id === id);
+    return ind ? `${ind.name}(${ind.params.join(',')})` : null;
+  }
+  private isIndicatorHidden(id: string): boolean {
+    const key = this.indicatorKey(id);
+    if (!key) return false;
+    return (this.onPhone() ? this.phoneHiddenKeys : this.hiddenKeys).has(key);
+  }
+  private minimizedPanes = new Set<string>();
   private installIndicatorButtons(): void {
     // Text glyphs (icon_font) draw where they are clicked; the engine's path icons do not line up.
     const icon = (id: string, code: string, size = 13) => ({
@@ -721,43 +741,60 @@ export class App {
   /** Built-in indicators and scripts on the chart, named as in the legend. */
   private indicatorList(): Array<{ id: string; name: string; hidden: boolean }> {
     const out: Array<{ id: string; name: string; hidden: boolean }> = [];
-    for (const ind of this.indicators) out.push({ id: ind.id, name: ind.params.length ? `${ind.name} (${ind.params.join(', ')})` : ind.name, hidden: this.hiddenIndicators.has(ind.id) });
+    for (const ind of this.indicators) out.push({ id: ind.id, name: ind.params.length ? `${ind.name} (${ind.params.join(', ')})` : ind.name, hidden: this.isIndicatorHidden(ind.id) });
     for (const ind of this.chart.getIndicators()) {
       const scriptId = this.scripts?.scriptOfIndicator(ind.id);
       if (!scriptId) continue;
-      out.push({ id: ind.id, name: this.scripts!.get(scriptId)?.title ?? '스크립트', hidden: this.hiddenIndicators.has(ind.id) });
+      out.push({ id: ind.id, name: this.scripts!.get(scriptId)?.title ?? '스크립트', hidden: this.isIndicatorHidden(ind.id) });
     }
     return out;
   }
 
   private applyHiddenIndicators(): void {
+    const panes = new Map<string, boolean>();
     for (const ind of this.chart.getIndicators()) {
-      const hide = this.hiddenIndicators.has(ind.id);
+      const hide = this.isIndicatorHidden(ind.id);
       if (ind.visible === hide) this.chart.overrideIndicator({ id: ind.id, visible: !hide } as never);
+      if (ind.paneId !== CANDLE_PANE) panes.set(ind.paneId, (panes.get(ind.paneId) ?? true) && hide);
+    }
+    // A lower pane whose indicators are all hidden folds away instead of leaving an empty strip.
+    for (const [paneId, allHidden] of panes) {
+      if (allHidden === this.minimizedPanes.has(paneId)) continue;
+      if (allHidden) this.minimizedPanes.add(paneId);
+      else this.minimizedPanes.delete(paneId);
+      this.chart.setPaneOptions({ id: paneId, state: allHidden ? 'minimize' : 'normal' } as never);
     }
   }
 
   setIndicatorHidden(id: string, hidden: boolean): void {
-    if (hidden) this.hiddenIndicators.add(id);
-    else this.hiddenIndicators.delete(id);
-    localStorage.setItem('scandle.ind.hidden', JSON.stringify([...this.hiddenIndicators]));
+    const key = this.indicatorKey(id);
+    if (!key) return;
+    const phone = this.onPhone();
+    const set = phone ? this.phoneHiddenKeys : this.hiddenKeys;
+    if (hidden) set.add(key);
+    else set.delete(key);
+    localStorage.setItem(phone ? 'scandle.ind.hidden.phone' : 'scandle.ind.hidden2', JSON.stringify([...set]));
     this.applyHiddenIndicators();
     this.objectTree.refresh();
   }
 
   /** Removes an indicator from the chart, whether built in or a script. */
   deleteIndicator(id: string): void {
+    const key = this.indicatorKey(id);
+    if (key && (this.hiddenKeys.delete(key) || this.phoneHiddenKeys.delete(key))) {
+      localStorage.setItem('scandle.ind.hidden2', JSON.stringify([...this.hiddenKeys]));
+      localStorage.setItem('scandle.ind.hidden.phone', JSON.stringify([...this.phoneHiddenKeys]));
+    }
     const scriptId = this.scripts?.scriptOfIndicator(id);
     if (scriptId) this.scripts!.remove(scriptId);
     else this.removeIndicator(id);
-    this.hiddenIndicators.delete(id);
     this.indicatorPanel.refresh();
     this.objectTree.refresh();
   }
 
   private onIndicatorButton(indicatorId: string, button: string): void {
     const scriptId = this.scripts?.scriptOfIndicator(indicatorId) ?? null;
-    if (button === 'ind-eye') this.setIndicatorHidden(indicatorId, !this.hiddenIndicators.has(indicatorId));
+    if (button === 'ind-eye') this.setIndicatorHidden(indicatorId, !this.isIndicatorHidden(indicatorId));
     else if (button === 'ind-settings') this.indicatorPanel.open();
     else if (button === 'ind-source') {
       if (scriptId) void this.openScriptEditor(scriptId);
