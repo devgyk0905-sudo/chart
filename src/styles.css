@@ -2482,3 +2482,33 @@ input.switch:checked::after {
 .np-head .ot-title {
   flex: 1 1 auto;
 }
+
+/* Phones (installPhoneLayout): side-panel buttons sit at the end of the drawing toolbar. */
+.phone .drawbar {
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.phone .drawbar .side-rail {
+  width: auto;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin-top: 4px;
+  padding-top: 4px;
+  background: transparent;
+}
+.phone .fav-bar {
+  display: none !important;
+}
+.phone .ot-panel {
+  right: 6px;
+  left: 54px;
+  width: auto;
+}
+.phone .wl-head .wl-title,
+.phone .wl-head h2 {
+  white-space: nowrap;
+}
+.phone .legend-btns {
+  display: none;
+}

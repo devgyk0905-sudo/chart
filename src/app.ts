@@ -326,6 +326,7 @@ export class App {
     onNotesChange(() => this.updateLegendButtons());
     this.installIndicatorButtons();
     this.installIndicatorSnap();
+    this.installPhoneLayout();
     setChartSnapshot(() => this.chartPicture());
     this.chart.setOffsetRightDistance(60);
     applyChartType(this.chart, this.chartStyle().type);
@@ -580,6 +581,36 @@ export class App {
         onclick: () => this.notesPanel.setOpen(!this.notesPanel.open),
       }),
     );
+  }
+
+  /**
+   * Phones: the chart gets the width. The right-hand panel buttons join the drawing toolbar, and
+   * the legends (OHLC and indicator values) show only while a finger is on the chart.
+   */
+  private installPhoneLayout(): void {
+    const query = window.matchMedia('(max-width: 640px)');
+    const styles = this.chart.getStyles() as unknown as { candle: { tooltip: { showRule: string } }; indicator: { tooltip: { showRule: string } } };
+    const desktop = { candle: styles.candle.tooltip.showRule, indicator: styles.indicator.tooltip.showRule };
+    const apply = () => {
+      const phone = query.matches;
+      document.documentElement.classList.toggle('phone', phone);
+      const rail = this.root.querySelector<HTMLElement>('.side-rail');
+      const workspace = this.root.querySelector<HTMLElement>('.workspace');
+      if (rail && workspace) {
+        if (phone && rail.parentElement !== this.el.drawbar) this.el.drawbar.append(rail);
+        else if (!phone && rail.parentElement === this.el.drawbar) workspace.append(rail);
+      }
+      this.chart.setStyles({
+        candle: { tooltip: { showRule: phone ? 'follow_cross' : desktop.candle } },
+        indicator: { tooltip: { showRule: phone ? 'follow_cross' : desktop.indicator } },
+      } as never);
+      this.legendBox?.toggleAttribute('hidden', phone);
+      window.dispatchEvent(new Event('resize'));
+    };
+    query.addEventListener('change', apply);
+    // The watchlist adds its button to the rail after start-up; wait for it before moving the rail.
+    setTimeout(apply, 0);
+    setTimeout(apply, 1500);
   }
 
   /** 노트 모아보기: every symbol's notes by day; a note's symbol opens its chart. */
