@@ -202,9 +202,11 @@ async function check(): Promise<{ checked: number; fired: number; errors: string
 
 /** Creates the 5-minute QStash schedule for this site, replacing an older one for the same address. */
 async function schedule(host: string, passcode: string): Promise<{ scheduleId: string; destination: string }> {
-  const token = process.env.QSTASH_TOKEN;
-  if (!token) throw new Error('QSTASH_TOKEN이 없습니다. Vercel → Storage에서 Upstash QStash를 이 프로젝트에 연결하고 Redeploy해 주세요.');
-  const base = (process.env.QSTASH_URL ?? 'https://qstash.upstash.io').replace(/\/$/, '');
+  // The Vercel integration may put a custom prefix in front (STORAGE_QSTASH_TOKEN and so on).
+  const env = (suffix: string) => process.env[suffix] ?? Object.entries(process.env).find(([k, v]) => k.endsWith(`_${suffix}`) && v)?.[1];
+  const token = env('QSTASH_TOKEN');
+  if (!token) throw new Error('QStash 토큰(QSTASH_TOKEN)이 없습니다. Vercel → Storage에서 Upstash QStash를 이 프로젝트에 연결하고 Redeploy해 주세요.');
+  const base = (env('QSTASH_URL') ?? 'https://qstash.upstash.io').replace(/\/$/, '');
   const destination = `https://${host}/api/alerts?fn=check`;
   const auth = { authorization: `Bearer ${token}` };
   const list = await fetch(`${base}/v2/schedules`, { headers: auth });
