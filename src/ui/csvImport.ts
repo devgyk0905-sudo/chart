@@ -187,7 +187,7 @@ const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).inclu
 
 /** Lets the user drop a CSV file on `target` (the chart area) to import it. */
 export function bindCsvDrop(target: HTMLElement): void {
-  const overlay = h('div', { class: 'csv-drop', hidden: true }, h('span', { html: CSV_ICON }), h('span', {}, 'Drop a CSV file to import it'));
+  const overlay = h('div', { class: 'csv-drop', hidden: true }, h('span', { html: CSV_ICON }), h('span', {}, '여기에 놓으면 CSV를 가져옵니다'));
   target.append(overlay);
   let depth = 0;
   target.addEventListener('dragenter', (e) => {

@@ -63,6 +63,11 @@ export class ObjectTree {
   readonly el: HTMLElement;
   private readonly list: HTMLElement;
   private dragId: string | null = null;
+  /** The drawings a drag carries: every picked one when the dragged row is among them. */
+  private dragIds(): string[] {
+    if (!this.dragId) return [];
+    return this.group.has(this.dragId) && this.group.size > 1 ? [...this.group] : [this.dragId];
+  }
   open = false;
 
   constructor(private readonly host: ObjectTreeHost) {
@@ -87,12 +92,19 @@ export class ObjectTree {
     );
     // Dropping on empty list space takes a drawing out of its folder.
     this.list.addEventListener('dragover', (e) => {
-      if (this.dragId) e.preventDefault();
+      if (!this.dragId) return;
+      e.preventDefault();
+      // Over a folder that folder lights up; elsewhere the whole list does (= out of any folder).
+      this.list.classList.toggle('drop-root', !(e.target as HTMLElement).closest('.ot-folder'));
+    });
+    this.list.addEventListener('dragleave', (e) => {
+      if (!this.list.contains(e.relatedTarget as Node)) this.list.classList.remove('drop-root');
     });
     this.list.addEventListener('drop', (e) => {
       if (!this.dragId || (e.target as HTMLElement).closest('.ot-folder')) return;
       e.preventDefault();
-      this.host.setFolder(this.dragId, undefined);
+      for (const id of this.dragIds()) this.host.setFolder(id, undefined);
+      this.list.classList.remove('drop-root');
       this.dragId = null;
       this.refresh();
     });
@@ -231,12 +243,14 @@ export class ObjectTree {
       e.preventDefault();
       row.classList.add('drop');
     });
-    row.addEventListener('dragleave', () => row.classList.remove('drop'));
+    row.addEventListener('dragleave', (e) => {
+      if (!row.contains(e.relatedTarget as Node)) row.classList.remove('drop');
+    });
     row.addEventListener('drop', (e) => {
       if (!this.dragId) return;
       e.preventDefault();
       e.stopPropagation();
-      this.host.setFolder(this.dragId, f.id);
+      for (const id of this.dragIds()) this.host.setFolder(id, f.id);
       this.dragId = null;
       this.refresh();
     });
@@ -272,9 +286,18 @@ export class ObjectTree {
         ondragstart: (e: DragEvent) => {
           this.dragId = item.id;
           e.dataTransfer?.setData('text/plain', item.id);
+          // Several picked drawings travel together; the picture under the pointer says how many.
+          const ids = this.group.has(item.id) && this.group.size > 1 ? [...this.group] : [item.id];
+          const img = h('div', { class: 'ot-drag-image' }, h('span', {}, label), ...(ids.length > 1 ? [h('span', { class: 'ot-drag-count' }, String(ids.length))] : []));
+          document.body.append(img);
+          e.dataTransfer?.setDragImage(img, 12, 14);
+          setTimeout(() => img.remove());
+          for (const id of ids) this.list.querySelector(`.ot-item[data-id="${CSS.escape(id)}"]`)?.classList.add('ot-dragging');
         },
         ondragend: () => {
           this.dragId = null;
+          this.list.querySelectorAll('.ot-dragging, .drop').forEach((el) => el.classList.remove('ot-dragging', 'drop'));
+          this.list.classList.remove('drop-root');
         },
       },
       h('span', { class: 'ot-icon', html: tool?.icon ?? '' }),

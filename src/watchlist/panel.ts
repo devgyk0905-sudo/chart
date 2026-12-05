@@ -8,6 +8,7 @@ import { itemKey, MAX_ITEMS, type WatchItem, type WatchSection } from './store';
 import { promptText } from '../ui/modal';
 import './watchlist.css';
 import { attachMemoTip, createNotesSection } from '../notes';
+import { autoScroll, flip, lift } from '../ui/dragFx';
 
 export const LIST_ICON =
   '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1" fill="currentColor"/><circle cx="4.5" cy="12" r="1" fill="currentColor"/><circle cx="4.5" cy="18" r="1" fill="currentColor"/></svg>';
@@ -333,9 +334,10 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
   const startDrag = (e: PointerEvent, row: HTMLElement, from: number) => {
     if (e.button !== 0) return;
     e.preventDefault();
-    row.classList.add('wl-dragging');
+    const fx = beginDragFx([row], e);
     const move = (ev: PointerEvent) => {
       if (ev.pointerId !== e.pointerId) return;
+      fx.move(ev);
       const rows = [...list.children] as HTMLElement[];
       const target = rows.find((r) => {
         if (r === row) return false;
@@ -344,20 +346,60 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
       });
       if (!target) return;
       const box = target.getBoundingClientRect();
-      list.insertBefore(row, ev.clientY < box.top + box.height / 2 ? target : target.nextSibling);
+      const anchor = ev.clientY < box.top + box.height / 2 ? target : target.nextSibling;
+      if (anchor === row || anchor === row.nextSibling) return;
+      flip(list, () => list.insertBefore(row, anchor), new Set([row]));
     };
-    const end = (ev: PointerEvent) => {
-      if (ev.pointerId !== e.pointerId) return;
+    const end = (ev: PointerEvent | null) => {
+      if (ev && ev.pointerId !== e.pointerId) return;
       document.removeEventListener('pointermove', move);
       document.removeEventListener('pointerup', end);
       document.removeEventListener('pointercancel', end);
-      row.classList.remove('wl-dragging');
+      document.removeEventListener('keydown', esc, true);
       void from;
+      if (ev === null) {
+        fx.cancel();
+        return;
+      }
+      fx.settle();
       applyDomOrder();
+    };
+    const esc = (ev: KeyboardEvent) => {
+      if (ev.key !== 'Escape') return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      end(null);
     };
     document.addEventListener('pointermove', move);
     document.addEventListener('pointerup', end);
     document.addEventListener('pointercancel', end);
+    document.addEventListener('keydown', esc, true);
+  };
+
+  /**
+   * Lift, placeholder, auto-scroll and Esc for a drag in the list. cancel() puts every row back where
+   * it was before the drag began, sliding, and lets the floating copy return there.
+   */
+  const beginDragFx = (els: HTMLElement[], e: PointerEvent) => {
+    const order = [...list.children];
+    const lifted = lift(els, e);
+    const scroller = (list.closest('.wl-scroll') as HTMLElement | null) ?? list;
+    const auto = autoScroll(scroller);
+    return {
+      move(ev: PointerEvent) {
+        lifted.move(ev);
+        auto.update(ev.clientY);
+      },
+      settle() {
+        auto.stop();
+        lifted.settle();
+      },
+      cancel() {
+        auto.stop();
+        flip(list, () => list.append(...order), new Set(els));
+        lifted.settle();
+      },
+    };
   };
 
   const layoutKey = () =>
@@ -413,9 +455,10 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
       return out;
     };
     const group = groupOf(header);
-    for (const el of group) el.classList.add('wl-dragging');
+    const fx = beginDragFx(group, e);
     const move = (ev: PointerEvent) => {
       if (ev.pointerId !== e.pointerId) return;
+      fx.move(ev);
       const heads = ([...list.children] as HTMLElement[]).filter((r) => r.dataset.section !== undefined && r !== header);
       for (const head of heads) {
         const g = groupOf(head);
@@ -424,23 +467,38 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
         if (ev.clientY < top || ev.clientY > bottom) continue;
         const before = ev.clientY < (top + bottom) / 2;
         const anchor = before ? g[0] : (g[g.length - 1].nextSibling as HTMLElement | null);
-        for (const el of group) list.insertBefore(el, anchor);
+        if (anchor === group[0] || anchor === group[group.length - 1].nextSibling) break;
+        flip(list, () => {
+          for (const el of group) list.insertBefore(el, anchor);
+        }, new Set(group));
         break;
       }
     };
-    const end = (ev: PointerEvent) => {
-      if (ev.pointerId !== e.pointerId) return;
+    const end = (ev: PointerEvent | null) => {
+      if (ev && ev.pointerId !== e.pointerId) return;
       document.removeEventListener('pointermove', move);
       document.removeEventListener('pointerup', end);
       document.removeEventListener('pointercancel', end);
-      for (const el of group) el.classList.remove('wl-dragging');
+      document.removeEventListener('keydown', esc, true);
+      if (ev === null) {
+        fx.cancel();
+        return;
+      }
+      fx.settle();
       const order = ([...list.children] as HTMLElement[]).map((r) => r.dataset.section).filter((id): id is string => !!id);
       const secs = controller.sections();
       controller.setLayout(controller.items(), order.map((id) => secs.find((x) => x.id === id)).filter((x): x is WatchSection => !!x));
     };
+    const esc = (ev: KeyboardEvent) => {
+      if (ev.key !== 'Escape') return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      end(null);
+    };
     document.addEventListener('pointermove', move);
     document.addEventListener('pointerup', end);
     document.addEventListener('pointercancel', end);
+    document.addEventListener('keydown', esc, true);
   };
 
   const sectionHeader = (sec: WatchSection, count: number): HTMLElement => {

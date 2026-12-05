@@ -247,6 +247,26 @@ export function createNotesSection(): { el: HTMLElement; show(source: string, sy
       }
     });
     text.addEventListener('keydown', (e) => e.stopPropagation());
+    // Pictures dragged in from the computer: the box lights up while they are over it.
+    const isFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
+    const boxEvents = (box: HTMLElement) => {
+      box.addEventListener('dragover', (e) => {
+        if (!isFiles(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        box.classList.add('drop');
+      });
+      box.addEventListener('dragleave', (e) => {
+        if (!box.contains(e.relatedTarget as Node)) box.classList.remove('drop');
+      });
+      box.addEventListener('drop', (e) => {
+        if (!isFiles(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        box.classList.remove('drop');
+        void addFiles(Array.from(e.dataTransfer?.files ?? []));
+      });
+    };
     const file = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true }) as HTMLInputElement;
     file.addEventListener('change', () => void addFiles(file.files ?? []));
     const camera = h('button', {
@@ -284,10 +304,12 @@ export function createNotesSection(): { el: HTMLElement; show(source: string, sy
       paint();
     };
     setTimeout(() => text.focus());
+    const noteBox = h('div', { class: 'note-box' }, text, thumbs, h('div', { class: 'note-box-tools' }, snap, camera), file);
+    boxEvents(noteBox);
     return h(
       'div',
       { class: 'note-composer' },
-      h('div', { class: 'note-box' }, text, thumbs, h('div', { class: 'note-box-tools' }, snap, camera), file),
+      noteBox,
       h(
         'div',
         { class: 'note-actions' },

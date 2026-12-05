@@ -1171,7 +1171,43 @@ kbd {
   opacity: 0.45;
 }
 .ot-row.drop {
-  outline: 1px dashed var(--accent);
+  outline: 1.5px dashed var(--accent);
+  outline-offset: -2px;
+  background: var(--accent-soft);
+  transition: background 120ms ease;
+}
+.ot-list.drop-root {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.ot-row.ot-dragging {
+  opacity: 0.35;
+}
+/* Picture under the pointer while dragging drawings in the object tree (with a count for several). */
+.ot-drag-image {
+  position: fixed;
+  top: -200px;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 12px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--accent);
+}
+.ot-drag-count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
 }
 .ot-folder {
   font-weight: 600;
@@ -2263,4 +2299,50 @@ kbd {
 }
 .snap-keys {
   font-size: 12px;
+}
+
+/* Drag motion (ui/dragFx.ts): floating copy, dashed placeholder, glide back into place */
+.drag-ghost {
+  position: fixed;
+  z-index: 3000;
+  pointer-events: none;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-radius: 6px;
+  background: var(--panel, #131722);
+  translate: var(--dx, 0) var(--dy, 0);
+  transition: scale 140ms ease, rotate 140ms ease, box-shadow 140ms ease;
+}
+.drag-ghost > * {
+  background: transparent !important;
+}
+.drag-ghost.lifted {
+  scale: 1.03;
+  rotate: -0.8deg;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--accent, #2962ff);
+}
+.drag-ghost.settling {
+  transition: translate 170ms cubic-bezier(0.2, 0.8, 0.2, 1), scale 170ms ease, rotate 170ms ease, box-shadow 170ms ease;
+  box-shadow: none;
+}
+.drag-placeholder > * {
+  visibility: hidden;
+}
+.drag-placeholder {
+  background: transparent !important;
+}
+.drag-frame {
+  position: fixed;
+  z-index: 2999;
+  pointer-events: none;
+  border: 1.5px dashed var(--accent, #2962ff);
+  border-radius: 6px;
+  background: var(--accent-soft, rgba(41, 98, 255, 0.08));
+}
+@media (prefers-reduced-motion: reduce) {
+  .drag-ghost,
+  .drag-ghost.settling {
+    transition: none;
+  }
 }
