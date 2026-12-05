@@ -737,3 +737,8 @@
 .phone .wl-panel:not(.wl-editing) .wl-section .wl-x {
   display: none;
 }
+.phone .wl-panel {
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  box-sizing: border-box;
+}
