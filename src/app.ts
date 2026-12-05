@@ -14,6 +14,7 @@ import { ObjectTree, TREE_ICONS } from './ui/objectTree';
 import { CHART_TYPE_LABELS, nextChartType, parseChartStyleChange, type ChartStyle } from './chart/chartStyle';
 import { applyChartType, applyPriceScale, registerChartTypes } from './chart/chartStyleRender';
 import { SOURCES, cachedSymbols, getSource, loadSymbols } from './data/sources';
+import { starButton } from './ui/indicatorFavs';
 import { createSyncButton, openSyncDialog, syncStatusText } from './sync';
 import { hasNotes, onNotesChange, openMemo, setChartSnapshot } from './notes';
 import { NOTES_ICON, NotesPanel } from './ui/notesPanel';
@@ -284,6 +285,7 @@ export class App {
           : [],
       extraCatalog: (q, rerender) => this.scriptCatalog(q, rerender, 'mine'),
       extraCatalogEnd: (q, rerender) => this.scriptCatalog(q, rerender, 'examples'),
+      favoriteScripts: (keys, q, rerender) => this.scriptCatalog(q, rerender, 'favs', keys),
       newScript: () => void this.openScriptSource(NEW_SCRIPT, '새 스크립트입니다. 작성한 뒤 Ctrl+Enter 또는 [차트에 추가]를 누르세요.'),
     });
     this.helpModal = this.buildHelp();
@@ -607,8 +609,6 @@ export class App {
         indicator: { tooltip: { showRule: phone ? 'follow_cross' : desktop.indicator } },
       } as never);
       this.legendBox?.toggleAttribute('hidden', phone);
-      this.applyHiddenIndicators();
-      this.objectTree?.refresh();
       window.dispatchEvent(new Event('resize'));
     };
     query.addEventListener('change', apply);
@@ -702,12 +702,7 @@ export class App {
    * (scripts), delete. Hidden indicators are remembered per indicator.
    */
   // Hidden indicators are kept by name and settings (engine ids change on every load).
-  // Phones keep their own list, so the small screen can show fewer indicators than the PC.
   private hiddenKeys = new Set<string>(JSON.parse(localStorage.getItem('scandle.ind.hidden2') ?? '[]') as string[]);
-  private phoneHiddenKeys = new Set<string>(JSON.parse(localStorage.getItem('scandle.ind.hidden.phone') ?? '[]') as string[]);
-  private onPhone(): boolean {
-    return document.documentElement.classList.contains('phone');
-  }
   private indicatorKey(id: string): string | null {
     const scriptId = this.scripts?.scriptOfIndicator(id);
     if (scriptId) return `script:${scriptId}`;
@@ -717,7 +712,7 @@ export class App {
   private isIndicatorHidden(id: string): boolean {
     const key = this.indicatorKey(id);
     if (!key) return false;
-    return (this.onPhone() ? this.phoneHiddenKeys : this.hiddenKeys).has(key);
+    return this.hiddenKeys.has(key);
   }
   private minimizedPanes = new Set<string>();
   private installIndicatorButtons(): void {
@@ -769,11 +764,9 @@ export class App {
   setIndicatorHidden(id: string, hidden: boolean): void {
     const key = this.indicatorKey(id);
     if (!key) return;
-    const phone = this.onPhone();
-    const set = phone ? this.phoneHiddenKeys : this.hiddenKeys;
-    if (hidden) set.add(key);
-    else set.delete(key);
-    localStorage.setItem(phone ? 'scandle.ind.hidden.phone' : 'scandle.ind.hidden2', JSON.stringify([...set]));
+    if (hidden) this.hiddenKeys.add(key);
+    else this.hiddenKeys.delete(key);
+    localStorage.setItem('scandle.ind.hidden2', JSON.stringify([...this.hiddenKeys]));
     this.applyHiddenIndicators();
     this.objectTree.refresh();
   }
@@ -781,10 +774,7 @@ export class App {
   /** Removes an indicator from the chart, whether built in or a script. */
   deleteIndicator(id: string): void {
     const key = this.indicatorKey(id);
-    if (key && (this.hiddenKeys.delete(key) || this.phoneHiddenKeys.delete(key))) {
-      localStorage.setItem('scandle.ind.hidden2', JSON.stringify([...this.hiddenKeys]));
-      localStorage.setItem('scandle.ind.hidden.phone', JSON.stringify([...this.phoneHiddenKeys]));
-    }
+    if (key && this.hiddenKeys.delete(key)) localStorage.setItem('scandle.ind.hidden2', JSON.stringify([...this.hiddenKeys]));
     const scriptId = this.scripts?.scriptOfIndicator(id);
     if (scriptId) this.scripts!.remove(scriptId);
     else this.removeIndicator(id);
@@ -1923,8 +1913,64 @@ export class App {
       { capture: true, passive: false },
     );
 
+    // Touch, as in TradingView's app: two fingers on the chart zoom time only; one finger dragged
+    // on the price axis scales prices, on the time axis scales time. One finger on the chart pans.
     let pinch: { mode: 'price' | 'time'; dist0: number; last: number; start: Record<string, number>; anchorY: number; anchorX: number; factor: number } | null = null;
-    const span = (t: TouchList, mode: 'price' | 'time') => Math.max(8, Math.abs(mode === 'price' ? t[0].clientY - t[1].clientY : t[0].clientX - t[1].clientX));
+    let axisDrag: { mode: 'price' | 'time'; x0: number; y0: number; lastX: number; start: Record<string, number>; anchorY: number; factor: number } | null = null;
+    el.addEventListener(
+      'touchstart',
+      (e) => {
+        if (e.touches.length !== 1) {
+          axisDrag = null;
+          return;
+        }
+        const t = e.touches[0];
+        const z = zone(t.clientX, t.clientY);
+        if (z !== 'price' && z !== 'time') return;
+        const start = this.priceRange();
+        if (z === 'price' && !start) return;
+        if (z === 'price') this.lockPrice();
+        axisDrag = { mode: z, x0: t.clientX, y0: t.clientY, lastX: t.clientX, start: start ?? {}, anchorY: t.clientY, factor: 1 };
+        e.preventDefault();
+        e.stopPropagation();
+      },
+      { capture: true, passive: false },
+    );
+    el.addEventListener(
+      'touchmove',
+      (e) => {
+        if (!axisDrag || e.touches.length !== 1) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const t = e.touches[0];
+        if (axisDrag.mode === 'price') {
+          // Down: more prices on screen (squeezed); up: fewer (stretched).
+          axisDrag.factor = Math.exp((t.clientY - axisDrag.y0) / 160);
+          const box = rectOf(CANDLE_PANE, 'main');
+          this.setPriceRange(axisDrag.start, axisDrag.factor, box ? box.top + box.height / 2 : axisDrag.anchorY);
+        } else {
+          // Right: wider bars (fewer on screen); left: narrower. Anchored at the right edge.
+          const r = rectOf(CANDLE_PANE, 'main');
+          const dx = t.clientX - axisDrag.lastX;
+          axisDrag.lastX = t.clientX;
+          if (dx) this.chart.zoomAtCoordinate(Math.exp(dx / 120), { x: (r?.width ?? 0) - 1, y: 0 });
+        }
+      },
+      { capture: true, passive: false },
+    );
+    const endAxis = () => {
+      if (!axisDrag) return;
+      const done = axisDrag;
+      axisDrag = null;
+      if (done.mode === 'price') {
+        const box = rectOf(CANDLE_PANE, 'main');
+        setTimeout(() => this.setPriceRange(done.start, done.factor, box ? box.top + box.height / 2 : done.anchorY), 0);
+      }
+    };
+    el.addEventListener('touchend', endAxis, { capture: true });
+    el.addEventListener('touchcancel', endAxis, { capture: true });
+    const span = (t: TouchList, mode: 'price' | 'time') =>
+      Math.max(8, mode === 'price' ? Math.abs(t[0].clientY - t[1].clientY) : Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY));
     el.addEventListener(
       'touchstart',
       (e) => {
@@ -1934,10 +1980,10 @@ export class App {
         const my = (a.clientY + b.clientY) / 2;
         const z = zone(mx, my);
         if (!z) return;
-        const mode = z === 'body' ? (Math.abs(a.clientY - b.clientY) > Math.abs(a.clientX - b.clientX) ? 'price' : 'time') : z;
+        const mode = z === 'body' ? 'time' : z;
         const start = this.priceRange();
         if (mode === 'price' && !start) return;
-        this.lockPrice();
+        if (mode === 'price') this.lockPrice();
         pinch = { mode, dist0: span(e.touches, mode), last: span(e.touches, mode), start: start ?? {}, anchorY: my, anchorX: mx, factor: 1 };
         e.preventDefault();
         e.stopPropagation();
@@ -2644,7 +2690,7 @@ export class App {
   }
 
   /** Indicator dialog groups: the user's saved scripts and the bundled script examples. */
-  private scriptCatalog(q: string, rerender: () => void, part: 'mine' | 'examples'): Node[] {
+  private scriptCatalog(q: string, rerender: () => void, part: 'mine' | 'examples' | 'favs', favKeys: string[] = []): Node[] {
     const match = (t: string) => !q || t.toLowerCase().includes(q);
     const addSource = (source: string, title: string) => {
       const r = this.scripts?.add(source);
@@ -2652,7 +2698,7 @@ export class App {
       else this.toast(`${title} 추가`);
       rerender();
     };
-    const item = (title: string, label: string, source: string, removable: boolean) =>
+    const item = (title: string, label: string, source: string, removable: boolean, favKey: string) =>
       h(
         'div',
         { class: 'catalog-item script-item', role: 'button', tabindex: '0', title: `${title} 추가`, onclick: () => addSource(source, title) },
@@ -2679,13 +2725,27 @@ export class App {
               },
             }, '×')]
           : []),
+        starButton(favKey, rerender),
         h('span', { class: 'catalog-add' }, '+'),
       );
+    if (part === 'favs') {
+      const out: Node[] = [];
+      for (const key of favKeys) {
+        if (key.startsWith('m:')) {
+          const x = libraryScripts().find((s) => s.title === key.slice(2));
+          if (x && match(x.title)) out.push(item(x.title, '스크립트', x.source, false, key));
+        } else if (key.startsWith('e:')) {
+          const x = EXAMPLES.find((s) => s.name === key.slice(2));
+          if (x && match(x.name)) out.push(item(x.name, '예제', x.source, false, key));
+        }
+      }
+      return out;
+    }
     const mine = part === 'mine' ? libraryScripts().filter((x) => match(x.title)) : [];
     const examples = part === 'examples' ? EXAMPLES.filter((x) => match(x.name)) : [];
     const out: Node[] = [];
-    if (mine.length) out.push(h('div', { class: 'catalog-group' }, h('div', { class: 'catalog-title muted' }, '내 스크립트'), ...mine.map((x) => item(x.title, '스크립트', x.source, true))));
-    if (examples.length) out.push(h('div', { class: 'catalog-group' }, h('div', { class: 'catalog-title muted' }, '스크립트 예제'), ...examples.map((x) => item(x.name, '예제', x.source, false))));
+    if (mine.length) out.push(h('div', { class: 'catalog-group' }, h('div', { class: 'catalog-title muted' }, '내 스크립트'), ...mine.map((x) => item(x.title, '스크립트', x.source, true, `m:${x.title}`))));
+    if (examples.length) out.push(h('div', { class: 'catalog-group' }, h('div', { class: 'catalog-title muted' }, '스크립트 예제'), ...examples.map((x) => item(x.name, '예제', x.source, false, `e:${x.name}`))));
     return out;
   }
 

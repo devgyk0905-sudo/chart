@@ -2,6 +2,7 @@ import { h, ICONS } from './dom';
 import { createModal } from './modal';
 import { INDICATORS, getIndicatorDef, paramLabel } from '../chart/indicators';
 import type { PaneKind } from '../store/layout';
+import { favorites, starButton } from './indicatorFavs';
 
 export interface ActiveIndicator {
   id: string;
@@ -21,6 +22,8 @@ export interface IndicatorPanelOptions {
   extraCatalog?: (query: string, rerender: () => void) => Node[];
   /** Catalog groups shown after the built-in indicators (script examples). */
   extraCatalogEnd?: (query: string, rerender: () => void) => Node[];
+  /** Starred scripts for the 즐겨찾기 group (keys `m:` my scripts, `e:` examples). */
+  favoriteScripts?: (keys: string[], query: string, rerender: () => void) => Node[];
   /** "+ 새 스크립트 만들기". */
   newScript?: () => void;
 }
@@ -58,32 +61,44 @@ export function createIndicatorPanel(options: IndicatorPanelOptions) {
   const renderCatalog = () => {
     const q = filter.value.trim().toLowerCase();
     const defs = INDICATORS.filter((d) => !q || d.name.toLowerCase().includes(q) || d.label.toLowerCase().includes(q));
+    const item = (d: (typeof INDICATORS)[number]) => {
+      const run = () => {
+        options.add(d.name);
+        renderActive();
+      };
+      return h(
+        'div',
+        {
+          class: 'catalog-item',
+          role: 'button',
+          tabindex: '0',
+          title: `${d.label} 추가`,
+          onclick: run,
+          onkeydown: (e: KeyboardEvent) => {
+            if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+            e.preventDefault();
+            run();
+          },
+        },
+        h('span', { class: 'catalog-name' }, d.name),
+        h('span', { class: 'catalog-label muted' }, d.label),
+        starButton(`b:${d.name}`, renderAll),
+        h('span', { class: 'catalog-add' }, '+'),
+      );
+    };
     const group = (pane: PaneKind, title: string) => {
       const items = defs.filter((d) => d.pane === pane);
       if (items.length === 0) return null;
-      return h(
-        'div',
-        { class: 'catalog-group' },
-        h('div', { class: 'catalog-title muted' }, title),
-        ...items.map((d) =>
-          h(
-            'button',
-            {
-              class: 'catalog-item',
-              title: `Add ${d.label}`,
-              onclick: () => {
-                options.add(d.name);
-                renderActive();
-              },
-            },
-            h('span', { class: 'catalog-name' }, d.name),
-            h('span', { class: 'catalog-label muted' }, d.label),
-            h('span', { class: 'catalog-add' }, '+'),
-          ),
-        ),
-      );
+      return h('div', { class: 'catalog-group' }, h('div', { class: 'catalog-title muted' }, title), ...items.map(item));
     };
+    const favKeys = favorites();
+    const favBuiltIn = favKeys.flatMap((k) => (k.startsWith('b:') ? defs.filter((d) => d.name === k.slice(2)) : []));
+    const favScripts = options.favoriteScripts?.(favKeys, q, renderAll) ?? [];
+    const favGroup = favBuiltIn.length || favScripts.length
+      ? h('div', { class: 'catalog-group catalog-favs' }, h('div', { class: 'catalog-title muted' }, '★ 즐겨찾기'), ...favBuiltIn.map(item), ...favScripts)
+      : null;
     catalog.replaceChildren(
+      ...(favGroup ? [favGroup] : []),
       ...(options.extraCatalog?.(q, renderAll) ?? []),
       ...[group('main', '가격 위 지표'), group('sub', '보조 지표·거래량')].filter((x): x is HTMLDivElement => !!x),
       ...(options.extraCatalogEnd?.(q, renderAll) ?? []),

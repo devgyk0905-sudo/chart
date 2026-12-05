@@ -716,7 +716,8 @@ button:disabled {
 
 .catalog-item {
   display: grid;
-  grid-template-columns: 86px 1fr auto;
+  grid-template-columns: 86px 1fr auto auto;
+  cursor: pointer;
   align-items: center;
   gap: 8px;
   padding: 7px 8px;
@@ -2540,4 +2541,36 @@ input.switch:checked::after {
 
 .phone .sync-btn {
   display: none !important;
+}
+
+/* Indicator favorites: a star on each catalog row; starred ones also sit in the group at the top. */
+.catalog-star {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+}
+.catalog-item:hover .catalog-star,
+.catalog-item:focus-within .catalog-star,
+.catalog-star.on {
+  opacity: 1;
+}
+.catalog-star.on {
+  color: #f5b301;
+}
+.catalog-star:hover {
+  background: var(--panel-2);
+  color: #f5b301;
+}
+@media (hover: none) {
+  .catalog-star {
+    opacity: 0.7;
+  }
 }
