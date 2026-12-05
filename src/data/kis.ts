@@ -125,6 +125,19 @@ export interface KisOptions {
   keys?: () => KeyValues | null;
 }
 
+/** Resolves at once when the page is shown, else when it is next shown. */
+function whenVisible(): Promise<void> {
+  if (typeof document === 'undefined' || !document.hidden) return Promise.resolve();
+  return new Promise((resolve) => {
+    const on = () => {
+      if (document.hidden) return;
+      document.removeEventListener('visibilitychange', on);
+      resolve();
+    };
+    document.addEventListener('visibilitychange', on);
+  });
+}
+
 export class KisSource implements DataSource {
   readonly id = 'kis';
   readonly name = '한국투자증권';
@@ -161,7 +174,12 @@ export class KisSource implements DataSource {
   private get(params: Record<string, string>, opts: { search?: boolean; noCache?: boolean } = {}): Promise<unknown> {
     const passcode = this.keys()?.passcode;
     if (!passcode) throw missingKeyError(this.name);
-    const run = () => this.send(params, opts, passcode);
+    // While the tab is hidden, KIS calls wait: nothing on screen needs them, and each one counts
+    // against the per-second limit shared with every other open tab.
+    const run = async () => {
+      await whenVisible();
+      return this.send(params, opts, passcode);
+    };
     const next = this.queue.then(run, run);
     // Keep a short gap after each call; a failed call must not stop the ones behind it.
     this.queue = next.then(

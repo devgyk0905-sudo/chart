@@ -131,8 +131,8 @@ export function deleteNote(source: string, symbol: string, id: string): void {
 }
 
 /** The app hands in how to picture the chart on screen (with drawings and indicators). */
-let chartSnapshot: (() => string | null) | null = null;
-export function setChartSnapshot(fn: () => string | null): void {
+let chartSnapshot: (() => Promise<string | null> | string | null) | null = null;
+export function setChartSnapshot(fn: () => Promise<string | null> | string | null): void {
   chartSnapshot = fn;
 }
 
@@ -284,7 +284,7 @@ export function createNotesSection(): { el: HTMLElement; show(source: string, sy
       'aria-label': '차트 캡처 넣기',
       html: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M3 8V4h4M17 4h4v4M21 16v4h-4M7 20H3v-4"/><path d="M7 15l3-4 3 3 4-5"/></svg>',
       onclick: async () => {
-        const url = chartSnapshot?.();
+        const url = await chartSnapshot?.();
         if (!url) return;
         try {
           added.push(await shrinkDataUrl(url));

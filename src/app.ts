@@ -324,10 +324,7 @@ export class App {
     this.installFreePan();
     onNotesChange(() => this.updateLegendButtons());
     this.installIndicatorButtons();
-    setChartSnapshot(() => {
-      const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#0f1115';
-      return this.chart.getConvertPictureUrl(true, 'png', bg);
-    });
+    setChartSnapshot(() => this.chartPicture());
     this.chart.setOffsetRightDistance(60);
     applyChartType(this.chart, this.chartStyle().type);
     applyPriceScale(this.chart, this.chartStyle().scale);
@@ -1899,7 +1896,7 @@ export class App {
         h('span', { class: 'snap-icon', html: icon }), h('span', { class: 'snap-label' }, label), h('span', { class: 'snap-keys muted' }, keys));
     const menu = h('div', { class: 'snapshot-menu', role: 'menu' },
       h('div', { class: 'snap-title muted' }, '차트 스냅샷'),
-      item('이미지 다운로드', 'Ctrl + Alt + S', '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M4 19h16"/></svg>', () => this.saveImage()),
+      item('이미지 다운로드', 'Ctrl + Alt + S', '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M4 19h16"/></svg>', () => void this.saveImage()),
       item('이미지 복사', 'Ctrl + Shift + S', '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="1.5"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/></svg>', () => void this.copyImage()),
     );
     // From the topbar's ⋯ menu the button closes with it; then the menu opens under the topbar's right end.
@@ -1917,14 +1914,32 @@ export class App {
     document.addEventListener('pointerdown', close, true);
   }
 
-  private chartPicture(): string {
+  /**
+   * The whole chart as a picture, without the legend's hide/settings/source/delete buttons: they are
+   * taken off for one frame while the picture is made.
+   */
+  private async chartPicture(): Promise<string> {
     const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#0f1115';
-    return this.chart.getConvertPictureUrl(true, 'png', bg);
+    const styles = this.chart.getStyles() as unknown as { indicator: { tooltip: { features: unknown[] } } };
+    // A copy: the engine merges new styles into the same objects.
+    const features = JSON.parse(JSON.stringify(styles.indicator.tooltip.features)) as unknown[];
+    // An empty list is merged away by the engine, so the buttons are made invisible instead.
+    const clear = (features as Array<Record<string, unknown>>).map((f) => ({ ...f, color: 'rgba(0,0,0,0)', activeColor: 'rgba(0,0,0,0)', backgroundColor: 'rgba(0,0,0,0)', activeBackgroundColor: 'rgba(0,0,0,0)' }));
+    this.chart.setStyles({ indicator: { tooltip: { features: clear } } } as never);
+    // The engine redraws on a later frame; wait for it so the picture shows the change.
+    this.chart.resize();
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null))));
+    try {
+      return this.chart.getConvertPictureUrl(true, 'png', bg);
+    } finally {
+      this.chart.setStyles({ indicator: { tooltip: { features } } } as never);
+      this.chart.resize();
+    }
   }
 
   private async copyImage(): Promise<void> {
     try {
-      const blob = await (await fetch(this.chartPicture())).blob();
+      const blob = await (await fetch(await this.chartPicture())).blob();
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
       this.toast('차트 이미지를 복사했습니다');
     } catch {
@@ -1932,8 +1947,8 @@ export class App {
     }
   }
 
-  private saveImage(): void {
-    const url = this.chartPicture();
+  private async saveImage(): Promise<void> {
+    const url = await this.chartPicture();
     const a = h('a', { href: url, download: `${APP.id}-${this.layout.symbol}-${this.layout.timeframe}.png` });
     document.body.append(a);
     a.click();
@@ -2301,7 +2316,7 @@ export class App {
       if (e.code !== 'KeyS' || !(e.ctrlKey || e.metaKey) || topModal() || isTypingTarget(e.target)) return;
       if (e.altKey && !e.shiftKey) {
         e.preventDefault();
-        this.saveImage();
+        void this.saveImage();
       } else if (e.shiftKey && !e.altKey) {
         e.preventDefault();
         void this.copyImage();
