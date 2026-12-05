@@ -10,6 +10,10 @@ export interface SelectionHost {
   edit(id: string): void;
   toggleLock(id: string): void;
   remove(id: string): void;
+  /** Saved style templates for this kind of drawing (names). */
+  templates?(name: string): string[];
+  applyTemplate?(id: string, template: string): void;
+  saveTemplate?(id: string): void;
 }
 
 const SWATCHES = ['#ffffff', '#f23645', '#ff9800', '#ffeb3b', '#4caf50', '#089981', '#00bcd4', '#2962ff', '#9c27b0', '#e91e63', '#787b86', '#000000'];
@@ -20,6 +24,7 @@ const ICON = {
   lock: ic('<rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
   unlock: ic('<rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/>'),
   trash: ic('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
+  template: ic('<path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z"/>'),
 };
 const DASH_ICON: Record<LineDash, string> = {
   solid: ic('<path d="M3 12h18"/>'),
@@ -106,6 +111,16 @@ export class SelectionBar {
       const dash = st.dash ?? 'solid';
       parts.push(h('button', { class: 'sel-btn', title: `선 종류: ${DASH_LABEL[dash]} (누를 때마다 바뀜)`, 'aria-label': `선 종류 ${DASH_LABEL[dash]}`, html: DASH_ICON[dash], onclick: () => this.host.setStyle(id, { dash: DASH_NEXT[dash] }) }));
     }
+    if (this.host.templates) {
+      const tplBtn: HTMLElement = h('button', {
+        class: 'sel-btn',
+        title: '템플릿 (저장한 모양 적용·지금 모양 저장)',
+        'aria-label': '템플릿',
+        html: ICON.template,
+        onclick: () => (this.palette ? this.closePalette() : this.openTemplates(tplBtn, id, info.name)),
+      });
+      parts.push(tplBtn);
+    }
     parts.push(
       h('button', { class: 'sel-btn', title: '설정 (더블클릭)', 'aria-label': '설정', html: ICON.gear, onclick: () => this.host.edit(id) }),
       h('button', {
@@ -120,6 +135,21 @@ export class SelectionBar {
     this.el.replaceChildren(...parts);
     // A style change re-renders the bar; keep an open palette (its opacity slider) in place.
     if (this.palette) this.el.append(this.palette);
+  }
+
+  private openTemplates(anchor: HTMLElement, id: string, name: string): void {
+    this.closePalette();
+    const names = this.host.templates?.(name) ?? [];
+    this.palette = h(
+      'div',
+      { class: 'sel-palette sel-templates' },
+      ...(names.length
+        ? names.map((k) => h('button', { class: 'sel-tpl', onclick: () => { this.closePalette(); this.host.applyTemplate?.(id, k); } }, k))
+        : [h('div', { class: 'sel-tpl-empty muted small' }, '저장한 템플릿이 없습니다')]),
+      h('button', { class: 'sel-tpl add', onclick: () => { this.closePalette(); this.host.saveTemplate?.(id); } }, '+ 지금 모양을 템플릿으로 저장'),
+    );
+    this.el.append(this.palette);
+    this.palette.style.left = `${anchor.offsetLeft}px`;
   }
 
   private swatchButton(label: string, color: string, pick: (c: string) => void, fill = false, opacity?: { value: number; set: (v: number) => void }): HTMLElement {

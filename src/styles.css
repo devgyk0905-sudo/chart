@@ -2742,3 +2742,32 @@ input.switch:checked::after {
 .phone .tb-undo {
   display: none;
 }
+/* Drawing templates menu on the selection bar. */
+.sel-palette.sel-templates {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 190px;
+  padding: 6px;
+}
+.sel-tpl {
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  white-space: nowrap;
+}
+.sel-tpl:hover {
+  background: var(--hover);
+}
+.sel-tpl.add {
+  color: var(--accent);
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 5px 5px;
+  margin-top: 2px;
+}
+.sel-tpl-empty {
+  padding: 6px 10px;
+}

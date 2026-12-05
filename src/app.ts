@@ -4,7 +4,7 @@ import { createDataLoader } from './chart/loader';
 import { getIndicatorDef, registerCustomIndicators } from './chart/indicators';
 import { DRAWING_TOOLS, defaultFibExtLevels, defaultFibLevels, defaultFibLog, saveDefaultFibLog, registerCustomOverlays, saveDefaultFibExtLevels, saveDefaultFibLevels, saveDefaultFibSlots, slotsOf, defaultFibSlots, type FibSlot, setSelectedOverlay, channelMoveStart, channelMoving } from './chart/overlays';
 import { defaultStyle, resolveStyle, saveDefaultStyle, type DrawingStyle } from './chart/drawingStyle';
-import { editDrawingStyle } from './ui/styleEditor';
+import { editDrawingStyle, loadTemplates, saveTemplates } from './ui/styleEditor';
 import { DrawbarGroups, FavoritesBar } from './ui/drawbarGroups';
 import { EXAMPLES, NEW_SCRIPT } from './script/examples';
 import { SelectionBar } from './ui/selectionBar';
@@ -177,6 +177,27 @@ export class App {
       this.selBar.refresh();
     },
     remove: (id) => this.chart.removeOverlay({ id }),
+    templates: (name) => Object.keys(loadTemplates(name)),
+    applyTemplate: (id, k) => {
+      const o = this.chart.getOverlays({ id })[0];
+      const tpl = o ? loadTemplates(o.name)[k] : undefined;
+      if (!o || !tpl) return;
+      const ext = (o.extendData ?? {}) as DrawingExt;
+      this.patchDrawing(id, { style: { ...resolveStyle(o.name, ext), ...tpl } });
+      this.selBar.refresh();
+      this.toast(`템플릿 "${k}" 적용`);
+    },
+    saveTemplate: (id) => {
+      const o = this.chart.getOverlays({ id })[0];
+      if (!o) return;
+      const style = resolveStyle(o.name, (o.extendData ?? {}) as DrawingExt);
+      void promptText('템플릿 이름', '').then((k) => {
+        const key = k?.trim();
+        if (!key) return;
+        saveTemplates(o.name, { ...loadTemplates(o.name), [key]: { ...style } });
+        this.toast(`템플릿 "${key}" 저장`);
+      });
+    },
   });
   private drawingHistory: string[] = [];
   private drawingFuture: string[] = [];

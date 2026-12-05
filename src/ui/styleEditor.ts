@@ -34,7 +34,7 @@ export const TIMEFRAME_KINDS: ReadonlyArray<{ id: string; label: string }> = [
 const SWATCHES = ['#ffffff', '#f23645', '#ff9800', '#ffeb3b', '#4caf50', '#089981', '#00bcd4', '#2962ff', '#9c27b0', '#e91e63', '#787b86', '#000000'];
 const TPL_KEY = (name: string) => `kandle.templates.${name}`;
 
-function loadTemplates(name: string): Record<string, DrawingStyle> {
+export function loadTemplates(name: string): Record<string, DrawingStyle> {
   try {
     const raw = JSON.parse(window.localStorage.getItem(TPL_KEY(name)) ?? '{}') as Record<string, unknown>;
     const out: Record<string, DrawingStyle> = {};
@@ -48,7 +48,7 @@ function loadTemplates(name: string): Record<string, DrawingStyle> {
   }
 }
 
-function saveTemplates(name: string, tpls: Record<string, DrawingStyle>): void {
+export function saveTemplates(name: string, tpls: Record<string, DrawingStyle>): void {
   try {
     window.localStorage.setItem(TPL_KEY(name), JSON.stringify(tpls));
   } catch {
