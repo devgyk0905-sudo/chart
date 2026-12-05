@@ -443,6 +443,7 @@ export function openSyncDialog(): void {
   };
   modal.body.append(
     h('p', { class: 'muted small' }, '드로잉·폴더·관심종목·설정·불러온 CSV를 내 Vercel 저장소에 올려, 다른 브라우저와 휴대폰에서도 같은 차트를 봅니다. 한투에 넣은 접속 비밀번호와 같은 비밀번호입니다. 트웰브 데이터 등 API 키도 함께 옮겨 새 기기에 자동으로 채웁니다(한투 키는 Vercel에 있어 따로 필요 없습니다).'),
+    h('p', { class: 'muted small' }, '자동 동기화: 켜 두면 따로 누를 것이 없습니다. 무언가 바꾸면 1.5초 뒤 자동으로 올리고, 창을 닫거나 다른 앱으로 넘어갈 때와 인터넷이 다시 연결될 때도 올립니다. 이 창으로 돌아오면 다른 기기에서 바꾼 것을 받아 옵니다. 정해진 몇 분 주기는 없고, 바꿀 때마다 올립니다.'),
     pass,
     state,
     h(
@@ -463,7 +464,7 @@ export function openSyncDialog(): void {
     ),
     h(
       'div',
-      { class: 'modal-actions' },
+      { class: 'modal-actions sync-one-row' },
       h('button', {
         class: 'btn btn-ghost',
         title: '이 브라우저의 드로잉·관심종목·설정을 가장 최신으로 표시해 클라우드와 다른 기기에 퍼뜨립니다.',

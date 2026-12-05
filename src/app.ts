@@ -179,6 +179,7 @@ export class App {
     remove: (id) => this.chart.removeOverlay({ id }),
   });
   private drawingHistory: string[] = [];
+  private drawingFuture: string[] = [];
   private lastDrawingSnap: string | null = null;
   private readonly objectTree = new ObjectTree({
     items: () =>
@@ -527,7 +528,6 @@ export class App {
     const magnet = h('div', { class: 'tool-group' }, magnetBtn, magnetMore);
     this.magnetEl = magnet;
     this.el.drawbar.replaceChildren(
-      h('button', { class: 'tool-btn drawbar-fold', title: '도구 모음 접기', 'aria-label': '도구 모음 접기', html: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 6l-6 6 6 6"/></svg>', onclick: () => this.setDrawbarFolded(true) }),
       h('button', { class: 'tool-btn', dataset: { action: 'cursor' }, title: '커서 (Esc)', 'aria-label': '커서', html: ICONS.cursor, onclick: () => this.cancelTool() }),
       h('div', { class: 'tool-sep' }),
       ...tools,
@@ -610,8 +610,10 @@ export class App {
         indicator: { tooltip: { showRule: phone ? 'follow_cross' : desktop.indicator } },
       } as never);
       this.legendBox?.toggleAttribute('hidden', phone);
-      this.root.classList.toggle('drawbar-folded', phone && localStorage.getItem('scandle.drawbar.folded') === '1');
-      if (phone && localStorage.getItem('scandle.drawbar.folded') === '1') this.setDrawbarFolded(true);
+      if (phone) {
+        this.setDrawbarFolded(localStorage.getItem('scandle.drawbar.folded') === '1');
+        this.renderUndoBar();
+      } else this.root.classList.remove('drawbar-folded');
       this.renderPhoneLegend(true);
       window.dispatchEvent(new Event('resize'));
     };
@@ -659,17 +661,28 @@ export class App {
     localStorage.setItem('scandle.drawbar.folded', folded ? '1' : '');
     this.root.classList.toggle('drawbar-folded', folded);
     if (!this.drawbarTab) {
-      this.drawbarTab = h('button', {
-        class: 'drawbar-tab',
-        type: 'button',
-        title: '도구 모음 펴기',
-        'aria-label': '도구 모음 펴기',
-        html: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 6l6 6-6 6"/></svg>',
-        onclick: () => this.setDrawbarFolded(false),
-      });
+      this.drawbarTab = h('button', { class: 'drawbar-tab', type: 'button' });
+      this.drawbarTab.addEventListener('click', () => this.setDrawbarFolded(!this.root.classList.contains('drawbar-folded')));
       this.el.chart.parentElement?.append(this.drawbarTab);
     }
+    this.drawbarTab.title = folded ? '도구 모음 펴기' : '도구 모음 접기';
+    this.drawbarTab.setAttribute('aria-label', this.drawbarTab.title);
+    this.drawbarTab.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${folded ? 'M10 6l6 6-6 6' : 'M14 6l-6 6 6 6'}"/></svg>`;
     window.dispatchEvent(new Event('resize'));
+  }
+
+  /** Phones: undo and redo for drawings, at the chart's bottom left (no keyboard there). */
+  private undoBar: HTMLElement | null = null;
+  private renderUndoBar(): void {
+    if (this.undoBar) return;
+    const btn = (label: string, path: string, run: () => void) =>
+      h('button', { class: 'ub-btn', type: 'button', title: label, 'aria-label': label, html: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`, onclick: run });
+    this.undoBar = h('div', { class: 'undo-bar' },
+      btn('드로잉 되돌리기', '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>', () => this.undoDrawing()),
+      btn('드로잉 다시 실행', '<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>', () => this.redoDrawing()),
+    );
+    for (const ev of ['pointerdown', 'mousedown', 'touchstart'] as const) this.undoBar.addEventListener(ev, (e) => e.stopPropagation());
+    this.el.chart.parentElement?.append(this.undoBar);
   }
 
   /**
@@ -1438,6 +1451,7 @@ export class App {
         this.drawingHistory.push(this.lastDrawingSnap);
         if (this.drawingHistory.length > 100) this.drawingHistory.shift();
       }
+      this.drawingFuture = [];
       this.lastDrawingSnap = snap;
     }
     this.store.saveDrawings(this.layout.source, this.layout.symbol, drawings);
@@ -1552,6 +1566,7 @@ export class App {
     this.store.saveFolders(this.layout.source, this.layout.symbol, folders);
     const next = [...current, ...clip.drawings];
     if (this.lastDrawingSnap !== null) this.drawingHistory.push(this.lastDrawingSnap);
+    this.drawingFuture = [];
     this.lastDrawingSnap = JSON.stringify(next);
     this.store.saveDrawings(this.layout.source, this.layout.symbol, next);
     this.cancelTool();
@@ -1572,6 +1587,22 @@ export class App {
       this.toast('되돌릴 드로잉 작업이 없습니다');
       return;
     }
+    if (this.lastDrawingSnap !== null) this.drawingFuture.push(this.lastDrawingSnap);
+    this.applyDrawingSnap(prev);
+  }
+
+  /** Ctrl+Y / Ctrl+Shift+Z: does again what the last undo took back. */
+  redoDrawing(): void {
+    const next = this.drawingFuture.pop();
+    if (next === undefined) {
+      this.toast('다시 실행할 드로잉 작업이 없습니다');
+      return;
+    }
+    if (this.lastDrawingSnap !== null) this.drawingHistory.push(this.lastDrawingSnap);
+    this.applyDrawingSnap(next);
+  }
+
+  private applyDrawingSnap(prev: string): void {
     this.lastDrawingSnap = prev;
     this.store.saveDrawings(this.layout.source, this.layout.symbol, JSON.parse(prev) as DrawingRecord[]);
     this.cancelTool();
@@ -1774,6 +1805,7 @@ export class App {
     const records = this.store.loadDrawings(this.layout.source, this.layout.symbol);
     if (resetHistory) {
       this.drawingHistory = [];
+      this.drawingFuture = [];
       this.lastDrawingSnap = JSON.stringify(records);
     }
     if (records.length === 0) {
@@ -2470,6 +2502,11 @@ export class App {
         this.undoDrawing();
         return;
       }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && ((e.shiftKey && e.code === 'KeyZ') || (!e.shiftKey && e.code === 'KeyY'))) {
+        e.preventDefault();
+        this.redoDrawing();
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyC' && this.selectedDrawing && !window.getSelection()?.toString()) {
         e.preventDefault();
         this.copyDrawings(true);
@@ -2515,6 +2552,7 @@ export class App {
       ['Alt+C', 'Next chart type'],
       ['Delete / Backspace', 'Delete selected drawing'],
       ['Ctrl+Z', '드로잉 실행 취소'],
+      ['Ctrl+Y · Ctrl+Shift+Z', '드로잉 다시 실행'],
       ['Double click a note', 'Edit note text'],
       ['Esc', 'Cancel drawing or close dialog'],
       ['Alt+L', 'Light or dark theme'],

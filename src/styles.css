@@ -2575,18 +2575,15 @@ input.switch:checked::after {
   }
 }
 
-/* Phones: the drawing toolbar folds (button at its top); a tab at the chart's left edge opens it. */
-.drawbar-fold,
-.drawbar-tab {
+/* Phones: a tab on the drawing toolbar's edge folds it away and opens it again. */
+.drawbar-tab,
+.undo-bar {
   display: none !important;
-}
-.phone .drawbar-fold {
-  display: flex !important;
 }
 .phone .drawbar-folded .drawbar {
   display: none;
 }
-.phone .drawbar-folded .drawbar-tab {
+.phone .drawbar-tab {
   display: flex !important;
   position: absolute;
   left: 0;
@@ -2594,7 +2591,7 @@ input.switch:checked::after {
   z-index: 25;
   align-items: center;
   justify-content: center;
-  width: 22px;
+  width: 20px;
   height: 52px;
   margin-top: -26px;
   padding: 0;
@@ -2603,6 +2600,35 @@ input.switch:checked::after {
   border-radius: 0 8px 8px 0;
   background: var(--panel);
   color: var(--muted);
+}
+/* Phones: undo/redo for drawings at the chart's bottom left. */
+.phone .undo-bar {
+  display: flex !important;
+  position: absolute;
+  left: 8px;
+  bottom: 38px;
+  z-index: 25;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  overflow: hidden;
+}
+.ub-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+}
+.ub-btn + .ub-btn {
+  border-left: 1px solid var(--border);
+}
+.ub-btn:active {
+  background: var(--hover);
 }
 
 /* Phones: indicator names at the chart's top left; tap one for its buttons. */
@@ -2673,4 +2699,16 @@ input.switch:checked::after {
   border: 1px solid var(--border);
   background: color-mix(in srgb, var(--panel) 80%, transparent);
   color: var(--muted);
+}
+
+/* Cloud sync dialog: "upload this browser" and "restore" side by side on one line. */
+.modal-small .modal-actions.sync-one-row {
+  flex-wrap: nowrap;
+}
+.modal-small .modal-actions.sync-one-row .btn {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-left: 6px;
+  padding-right: 6px;
+  font-size: 12px;
 }
