@@ -2512,3 +2512,12 @@ input.switch:checked::after {
 .phone .legend-btns {
   display: none;
 }
+
+.al-telegram {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  line-height: 1.5;
+  cursor: help;
+}
