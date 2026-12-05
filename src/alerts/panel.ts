@@ -22,6 +22,25 @@ export interface AlertsPanelOptions {
 const DRAWINGS_GROUP = 'drawings';
 
 /** The "Alerts" topbar button and the alert manager dialog. */
+/**
+ * The Telegram note under the alert form: open the first time, then it stays the way the user
+ * left it (folded or open).
+ */
+function telegramNote(): HTMLElement {
+  const KEY = 'scandle.alerts.telegramNote';
+  const details = document.createElement('details');
+  details.className = 'al-telegram muted small';
+  details.open = localStorage.getItem(KEY) !== 'closed';
+  details.title =
+    '텔레그램 연결 방법\n1) 텔레그램 @BotFather에서 /newbot으로 봇을 만들고 토큰을 받습니다.\n2) 봇에게 메시지를 한 번 보낸 뒤 getUpdates로 채팅 ID를 찾습니다.\n3) Vercel 환경 변수 TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID를 넣고 Redeploy합니다.\n4) Vercel Storage에서 Upstash QStash를 연결하고, ☁ 창에서 [5분 예약 만들기]를 누릅니다.\n자세한 순서는 저장소 README에 있습니다.';
+  details.append(
+    h('summary', {}, '📨 텔레그램으로 받기'),
+    h('p', {}, '클라우드 동기화가 켜져 있으면 바이낸스·바이비트의 가격·선 알림이 창을 닫아도 텔레그램으로 옵니다(5분마다 확인). 이 화면이 열려 있으면 PC 알림도 함께 울립니다. 연결 방법은 이 상자에 마우스를 올려 보세요.'),
+  );
+  details.addEventListener('toggle', () => localStorage.setItem(KEY, details.open ? 'open' : 'closed'));
+  return details;
+}
+
 export function createAlertsPanel(options: AlertsPanelOptions) {
   const modal = createModal('Alerts', { className: 'modal-small alerts-modal' });
   const select = (label: string, items: Array<[string, string]>) =>
@@ -177,15 +196,7 @@ export function createAlertsPanel(options: AlertsPanelOptions) {
       row('Message', message),
       h('div', { class: 'modal-actions' }, h('button', { class: 'btn btn-primary', type: 'submit' }, 'Create alert')),
       permissionNote,
-      h(
-        'p',
-        {
-          class: 'al-telegram muted small',
-          title:
-            '텔레그램 연결 방법\n1) 텔레그램 @BotFather에서 /newbot으로 봇을 만들고 토큰을 받습니다.\n2) 봇에게 메시지를 한 번 보낸 뒤 getUpdates로 채팅 ID를 찾습니다.\n3) Vercel 환경 변수 TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID를 넣고 Redeploy합니다.\n4) Vercel Storage에서 Upstash QStash를 연결하고, ☁ 창에서 [5분 예약 만들기]를 누릅니다.\n자세한 순서는 저장소 README에 있습니다.',
-        },
-        '📨 텔레그램: 클라우드 동기화가 켜져 있으면 바이낸스·바이비트의 가격·선 알림이 창을 닫아도 텔레그램으로 옵니다(5분마다 확인). 이 화면이 열려 있으면 PC 알림도 함께 울립니다. 연결 방법은 이 문구에 마우스를 올려 보세요.',
-      ),
+      telegramNote(),
     ),
     h('div', { class: 'col-title' }, 'Your alerts'),
     list,

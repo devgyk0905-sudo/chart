@@ -2521,3 +2521,19 @@ input.switch:checked::after {
   line-height: 1.5;
   cursor: help;
 }
+
+.al-telegram summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--text);
+}
+.al-telegram p {
+  margin: 6px 0 0;
+}
+/* Cloud sync dialog: button labels stay on one line; the row wraps instead. */
+.modal-small .modal-actions {
+  flex-wrap: wrap;
+}
+.modal-small .modal-actions .btn {
+  white-space: nowrap;
+}
