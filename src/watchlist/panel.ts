@@ -195,6 +195,14 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
     });
     input.click();
   };
+  // Phones: remove buttons, grips, flags to set and the file buttons only show while editing.
+  const editBtn = h('button', { class: 'wl-edit', type: 'button', 'aria-pressed': 'false' }, '편집');
+  editBtn.addEventListener('click', () => {
+    const on = !root.classList.contains('wl-editing');
+    root.classList.toggle('wl-editing', on);
+    editBtn.setAttribute('aria-pressed', String(on));
+    editBtn.textContent = on ? '완료' : '편집';
+  });
   const root = h(
     'aside',
     { class: 'wl-panel', 'aria-label': 'Watchlist', hidden: !controller.open },
@@ -207,6 +215,7 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
       h('button', { class: 'icon-btn tiny', title: 'Search for a symbol to add', 'aria-label': 'Search for a symbol to add', html: ICONS.search, onclick: () => options.search() }),
       h('button', { class: 'icon-btn tiny', title: '관심종목 파일로 내보내기 (기록·백업)', 'aria-label': '관심종목 내보내기', html: EXPORT_ICON, onclick: () => exportList() }),
       h('button', { class: 'icon-btn tiny', title: '관심종목 파일 불러오기 (지금 목록을 바꿉니다)', 'aria-label': '관심종목 불러오기', html: IMPORT_ICON, onclick: () => importList() }),
+      editBtn,
       h('button', { class: 'icon-btn tiny', title: 'Hide watchlist (Alt+W)', 'aria-label': 'Hide watchlist', html: ICONS.close, onclick: () => controller.setOpen(false) }),
     ),
     h('div', { class: 'wl-cols muted' }, h('span', {}, '심볼'), h('span', {}, '현재가'), h('span', { title: '목록 아래 설명 참고' }, '변동')),
