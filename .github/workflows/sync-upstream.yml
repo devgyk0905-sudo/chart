@@ -1,0 +1,41 @@
+# Friends' copies: once a day, take the latest s.candle code from the original repository.
+# Vercel then redeploys by itself. Settings and data (Vercel env, Upstash, keys) are not in the
+# code, so they stay as they are. Code changed by hand in the copy is replaced by the original.
+# Runs only in copies, never in the original repository.
+name: 원본 코드 받아 오기
+
+on:
+  schedule:
+    - cron: '17 19 * * *' # every day 04:17 KST
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    if: github.repository != 'devgyk0905-sudo/chart'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Take the original's code
+        run: |
+          git config user.name "s.candle sync"
+          git config user.email "actions@users.noreply.github.com"
+          git remote add upstream https://github.com/devgyk0905-sudo/chart.git
+          git fetch --no-tags upstream main
+          # The whole tree becomes the original's (works for forks and for copies made by the
+          # Deploy button, whose history is unrelated). Workflow files stay as they are, since
+          # the built-in token may not change them.
+          git read-tree -u --reset upstream/main
+          git reset -q HEAD -- .github/workflows
+          git checkout HEAD -- .github/workflows
+          git clean -fdq -- .github/workflows
+          if git diff --cached --quiet; then
+            echo "이미 최신입니다."
+            exit 0
+          fi
+          git commit -q -m "원본 최신 코드 받아 옴 ($(git rev-parse --short upstream/main))"
+          git push origin HEAD:${GITHUB_REF_NAME}
