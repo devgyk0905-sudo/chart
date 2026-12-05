@@ -314,6 +314,26 @@ function importBackup(state: HTMLElement): void {
   input.click();
 }
 
+/** 텔레그램 알림: a test message through /api/alerts, and how the server checks run. */
+function telegramSection(state: HTMLElement): HTMLElement {
+  const test = async () => {
+    state.textContent = '텔레그램으로 시험 메시지를 보내는 중…';
+    try {
+      const res = await fetch('/api/alerts?fn=test', { headers: { 'x-scandle-passcode': syncPasscode() ?? '' } });
+      const json = await res.json().catch(() => null);
+      state.textContent = res.ok ? '보냈습니다. 텔레그램을 확인해 보세요.' : `오류: ${json?.error ?? res.status}`;
+    } catch (e) {
+      state.textContent = `오류: ${e instanceof Error ? e.message : String(e)}`;
+    }
+  };
+  return h(
+    'div',
+    { class: 'sync-telegram' },
+    h('p', { class: 'muted small' }, '텔레그램 알림: 창을 닫아도 바이낸스·바이비트 종목의 가격·선 알림이 텔레그램으로 옵니다. 동기화가 켜져 있어야 하고, Vercel에 텔레그램 봇 정보와 예약 실행(QStash)을 설정해야 합니다.'),
+    h('div', { class: 'modal-actions' }, h('button', { class: 'btn btn-ghost', onclick: () => void test() }, '텔레그램 시험 메시지')),
+  );
+}
+
 function backupSection(state: HTMLElement): HTMLElement {
   const withKeys = h('input', { type: 'checkbox' }) as HTMLInputElement;
   return h(
@@ -467,6 +487,7 @@ function openSyncDialog(): void {
       }, '덮어쓰기 전 데이터 되살리기'),
     ),
     history,
+    telegramSection(state),
     backupSection(state),
   );
   modal.open();

@@ -11,6 +11,11 @@
 2. 배포 중 `SCANDLE_PASSCODE`를 묻습니다. 나만 아는 비밀번호를 정해 넣습니다.
 3. **(선택) 한국투자증권 국내·미국 주식:** 한국투자증권 Open API에서 앱 키를 발급받아, Vercel 프로젝트 → Settings → Environment Variables에 `KIS_APP_KEY`, `KIS_APP_SECRET`을 넣고 Redeploy합니다. 앱의 데이터 소스 창에서 한투를 고르고 2번의 비밀번호를 넣습니다.
 4. **(선택) 클라우드 동기화(여러 기기에서 같은 차트):** Vercel 프로젝트 → Storage → Upstash Redis를 만들어 이 프로젝트에 Connect하고 Redeploy합니다. 앱 상단 ☁ 버튼에서 같은 비밀번호로 켭니다.
+6. **(선택) 텔레그램 알림(창을 닫아도 알림):**
+   - 텔레그램에서 @BotFather에게 `/newbot`을 보내 봇을 만들고 토큰을 받습니다. 만든 봇에게 아무 메시지나 한 번 보냅니다.
+   - 브라우저에서 `https://api.telegram.org/bot<토큰>/getUpdates`를 열어 `"chat":{"id":숫자}`의 숫자를 찾습니다.
+   - Vercel 환경 변수에 `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`를 넣고 Redeploy합니다. 앱 ☁ 창의 [텔레그램 시험 메시지]로 확인합니다.
+   - Upstash 콘솔 → QStash → Schedules에서 새 예약을 만듭니다. 주소 `https://<내 사이트>/api/alerts?fn=check&key=<SCANDLE_PASSCODE>`, 주기 `*/5 * * * *`(5분마다). 무료 플랜은 하루 메시지 수에 한도가 있으니 2분보다 짧게 잡지 마세요.
 5. **(선택) Twelve Data(원자재·외환 등):** twelvedata.com에서 무료 키를 받아 앱의 데이터 소스 창에 넣습니다.
 
 주의: 키는 반드시 Vercel 환경 변수나 앱 안에만 넣고, 코드나 GitHub에는 올리지 마세요(Fork한 저장소는 공개입니다). 바이낸스·바이비트 코인 차트는 키 없이 바로 됩니다.
