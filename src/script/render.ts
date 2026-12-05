@@ -155,6 +155,57 @@ interface View {
   height: number;
 }
 
+/** Lines from line.new: points by bar index or bar time, extended to the pane's edge when asked. */
+function drawLines(view: View, engine: ScriptEngine): void {
+  const lines = engine.lines;
+  if (lines.length === 0) return;
+  const times = engine.times;
+  const indexOfTime = (t: number): number => {
+    // Bars are in time order; binary search for the bar at or before t.
+    let lo = 0;
+    let hi = times.length - 1;
+    if (hi < 0) return NaN;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (times[mid] <= t) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo;
+  };
+  const { ctx } = view;
+  for (const l of lines) {
+    if (l.deleted) continue;
+    const i1 = l.xloc === 'bar_time' ? indexOfTime(l.x1) : l.x1;
+    const i2 = l.xloc === 'bar_time' ? indexOfTime(l.x2) : l.x2;
+    if (!Number.isFinite(i1) || !Number.isFinite(i2)) continue;
+    let x1 = view.x(i1);
+    let y1 = view.y(l.y1);
+    let x2 = view.x(i2);
+    let y2 = view.y(l.y2);
+    if (l.extend !== 'none' && x1 !== x2) {
+      const k = (y2 - y1) / (x2 - x1);
+      if (l.extend === 'left' || l.extend === 'both') {
+        const nx = x1 <= x2 ? 0 : view.width;
+        y1 = y1 + k * (nx - x1);
+        x1 = nx;
+      }
+      if (l.extend === 'right' || l.extend === 'both') {
+        const nx = x2 >= x1 ? view.width : 0;
+        y2 = y2 + k * (nx - x2);
+        x2 = nx;
+      }
+    }
+    ctx.beginPath();
+    ctx.strokeStyle = l.color;
+    ctx.lineWidth = l.width;
+    ctx.setLineDash(l.style === 'dashed' ? [6, 4] : l.style === 'dotted' ? [1, 3] : []);
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+}
+
 function drawScript(params: IndicatorDrawParams<Row, unknown, unknown>, engine: ScriptEngine): void {
   const { ctx, chart, bounding, xAxis, yAxis } = params;
   const n = engine.barCount;
@@ -180,6 +231,7 @@ function drawScript(params: IndicatorDrawParams<Row, unknown, unknown>, engine: 
   ctx.rect(0, 0, bounding.width, bounding.height);
   ctx.clip();
   for (const bg of o.backgrounds) drawBackground(view, bg.colors, bg.offset);
+  drawLines(view, engine);
   for (const f of o.fills) drawFill(view, engine, f);
   for (const h of o.hlines) {
     if (h.price !== h.price || !h.color) continue;

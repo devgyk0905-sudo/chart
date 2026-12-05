@@ -105,7 +105,7 @@ plot(showSr ? support : na, "Support&Resistance", #00e676, 2, plot.style_circles
 // This source code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
 // © K-zax
 //@version=5
-indicator("Kzx | RSI + Div")
+indicator("Kzx | RSI + Div", max_lines_count=500)
 
 // INDICATOR INPUT
 rsiLen     = input.int(14, title="RSI Length", minval=1, group="RSI")
@@ -178,6 +178,10 @@ var float top3 = 0.0
 var float priceTop1 = 0.0
 var float priceTop2 = 0.0
 var float priceTop3 = 0.0
+var int top1Time = 0
+var int top2Time = 0
+var int top3Time = 0
+var int masterTopTime = 0
 var int top1BarIndex = 0
 var int top2BarIndex = 0
 var int top3BarIndex = 0
@@ -192,6 +196,9 @@ if isTop
     priceTop3 := priceTop2
     priceTop2 := priceTop1
     priceTop1 := priceTopBotSource == "close" ? close[confirmation] : high[confirmation]
+    top3Time := top2Time
+    top2Time := top1Time
+    top1Time := time[confirmation]
     top3BarIndex := top2BarIndex
     top2BarIndex := top1BarIndex
     top1BarIndex := bar_index - confirmation
@@ -199,18 +206,22 @@ if isTop
 isMasterTop = top3 < top2 and top2 > top1 and top2 > overbuy
 
 if isMasterTop
+    masterTopTime := top2Time
     masterTopBarIndex := top2BarIndex
     masterTopRsiValue := top2
     masterTopPriceValue := priceTop2
 
 if top1BarIndex - masterTopBarIndex > maxLoopback
+    masterTopTime := 0
     masterTopBarIndex := 0
     masterTopRsiValue := 0.0
     masterTopPriceValue := 0.0
 
 isBearDiv = isTop and not isMasterTop and top1 > topLimit and top1 < masterTopRsiValue and priceTop1 > masterTopPriceValue and top1BarIndex - masterTopBarIndex <= maxLoopback
 
-// 원본의 다이버전스 연결선(line.new)은 아직 s.candle 스크립트가 지원하지 않아 빠졌습니다.
+if isBearDiv
+    line.new(x1=masterTopTime, y1=masterTopRsiValue, x2=top1Time, y2=top1, color=divLineColor, xloc=xloc.bar_time, style=line.style_solid, width=1)
+
 plotshape(isBearDiv and showTopBotDiv ? current + 10 : na, style=shape.diamond, location=location.absolute, color=topColor, offset=-confirmation, size=size.tiny, title="Div top")
 
 // IS BOT
@@ -220,6 +231,10 @@ var float bot3 = 0.0
 var float priceBot1 = 0.0
 var float priceBot2 = 0.0
 var float priceBot3 = 0.0
+var int bot1Time = 0
+var int bot2Time = 0
+var int bot3Time = 0
+var int masterBotTime = 0
 var int bot1BarIndex = 0
 var int bot2BarIndex = 0
 var int bot3BarIndex = 0
@@ -234,6 +249,9 @@ if isBot
     priceBot3 := priceBot2
     priceBot2 := priceBot1
     priceBot1 := priceTopBotSource == "close" ? close[confirmation] : low[confirmation]
+    bot3Time := bot2Time
+    bot2Time := bot1Time
+    bot1Time := time[confirmation]
     bot3BarIndex := bot2BarIndex
     bot2BarIndex := bot1BarIndex
     bot1BarIndex := bar_index - confirmation
@@ -241,16 +259,21 @@ if isBot
 isMasterBot = bot3 > bot2 and bot2 < bot1 and bot2 < oversell
 
 if isMasterBot
+    masterBotTime := bot2Time
     masterBotBarIndex := bot2BarIndex
     masterBotRsiValue := bot2
     masterBotPriceValue := priceBot2
 
 if bot1BarIndex - masterBotBarIndex > maxLoopback
+    masterBotTime := 0
     masterBotBarIndex := 0
     masterBotRsiValue := 0.0
     masterBotPriceValue := 0.0
 
 isBullDiv = isBot and not isMasterBot and bot1 < botLimit and bot1 > masterBotRsiValue and priceBot1 < masterBotPriceValue and bot1BarIndex - masterBotBarIndex <= maxLoopback
+
+if isBullDiv
+    line.new(x1=masterBotTime, y1=masterBotRsiValue, x2=bot1Time, y2=bot1, color=divLineColor, xloc=xloc.bar_time, style=line.style_solid, width=1)
 
 plotshape(isBullDiv and showTopBotDiv ? current - 10 : na, style=shape.diamond, location=location.absolute, color=botColor, offset=-confirmation, size=size.tiny, title="Div bot")
 `,

@@ -7,6 +7,7 @@ import type { Arg, Expr, Program, Stmt, TypeRef } from './ast';
 import { BuiltinError, CONSTANTS, FUNCTIONS, KNOWN_UNSUPPORTED_NAMESPACES, VARIABLES, num, type BuiltinFunction } from './builtins/registry';
 import './builtins/core';
 import './builtins/ta';
+import './builtins/drawing';
 import { RISK_CHECKS } from './builtins/strategy';
 import { BudgetError, ScriptError, type Span } from './errors';
 import { PLOT_PALETTE, SHAPE_SIZES, emptyOutputs, type BarColorOutput, type FillOutput, type HlineOutput, type Outputs, type PlotOutput, type ShapeOutput } from './outputs';
@@ -1367,6 +1368,8 @@ export class Compiler {
     this.meta.overlay = overlay === true;
     this.meta.format = typeof format === 'string' ? format : null;
     this.meta.precision = typeof precision === 'number' && precision >= 0 ? Math.min(10, Math.floor(precision)) : null;
+    const maxLines = get('max_lines_count');
+    if (typeof maxLines === 'number' && maxLines >= 1) this.rt.maxLines = Math.min(500, Math.floor(maxLines));
     if (kind === 'strategy') {
       const config = this.strategyConfig(b, params);
       this.meta.strategy = config;

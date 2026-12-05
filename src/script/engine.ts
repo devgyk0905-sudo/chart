@@ -135,6 +135,16 @@ export class ScriptEngine {
     return this.compiled.inputs;
   }
 
+  /** Bar times, for lines placed by time. */
+  get times(): readonly number[] {
+    return this.compiled.rt.time;
+  }
+
+  /** Lines the script drew with line.new. */
+  get lines(): readonly import('./builtins/drawing').ScriptLine[] {
+    return this.compiled.rt.drawLines;
+  }
+
   get outputs(): Outputs {
     return this.compiled.outputs;
   }
@@ -385,6 +395,7 @@ export class ScriptEngine {
     const rt = this.compiled.rt;
     rt.truncate(0);
     rt.count = 0;
+    rt.drawLines.length = 0;
     const o = this.compiled.outputs;
     for (const p of o.plots) {
       p.values.length = 0;

@@ -157,6 +157,10 @@ export class Runtime {
   loopCount = 0;
   /** Guards against scripts that keep the browser busy: operations allowed per run. */
   budget = new RunBudget();
+  /** Lines drawn with line.new (builtins/drawing.ts); cleared when the script reruns. */
+  drawLines: import('./builtins/drawing').ScriptLine[] = [];
+  /** max_lines_count from indicator(). */
+  maxLines = 50;
 
   setBar(i: number, c: Candle): void {
     this.time[i] = c.timestamp;

@@ -62,7 +62,6 @@ export function len(v: unknown): number {
 export const KNOWN_UNSUPPORTED_NAMESPACES = new Set([
   'request',
   'label',
-  'line',
   'box',
   'table',
   'linefill',
