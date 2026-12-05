@@ -324,6 +324,7 @@ export class App {
     this.installFreePan();
     onNotesChange(() => this.updateLegendButtons());
     this.installIndicatorButtons();
+    this.installIndicatorSnap();
     setChartSnapshot(() => this.chartPicture());
     this.chart.setOffsetRightDistance(60);
     applyChartType(this.chart, this.chartStyle().type);
@@ -1007,6 +1008,7 @@ export class App {
     }
     this.pendingDrawing = id;
     this.activeTool = overlayName;
+    this.patchIndicatorSnap();
     const face = this.el.drawbar.querySelector<HTMLElement>(`[data-tool="${overlayName}"]`);
     this.drawGroups.noteUsed(overlayName);
     if (!face) this.renderDrawbar();
@@ -1126,6 +1128,66 @@ export class App {
     this.updateDrawbar();
   }
 
+  /** TradingView's 인디케이터에 스냅: drawing points stick to indicator lines on the price pane. */
+  private snapIndicators = localStorage.getItem('scandle.magnet.indicators') === '1';
+  private snapPatched = false;
+
+  /**
+   * Wraps the engine's point placement (while drawing and while dragging a point) once: after the
+   * engine places a point, it moves to the nearest indicator value on that bar when one is close.
+   */
+  private installIndicatorSnap(): void {
+    window.setInterval(() => this.patchIndicatorSnap(), 1000);
+  }
+
+  private patchIndicatorSnap(): void {
+    {
+      if (this.snapPatched) return;
+      const any = this.chart?.getOverlays()[0];
+      if (!any) return;
+      const proto = Object.getPrototypeOf(any) as Record<string, (...a: unknown[]) => unknown>;
+      const app = this;
+      for (const method of ['stepDrawingModeEventMoveForDrawing', 'eventPressedPointMove']) {
+        const original = proto[method];
+        if (typeof original !== 'function') continue;
+        proto[method] = function (this: { points: Array<{ dataIndex?: number; value?: number }> }, ...args: unknown[]) {
+          const out = original.apply(this, args);
+          const self = this as unknown as { currentStep: number };
+          const index = typeof args[1] === 'number' ? args[1] : self.currentStep - 1;
+          const pointer = args[0] as { value?: number } | undefined;
+          if (app.snapIndicators && index >= 0 && this.points[index]) app.snapPointToIndicators(this.points[index], pointer?.value);
+          return out;
+        };
+      }
+      this.snapPatched = true;
+    }
+  }
+
+  /** Moves a drawing point onto the nearest indicator value on its bar, if within 14 px of the pointer. */
+  private snapPointToIndicators(point: { dataIndex?: number; value?: number }, pointerValue?: number): void {
+    const i = point.dataIndex;
+    const raw = pointerValue ?? point.value;
+    if (typeof i !== 'number' || typeof raw !== 'number') return;
+    const px = (v: number) => ((this.chart.convertToPixel({ dataIndex: i, value: v }, { paneId: CANDLE_PANE }) as { y?: number }).y ?? NaN);
+    const y = px(raw);
+    let best: number | null = null;
+    let bestD = 14;
+    for (const ind of this.chart.getIndicators({ paneId: CANDLE_PANE })) {
+      if (!ind.visible) continue;
+      const row = (ind.result as unknown[])[Math.round(i)] as Record<string, unknown> | undefined;
+      if (!row || typeof row !== 'object') continue;
+      for (const v of Object.values(row)) {
+        if (typeof v !== 'number' || !Number.isFinite(v)) continue;
+        const d = Math.abs(px(v) - y);
+        if (d < bestD) {
+          bestD = d;
+          best = v;
+        }
+      }
+    }
+    if (best !== null) point.value = best;
+  }
+
   private magnetEl: HTMLElement | null = null;
   private renderMagnet(): void {
     const btn = this.magnetEl?.querySelector('[data-action="magnet"]');
@@ -1146,9 +1208,17 @@ export class App {
           menu.remove();
         },
       }, h('span', { class: 'tool-flyout-icon', html: icon }), h('span', { class: 'tool-flyout-label' }, label));
+    const snapSwitch = h('input', { type: 'checkbox', class: 'switch', checked: this.snapIndicators }) as HTMLInputElement;
+    snapSwitch.addEventListener('change', () => {
+      this.snapIndicators = snapSwitch.checked;
+      localStorage.setItem('scandle.magnet.indicators', this.snapIndicators ? '1' : '0');
+      this.renderMagnet();
+    });
     const menu = h('div', { class: 'tool-flyout magnet-menu', role: 'menu' },
       item('weak', '약한 마그넷', MAGNET_ICON, '점이 봉의 시가·고가·저가·종가 가까이 있을 때만 붙습니다'),
       item('strong', '강한 마그넷', MAGNET_STRONG, '점이 항상 가장 가까운 시가·고가·저가·종가에 붙습니다'),
+      h('div', { class: 'magnet-sep' }),
+      h('label', { class: 'magnet-snap', title: '드로잉 점을 가격 영역의 지표 선(이평선 등) 가까이 가져가면 그 선에 붙습니다' }, h('span', {}, '인디케이터에 스냅'), snapSwitch),
     );
     const r = anchor.getBoundingClientRect();
     menu.style.left = `${r.right + 6}px`;
