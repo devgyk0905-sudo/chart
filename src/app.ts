@@ -16,6 +16,7 @@ import { applyChartType, applyPriceScale, registerChartTypes } from './chart/cha
 import { SOURCES, cachedSymbols, getSource, loadSymbols } from './data/sources';
 import { createSyncButton } from './sync';
 import { hasNotes, onNotesChange, openMemo, setChartSnapshot } from './notes';
+import { NOTES_ICON, NotesPanel } from './ui/notesPanel';
 import { libraryScripts, removeFromLibrary, saveToLibrary } from './script/library';
 import { backfillFor, setBackfill } from './data/backfill';
 import { SeriesFeeds } from './data/feeds';
@@ -485,8 +486,12 @@ export class App {
       if (open) document.dispatchEvent(new CustomEvent('kandle:side-panel', { detail: 'tree' }));
       this.updateDrawbar();
     };
+    this.notesPanel.onToggle = (open) => {
+      if (open) document.dispatchEvent(new CustomEvent('kandle:side-panel', { detail: 'notes' }));
+      this.root.querySelector('.side-rail [data-panel="notes"]')?.classList.toggle('active', open);
+    };
     this.renderDrawbar();
-    const workspace = h('main', { class: 'workspace' }, this.el.drawbar, h('div', { class: 'chart-wrap' }, this.el.chart, this.el.loading, this.keyCover.el, this.favBar.el, this.selBar.el, this.renderAutoButton(), this.renderNowButton(), this.renderScaleGear()), this.objectTree.el, this.renderSideRail());
+    const workspace = h('main', { class: 'workspace' }, this.el.drawbar, h('div', { class: 'chart-wrap' }, this.el.chart, this.el.loading, this.keyCover.el, this.favBar.el, this.selBar.el, this.renderAutoButton(), this.renderNowButton(), this.renderScaleGear()), this.objectTree.el, this.notesPanel.el, this.renderSideRail());
     this.root.replaceChildren(topbar, workspace, this.el.toasts);
   }
 
@@ -553,6 +558,7 @@ export class App {
   private renderSideRail(): HTMLElement {
     document.addEventListener('kandle:side-panel', (e) => {
       if ((e as CustomEvent<string>).detail !== 'tree' && this.objectTree.open) this.objectTree.setOpen(false);
+      if ((e as CustomEvent<string>).detail !== 'notes' && this.notesPanel.open) this.notesPanel.setOpen(false);
     });
     return h(
       'nav',
@@ -565,8 +571,22 @@ export class App {
         html: TREE_ICONS.layers,
         onclick: () => this.objectTree.setOpen(!this.objectTree.open),
       }),
+      h('button', {
+        class: 'tool-btn',
+        dataset: { panel: 'notes' },
+        title: '노트 모아보기 (모든 종목의 노트를 날짜별로)',
+        'aria-label': '노트 모아보기',
+        html: NOTES_ICON,
+        onclick: () => this.notesPanel.setOpen(!this.notesPanel.open),
+      }),
     );
   }
+
+  /** 노트 모아보기: every symbol's notes by day; a note's symbol opens its chart. */
+  private readonly notesPanel = new NotesPanel(
+    () => ({ source: this.layout.source, symbol: this.layout.symbol }),
+    (source, symbol) => document.dispatchEvent(new CustomEvent('scandle:open-symbol', { detail: { source, symbol } })),
+  );
 
   private updateDrawbar(): void {
     this.el.drawbar.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((b) => b.classList.toggle('active', b.dataset.tool === this.activeTool));

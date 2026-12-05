@@ -313,6 +313,12 @@ export function createFeatures(deps: FeatureDeps): Features {
         watchlist.controller.onChartPrice(info.source, info.symbol, candle.close, Date.now());
       };
       layout.onChange(() => watchlist.panel.refresh());
+      // 노트 모아보기 opens a note's symbol in the focused chart.
+      document.addEventListener('scandle:open-symbol', (e) => {
+        const { source, symbol } = (e as CustomEvent<{ source: string; symbol: string }>).detail;
+        const pane = layout.focused();
+        void layout.metaFor(source, symbol).then((meta) => pane.setSymbol(source, meta));
+      });
       switching.onContext(() => watchlist.panel.refresh());
       const rail = deps.root.querySelector('.side-rail');
       if (rail) {

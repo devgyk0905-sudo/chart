@@ -79,6 +79,18 @@ export function symbolNotes(source: string, symbol: string): SymbolNote[] {
   return [...(readAll()[keyOf(source, symbol)]?.notes ?? [])].sort((a, b) => b.t - a.t);
 }
 
+/** Every symbol's notes, newest first, with the symbol they belong to. */
+export function allNotes(): Array<{ source: string; symbol: string; note: SymbolNote }> {
+  const out: Array<{ source: string; symbol: string; note: SymbolNote }> = [];
+  for (const [key, e] of Object.entries(readAll())) {
+    const cut = key.indexOf(':');
+    const source = key.slice(0, cut);
+    const symbol = key.slice(cut + 1);
+    for (const note of e.notes ?? []) out.push({ source, symbol, note });
+  }
+  return out.sort((a, b) => b.note.t - a.note.t);
+}
+
 export function hasNotes(source: string, symbol: string): boolean {
   const e = readAll()[keyOf(source, symbol)];
   return !!(e?.memo || e?.notes?.length);
@@ -196,7 +208,7 @@ export function openMemo(source: string, symbol: string, anchor: HTMLElement): v
 }
 
 /** Full-size picture over the page; a click closes it. */
-function showImage(url: string): void {
+export function showImage(url: string): void {
   const over = h('div', { class: 'note-img-view', onclick: () => over.remove() }, h('img', { src: url, alt: '' }));
   document.body.append(over);
 }
