@@ -258,6 +258,8 @@ export function editDrawingStyle(
         const sel = h('select', { class: 'text-input se-select' }, ...WAVE_DEGREES.map((d) => h('option', { value: d.id, selected: (s.degree ?? 'plain') === d.id }, d.label))) as HTMLSelectElement;
         sel.addEventListener('change', () => (s.degree = sel.value as WaveDegree));
         rows.push(h('div', { class: 'se-row' }, h('span', { class: 'se-label' }, '파동 표기'), sel));
+        rows.push(check('파동 비율 표시', s.waveRatios !== false, (v) => (s.waveRatios = v)));
+        rows.push(check('파동 규칙 위반 경고', s.waveRules !== false, (v) => (s.waveRules = v)));
       }
       if (caps.levels) {
         const ta = h('textarea', { class: 'text-input', rows: 2 }) as HTMLTextAreaElement;

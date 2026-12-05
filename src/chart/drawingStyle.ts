@@ -14,6 +14,10 @@ export interface DrawingStyle {
   extendRight?: boolean;
   middle?: boolean;
   degree?: WaveDegree;
+  /** Elliott waves: each wave's length against the one it is measured by (0.618, 1.618…). */
+  waveRatios?: boolean;
+  /** Elliott waves: flag a wave that breaks the impulse rules. */
+  waveRules?: boolean;
   // Fibonacci (TradingView's 모습 tab)
   /** Paint every level with `color` instead of each level's own colour. */
   oneColor?: boolean;
@@ -149,7 +153,7 @@ export function sanitizeStyle(raw: unknown): DrawingStyle | undefined {
   if (r.dash === 'solid' || r.dash === 'dashed' || r.dash === 'dotted') s.dash = r.dash;
   if (typeof r.fillOpacity === 'number' && r.fillOpacity >= 0 && r.fillOpacity <= 100) s.fillOpacity = Math.round(r.fillOpacity);
   for (const k of ['extendLeft', 'extendRight', 'middle'] as const) if (typeof r[k] === 'boolean') s[k] = r[k] as boolean;
-  for (const k of ['oneColor', 'background', 'reverse', 'showPrices', 'showLevels', 'trend'] as const) if (typeof r[k] === 'boolean') s[k] = r[k] as boolean;
+  for (const k of ['oneColor', 'background', 'reverse', 'showPrices', 'showLevels', 'trend', 'waveRatios', 'waveRules'] as const) if (typeof r[k] === 'boolean') s[k] = r[k] as boolean;
   if (r.levelFormat === 'value' || r.levelFormat === 'percent') s.levelFormat = r.levelFormat;
   if (r.labelH === 'left' || r.labelH === 'center' || r.labelH === 'right') s.labelH = r.labelH;
   if (r.labelV === 'top' || r.labelV === 'middle' || r.labelV === 'bottom') s.labelV = r.labelV;

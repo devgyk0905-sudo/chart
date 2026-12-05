@@ -1,3 +1,4 @@
+import { waveNotes } from './elliott';
 import { registerOverlay, type Coordinate, type OverlayFigure, type OverlayTemplate } from 'klinecharts';
 import { formatWaveLabel, lineStyles, resolveStyle, rgba } from './drawingStyle';
 
@@ -654,10 +655,12 @@ function elliottWave(name: string, labels: readonly string[]) {
     needDefaultPointFigure: true,
     needDefaultXAxisFigure: true,
     needDefaultYAxisFigure: true,
-    createPointFigures: ({ coordinates, overlay }: { coordinates: Coordinate[]; overlay: { extendData?: unknown } }): OverlayFigure[] => {
+    createPointFigures: ({ coordinates, overlay }: { coordinates: Coordinate[]; overlay: { extendData?: unknown; points: Array<{ value?: number }> } }): OverlayFigure[] => {
       if (coordinates.length < 2) return [];
       const st = resolveStyle(name, overlay.extendData);
       const color = st.color ?? ACCENT;
+      const values = overlay.points.slice(0, coordinates.length).map((p) => p.value ?? NaN);
+      const notes = waveNotes(name, values);
       const figures: OverlayFigure[] = [
         {
           type: 'line',
@@ -672,6 +675,20 @@ function elliottWave(name: string, labels: readonly string[]) {
         const isHigh = !prev || !next ? false : c.y <= prev.y && c.y <= next.y;
         const isLow = !prev || !next ? false : c.y >= prev.y && c.y >= next.y;
         const above = isHigh || (!isLow && i === 0 && next !== undefined && c.y < next.y);
+        const broken = st.waveRules !== false ? notes.rules[i] : undefined;
+        // Ratio and rule notes sit beyond the label, away from the line.
+        const extra: Array<{ text: string; color: string; bg: string }> = [];
+        if (st.waveRatios !== false && notes.ratios[i]) extra.push({ text: notes.ratios[i]!, color: '#d1d4dc', bg: 'rgba(19,23,34,0.85)' });
+        if (broken) extra.push({ text: `⚠ ${broken}`, color: '#ffffff', bg: '#f23645' });
+        extra.forEach((x, k) => {
+          const dy = 30 + k * 19;
+          figures.push({
+            type: 'text',
+            ignoreEvent: true,
+            attrs: { x: c.x, y: above ? c.y - dy : c.y + dy, text: x.text, align: 'center', baseline: above ? 'bottom' : 'top' },
+            styles: { color: x.color, size: 11, backgroundColor: x.bg, borderRadius: 3, paddingLeft: 4, paddingRight: 4, paddingTop: 1, paddingBottom: 1 },
+          });
+        });
         // Labels take clicks too: clicking one selects the wave, as clicking a line does.
         figures.push({
           type: 'text',
@@ -686,7 +703,7 @@ function elliottWave(name: string, labels: readonly string[]) {
             color: '#ffffff',
             size: 12,
             weight: 'bold',
-            backgroundColor: color,
+            backgroundColor: broken ? '#f23645' : color,
             borderRadius: 9,
             paddingLeft: 5,
             paddingRight: 5,
