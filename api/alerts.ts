@@ -11,6 +11,8 @@
  *
  * GET /api/alerts?fn=check   (header x-scandle-passcode, or ?key=)  check alerts now
  * GET /api/alerts?fn=test    send a test message
+ * GET /api/alerts?fn=schedule  create (or replace) the QStash schedule that calls fn=check every
+ *                              5 minutes, with QSTASH_TOKEN that the Vercel QStash integration adds
  *
  * Price and horizontal/trend-line alerts on Binance and Bybit symbols are checked; other sources
  * and indicator alerts stay browser-only.
@@ -198,6 +200,27 @@ async function check(): Promise<{ checked: number; fired: number; errors: string
   return { checked: watch.length, fired, errors };
 }
 
+/** Creates the 5-minute QStash schedule for this site, replacing an older one for the same address. */
+async function schedule(host: string, passcode: string): Promise<{ scheduleId: string; destination: string }> {
+  const token = process.env.QSTASH_TOKEN;
+  if (!token) throw new Error('QSTASH_TOKEN이 없습니다. Vercel → Storage에서 Upstash QStash를 이 프로젝트에 연결하고 Redeploy해 주세요.');
+  const base = (process.env.QSTASH_URL ?? 'https://qstash.upstash.io').replace(/\/$/, '');
+  const destination = `https://${host}/api/alerts?fn=check`;
+  const auth = { authorization: `Bearer ${token}` };
+  const list = await fetch(`${base}/v2/schedules`, { headers: auth });
+  if (list.ok) {
+    const all = (await list.json().catch(() => [])) as Array<{ scheduleId: string; destination: string }>;
+    for (const old of all) if (old.destination === destination) await fetch(`${base}/v2/schedules/${old.scheduleId}`, { method: 'DELETE', headers: auth });
+  }
+  const res = await fetch(`${base}/v2/schedules/${destination}`, {
+    method: 'POST',
+    headers: { ...auth, 'Upstash-Cron': '*/5 * * * *', 'Upstash-Method': 'GET', 'Upstash-Forward-X-Scandle-Passcode': passcode },
+  });
+  const json = (await res.json().catch(() => null)) as { scheduleId?: string; error?: string } | null;
+  if (!res.ok || !json?.scheduleId) throw new Error(`QStash 예약 오류: ${json?.error ?? res.status}`);
+  return { scheduleId: json.scheduleId, destination };
+}
+
 export default async function handler(req: any, res: any): Promise<void> {
   res.setHeader('cache-control', 'no-store');
   const pass = process.env.SCANDLE_PASSCODE;
@@ -213,6 +236,11 @@ export default async function handler(req: any, res: any): Promise<void> {
   }
   const fn = String(req.query?.fn ?? url.searchParams.get('fn') ?? 'check');
   try {
+    if (fn === 'schedule') {
+      const host = String(req.headers['x-forwarded-host'] ?? req.headers.host ?? '');
+      res.status(200).json(await schedule(host, pass));
+      return;
+    }
     if (fn === 'test') {
       await telegram('✅ s.candle 텔레그램 알림이 연결되었습니다.');
       res.status(200).json({ ok: true });

@@ -15,7 +15,7 @@
    - 텔레그램에서 @BotFather에게 `/newbot`을 보내 봇을 만들고 토큰을 받습니다. 만든 봇에게 아무 메시지나 한 번 보냅니다.
    - 브라우저에서 `https://api.telegram.org/bot<토큰>/getUpdates`를 열어 `"chat":{"id":숫자}`의 숫자를 찾습니다.
    - Vercel 환경 변수에 `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`를 넣고 Redeploy합니다. 앱 ☁ 창의 [텔레그램 시험 메시지]로 확인합니다.
-   - Upstash 콘솔 → QStash → Schedules에서 새 예약을 만듭니다. 주소 `https://<내 사이트>/api/alerts?fn=check&key=<SCANDLE_PASSCODE>`, 주기 `*/5 * * * *`(5분마다). 무료 플랜은 하루 메시지 수에 한도가 있으니 2분보다 짧게 잡지 마세요.
+   - Vercel → Storage에서 **Upstash QStash**(무료)를 만들어 이 프로젝트에 연결하고 Redeploy합니다. 앱 ☁ 창의 [5분 예약 만들기]를 누르면 5분마다 알림을 확인하는 예약이 만들어집니다.
 5. **(선택) Twelve Data(원자재·외환 등):** twelvedata.com에서 무료 키를 받아 앱의 데이터 소스 창에 넣습니다.
 
 주의: 키는 반드시 Vercel 환경 변수나 앱 안에만 넣고, 코드나 GitHub에는 올리지 마세요(Fork한 저장소는 공개입니다). 바이낸스·바이비트 코인 차트는 키 없이 바로 됩니다.

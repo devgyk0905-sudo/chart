@@ -326,11 +326,26 @@ function telegramSection(state: HTMLElement): HTMLElement {
       state.textContent = `오류: ${e instanceof Error ? e.message : String(e)}`;
     }
   };
+  const makeSchedule = async () => {
+    state.textContent = 'QStash 예약을 만드는 중…';
+    try {
+      const res = await fetch('/api/alerts?fn=schedule', { headers: { 'x-scandle-passcode': syncPasscode() ?? '' } });
+      const json = await res.json().catch(() => null);
+      state.textContent = res.ok ? '예약을 만들었습니다. 이제 5분마다 알림을 확인합니다.' : `오류: ${json?.error ?? res.status}`;
+    } catch (e) {
+      state.textContent = `오류: ${e instanceof Error ? e.message : String(e)}`;
+    }
+  };
   return h(
     'div',
     { class: 'sync-telegram' },
     h('p', { class: 'muted small' }, '텔레그램 알림: 창을 닫아도 바이낸스·바이비트 종목의 가격·선 알림이 텔레그램으로 옵니다. 동기화가 켜져 있어야 하고, Vercel에 텔레그램 봇 정보와 예약 실행(QStash)을 설정해야 합니다.'),
-    h('div', { class: 'modal-actions' }, h('button', { class: 'btn btn-ghost', onclick: () => void test() }, '텔레그램 시험 메시지')),
+    h(
+      'div',
+      { class: 'modal-actions' },
+      h('button', { class: 'btn btn-ghost', onclick: () => void test() }, '텔레그램 시험 메시지'),
+      h('button', { class: 'btn btn-ghost', title: 'Upstash QStash에 5분마다 알림을 확인하는 예약을 만듭니다', onclick: () => void makeSchedule() }, '5분 예약 만들기'),
+    ),
   );
 }
 
