@@ -458,6 +458,12 @@ export class App {
     );
     const imageBtn = h('button', { class: 'icon-btn', dataset: { action: 'image' }, title: '차트 스냅샷', 'aria-label': '차트 스냅샷', html: ICONS.camera, onclick: (e: Event) => this.openSnapshotMenu(e.currentTarget as HTMLElement) });
     const helpBtn = h('button', { class: 'icon-btn', title: 'Keyboard shortcuts (?)', 'aria-label': 'Keyboard shortcuts', html: ICONS.keyboard, onclick: () => this.helpModal.open() });
+    const ub = (label: string, path: string, run: () => void) =>
+      h('button', { class: 'icon-btn', type: 'button', title: label, 'aria-label': label, html: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`, onclick: run });
+    const undoGroup = h('div', { class: 'tb-undo' },
+      ub('드로잉 되돌리기 (Ctrl+Z)', '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>', () => this.undoDrawing()),
+      ub('드로잉 다시 실행 (Ctrl+Y)', '<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>', () => this.redoDrawing()),
+    );
     const topbar = h(
       'header',
       { class: 'topbar' },
@@ -465,6 +471,7 @@ export class App {
       this.el.symbolBtn,
       this.el.timeframes,
       this.el.timeframeSelect,
+      undoGroup,
       this.styleControl.el,
       indicatorsBtn,
       this.comparePanel.button,

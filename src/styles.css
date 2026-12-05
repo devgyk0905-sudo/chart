@@ -2712,3 +2712,21 @@ input.switch:checked::after {
   padding-right: 6px;
   font-size: 12px;
 }
+
+/* Undo / redo for drawings, between the timeframes and the chart type. Phones use the chart's own pair. */
+.tb-undo {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  flex-shrink: 0;
+  padding: 0 2px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.tb-undo .icon-btn {
+  width: 30px;
+  height: 30px;
+}
+.phone .tb-undo {
+  display: none;
+}

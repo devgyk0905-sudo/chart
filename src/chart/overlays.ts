@@ -725,7 +725,7 @@ export function setSelectedOverlay(id: string | null): void {
   selectedOverlayId = id;
 }
 
-const channelDrag = new Map<string, { a: Coordinate; b: Coordinate; dy: number }>();
+const channelDrag = new Map<string, { a: Coordinate; b: Coordinate; dy: number; key: string; m0: Coordinate }>();
 
 function lineYAt(a: Coordinate, b: Coordinate, x: number): number {
   return a.x === b.x ? a.y : a.y + ((b.y - a.y) / (b.x - a.x)) * (x - a.x);
@@ -787,17 +787,29 @@ type ChannelEvent = {
 export function channelMoveStart(e: ChannelEvent): boolean {
   const [a, b, c] = toPixels(e.chart, e.overlay.points);
   if (!a || !b || !c) return false;
-  channelDrag.set(e.overlay.id, { a, b, dy: c.y - lineYAt(a, b, c.x) });
+  // The part pressed decides the drag for its whole length: a handle reshapes the channel, any
+  // other part (a line, the fill) only moves it. Passing over a handle mid-drag changes nothing.
+  const key = (e.figure as { key?: string } | undefined)?.key ?? '';
+  channelDrag.set(e.overlay.id, { a, b, dy: c.y - lineYAt(a, b, c.x), key: key.startsWith('ch_') ? key : 'move', m0: { x: e.x ?? 0, y: e.y ?? 0 } });
   return false;
 }
 
 export function channelMoving(e: ChannelEvent): boolean {
-  const key = (e.figure as { key?: string } | undefined)?.key ?? '';
   const start = channelDrag.get(e.overlay.id);
-  if (!start || !key.startsWith('ch_')) return false;
+  const key = start?.key ?? '';
+  if (!start || !key) return false;
   let { a, b, dy } = start;
   const m = { x: e.x ?? 0, y: e.y ?? 0 };
   switch (key) {
+    case 'move': {
+      // Moved on screen, not by price: on a log scale the engine's own move (the same price change
+      // for every point) would change the channel's slope and width.
+      const dx = m.x - start.m0.x;
+      const dyMove = m.y - start.m0.y;
+      a = { x: a.x + dx, y: a.y + dyMove };
+      b = { x: b.x + dx, y: b.y + dyMove };
+      break;
+    }
     case 'ch_a0':
       a = m;
       break;
