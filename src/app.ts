@@ -527,6 +527,7 @@ export class App {
     const magnet = h('div', { class: 'tool-group' }, magnetBtn, magnetMore);
     this.magnetEl = magnet;
     this.el.drawbar.replaceChildren(
+      h('button', { class: 'tool-btn drawbar-fold', title: '도구 모음 접기', 'aria-label': '도구 모음 접기', html: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 6l-6 6 6 6"/></svg>', onclick: () => this.setDrawbarFolded(true) }),
       h('button', { class: 'tool-btn', dataset: { action: 'cursor' }, title: '커서 (Esc)', 'aria-label': '커서', html: ICONS.cursor, onclick: () => this.cancelTool() }),
       h('div', { class: 'tool-sep' }),
       ...tools,
@@ -609,6 +610,9 @@ export class App {
         indicator: { tooltip: { showRule: phone ? 'follow_cross' : desktop.indicator } },
       } as never);
       this.legendBox?.toggleAttribute('hidden', phone);
+      this.root.classList.toggle('drawbar-folded', phone && localStorage.getItem('scandle.drawbar.folded') === '1');
+      if (phone && localStorage.getItem('scandle.drawbar.folded') === '1') this.setDrawbarFolded(true);
+      this.renderPhoneLegend(true);
       window.dispatchEvent(new Event('resize'));
     };
     query.addEventListener('change', apply);
@@ -649,6 +653,90 @@ export class App {
    * when it has some), and folding the list of indicators on the price pane.
    */
   private legendFolded = localStorage.getItem('scandle.legend.folded') === '1';
+  /** Phones: the drawing toolbar folds away to give the chart its width; a tab at the left edge opens it again. */
+  private drawbarTab: HTMLElement | null = null;
+  private setDrawbarFolded(folded: boolean): void {
+    localStorage.setItem('scandle.drawbar.folded', folded ? '1' : '');
+    this.root.classList.toggle('drawbar-folded', folded);
+    if (!this.drawbarTab) {
+      this.drawbarTab = h('button', {
+        class: 'drawbar-tab',
+        type: 'button',
+        title: '도구 모음 펴기',
+        'aria-label': '도구 모음 펴기',
+        html: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 6l6 6-6 6"/></svg>',
+        onclick: () => this.setDrawbarFolded(false),
+      });
+      this.el.chart.parentElement?.append(this.drawbarTab);
+    }
+    window.dispatchEvent(new Event('resize'));
+  }
+
+  /**
+   * Phones: the indicator names stay listed at the top left of the chart, as in TradingView's app.
+   * Tapping one shows its buttons (hide, settings, source, delete); the ^ button folds the list.
+   */
+  private phoneLegend: HTMLElement | null = null;
+  private phoneLegendSel: string | null = null;
+  private phoneLegendSig = '';
+  private renderPhoneLegend(force = false): void {
+    if (!document.documentElement.classList.contains('phone')) {
+      this.phoneLegend?.remove();
+      this.phoneLegend = null;
+      return;
+    }
+    if (!this.phoneLegend) {
+      this.phoneLegend = h('div', { class: 'phone-legend' });
+      for (const ev of ['pointerdown', 'mousedown', 'touchstart'] as const) this.phoneLegend.addEventListener(ev, (e) => e.stopPropagation());
+      this.el.chart.parentElement?.append(this.phoneLegend);
+      force = true;
+    }
+    const list = this.indicatorList();
+    const folded = localStorage.getItem('scandle.phoneLegend.folded') === '1';
+    const sig = JSON.stringify([list, folded, this.phoneLegendSel]);
+    if (!force && sig === this.phoneLegendSig) return;
+    this.phoneLegendSig = sig;
+    const icon = (path: string) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+    const act = (label: string, html: string, run: () => void) =>
+      h('button', { class: 'pl-btn', type: 'button', title: label, 'aria-label': label, html, onclick: (e: Event) => { e.stopPropagation(); run(); } });
+    const rows = folded ? [] : list.map((ind) => {
+      const sel = this.phoneLegendSel === ind.id;
+      const isScript = !!this.scripts?.scriptOfIndicator(ind.id);
+      return h(
+        'div',
+        { class: `pl-row${sel ? ' sel' : ''}${ind.hidden ? ' off' : ''}`, onclick: () => { this.phoneLegendSel = sel ? null : ind.id; this.renderPhoneLegend(); } },
+        h('span', { class: 'pl-name' }, ind.name),
+        ...(sel
+          ? [
+              act(ind.hidden ? '보이기' : '숨기기', ind.hidden ? ICON_EYE_OFF : ICON_EYE, () => this.setIndicatorHidden(ind.id, !ind.hidden)),
+              act('설정', icon('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>'), () => this.indicatorPanel.open()),
+              ...(isScript ? [act('소스 코드', icon('<path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/>'), () => this.onIndicatorButton(ind.id, 'ind-source'))] : []),
+              act('지우기', ICONS.trash, () => {
+                if (!window.confirm(`"${ind.name}" 지표를 지울까요?`)) return;
+                this.phoneLegendSel = null;
+                this.deleteIndicator(ind.id);
+                this.renderPhoneLegend(true);
+              }),
+            ]
+          : []),
+      );
+    });
+    const foldBtn = h('button', {
+      class: 'pl-fold',
+      type: 'button',
+      title: folded ? '지표 목록 펴기' : '지표 목록 접기',
+      'aria-label': folded ? '지표 목록 펴기' : '지표 목록 접기',
+      html: icon(folded ? '<path d="M6 9l6 6 6-6"/>' : '<path d="M6 15l6-6 6 6"/>'),
+      onclick: () => {
+        localStorage.setItem('scandle.phoneLegend.folded', folded ? '' : '1');
+        this.phoneLegendSel = null;
+        this.renderPhoneLegend();
+      },
+    });
+    if (list.length === 0) this.phoneLegend.replaceChildren();
+    else this.phoneLegend.replaceChildren(...rows, foldBtn);
+  }
+
   private legendBox: HTMLElement | null = null;
   private legendShift = 0;
   private updateLegendButtons(): void {
@@ -730,7 +818,10 @@ export class App {
       const d = data as { indicator?: { id: string; name: string }; feature?: { id?: string } };
       if (d.indicator && d.feature?.id) this.onIndicatorButton(d.indicator.id, d.feature.id);
     });
-    window.setInterval(() => this.applyHiddenIndicators(), 1500);
+    window.setInterval(() => {
+      this.applyHiddenIndicators();
+      this.renderPhoneLegend();
+    }, 1500);
   }
 
   /** Built-in indicators and scripts on the chart, named as in the legend. */
@@ -769,6 +860,7 @@ export class App {
     localStorage.setItem('scandle.ind.hidden2', JSON.stringify([...this.hiddenKeys]));
     this.applyHiddenIndicators();
     this.objectTree.refresh();
+    this.renderPhoneLegend();
   }
 
   /** Removes an indicator from the chart, whether built in or a script. */
