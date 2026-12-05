@@ -2585,7 +2585,7 @@ input.switch:checked::after {
 }
 /* Slides shut and open (width), the chart following frame by frame. */
 .phone .drawbar {
-  transition: width 0.26s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s ease, border-color 0.26s ease;
+  transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.45s ease;
 }
 .phone .drawbar > * {
   flex-shrink: 0;
@@ -2598,7 +2598,7 @@ input.switch:checked::after {
   pointer-events: none;
 }
 .phone .drawbar-tab svg {
-  transition: transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .phone .drawbar-folded .drawbar-tab svg {
   transform: rotate(180deg);

@@ -723,7 +723,7 @@ export class App {
     // One left-pointing arrow; CSS turns it around when folded, so the turn animates.
     if (!this.drawbarTab.firstChild) this.drawbarTab.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 6l-6 6 6 6"/></svg>';
     // The toolbar's width slides (CSS); the chart is resized every frame so it follows smoothly.
-    const until = performance.now() + 320;
+    const until = performance.now() + 620;
     const step = () => {
       this.chart.resize();
       if (performance.now() < until) requestAnimationFrame(step);
