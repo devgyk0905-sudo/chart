@@ -2771,3 +2771,28 @@ input.switch:checked::after {
 .sel-tpl-empty {
   padding: 6px 10px;
 }
+
+/* Regular local backup: the reminder and its setting in the sync dialog. */
+.backup-every {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0;
+}
+.backup-every .text-input {
+  width: auto;
+}
+.backup-every .btn {
+  white-space: nowrap;
+}
+.backup-remind-foot {
+  align-items: center;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+.backup-remind-foot label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}

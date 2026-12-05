@@ -245,6 +245,8 @@ export async function startSync(waitMs = 4000): Promise<void> {
     });
   });
   window.addEventListener('pagehide', () => void push());
+  // After the chart has settled, and after other devices' last backup time has arrived.
+  setTimeout(() => maybeRemindBackup(), 4000);
   window.addEventListener('online', () => void push());
 }
 
@@ -286,7 +288,69 @@ function exportBackup(withKeys: boolean): number {
   const a = h('a', { href: URL.createObjectURL(blob), download: `s.candle-백업-${new Date().toISOString().slice(0, 10)}.json` }) as HTMLAnchorElement;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  ls().setItem(BACKUP_LAST, String(Date.now()));
   return Object.keys(items).length;
+}
+
+// ---------------------------------------------------------------- backup reminder
+// A local backup (a file kept on the computer itself), apart from the cloud. On a PC a reminder
+// comes up once the chosen period has passed since the last backup file; phones are left alone.
+const BACKUP_EVERY = 'scandle.backup.every';
+const BACKUP_LAST = 'scandle.backup.last';
+const BACKUP_SNOOZE = 'scandle.backup.snooze';
+const DAY = 86_400_000;
+type BackupEvery = 'off' | 'week' | 'month';
+const backupEvery = (): BackupEvery => {
+  const v = ls().getItem(BACKUP_EVERY);
+  return v === 'off' || v === 'month' ? v : 'week';
+};
+const periodMs = (e: BackupEvery) => (e === 'month' ? 30 : 7) * DAY;
+
+export function maybeRemindBackup(force = false): void {
+  const every = backupEvery();
+  if (!force) {
+    if (every === 'off' || window.matchMedia('(max-width: 640px)').matches) return;
+    if (sessionStorage.getItem('scandle.backup.shown') === '1') return;
+    const now = Date.now();
+    const last = Number(ls().getItem(BACKUP_LAST)) || 0;
+    const snooze = Number(ls().getItem(BACKUP_SNOOZE)) || 0;
+    if (now - last < periodMs(every) || now < snooze) return;
+  }
+  sessionStorage.setItem('scandle.backup.shown', '1');
+  const last = Number(ls().getItem(BACKUP_LAST)) || 0;
+  const span = every === 'month' ? '한 달' : '일주일';
+  const modal = createModal('정기 백업 알림', { className: 'modal-small backup-remind' });
+  const quiet = h('input', { type: 'checkbox' }) as HTMLInputElement;
+  const state = h('p', { class: 'small' });
+  const close = () => {
+    if (quiet.checked) ls().setItem(BACKUP_SNOOZE, String(Date.now() + periodMs(every === 'off' ? 'week' : every)));
+    modal.close();
+    modal.root.remove();
+  };
+  modal.body.append(
+    h('p', {}, last ? `마지막 백업 파일: ${Math.floor((Date.now() - last) / DAY)}일 전 (${new Date(last).toLocaleDateString()})` : '아직 백업 파일을 내려받은 적이 없습니다.'),
+    h('p', { class: 'muted small' }, '클라우드와 별도로 백업 파일을 이 컴퓨터에 저장해 두세요(로컬 백업). 클라우드에 문제가 생기거나 잘못 덮어써져도 이 파일로 되돌릴 수 있습니다. 드로잉·관심종목·메모·설정이 들어가고, API 키는 빠집니다.'),
+    state,
+    h(
+      'div',
+      { class: 'modal-actions' },
+      h('button', {
+        class: 'btn btn-primary',
+        onclick: () => {
+          const n = exportBackup(false);
+          state.textContent = `${n}개 항목을 파일로 내려받았습니다.`;
+        },
+      }, '백업 파일 내려받기'),
+    ),
+    h(
+      'div',
+      { class: 'modal-actions backup-remind-foot' },
+      h('label', { class: 'small' }, quiet, ` ${span}간 보지 않기`),
+      h('span', { class: 'se-spacer' }),
+      h('button', { class: 'btn', onclick: close }, '확인'),
+    ),
+  );
+  modal.open();
 }
 
 /** Puts a backup file back: its keys replace these, and sync (when on) spreads them. */
@@ -356,6 +420,22 @@ function backupSection(state: HTMLElement): HTMLElement {
     { class: 'sync-backup' },
     h('p', { class: 'muted small' }, '파일 백업: 드로잉·폴더·관심종목·메모·설정·CSV를 파일 하나로 저장하고, 그 파일로 되돌립니다. 동기화를 켜지 않아도 쓸 수 있습니다.'),
     h('label', { class: 'small' }, withKeys, ' API 키도 포함 (파일을 남에게 주지 마세요)'),
+    h(
+      'div',
+      { class: 'backup-every small' },
+      h('span', {}, '정기 백업 알림 (PC)'),
+      (() => {
+        const sel = h('select', { class: 'text-input' },
+          ...([['off', '끄기'], ['week', '매주'], ['month', '매달']] as const).map(([v, t]) => h('option', { value: v, selected: backupEvery() === v }, t)),
+        ) as HTMLSelectElement;
+        sel.addEventListener('change', () => {
+          ls().setItem(BACKUP_EVERY, sel.value);
+          ls().removeItem(BACKUP_SNOOZE);
+        });
+        return sel;
+      })(),
+      h('button', { class: 'btn btn-ghost', onclick: () => maybeRemindBackup(true) }, '알림 미리 보기'),
+    ),
     h(
       'div',
       { class: 'modal-actions' },
