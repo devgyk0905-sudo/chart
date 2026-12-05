@@ -339,7 +339,7 @@ function telegramSection(state: HTMLElement): HTMLElement {
   return h(
     'div',
     { class: 'sync-telegram' },
-    h('p', { class: 'muted small' }, '텔레그램 알림: 창을 닫아도 바이낸스·바이비트 종목의 가격·선 알림이 텔레그램으로 옵니다. 동기화가 켜져 있어야 하고, Vercel에 텔레그램 봇 정보와 예약 실행(QStash)을 설정해야 합니다.'),
+    h('p', { class: 'muted small' }, '텔레그램 알림: 창을 닫아도 바이낸스·바이비트·한투·Twelve Data 종목의 가격·선 알림이 텔레그램으로 옵니다. 동기화가 켜져 있어야 하고, Vercel에 텔레그램 봇 정보와 예약 실행(QStash)을 설정해야 합니다.'),
     h(
       'div',
       { class: 'modal-actions' },

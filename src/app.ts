@@ -282,7 +282,8 @@ export class App {
               symbols: () => loadSymbols(getSource(this.layout.source), this.storage).then((list) => list.map((s) => s.symbol)),
             })
           : [],
-      extraCatalog: (q, rerender) => this.scriptCatalog(q, rerender),
+      extraCatalog: (q, rerender) => this.scriptCatalog(q, rerender, 'mine'),
+      extraCatalogEnd: (q, rerender) => this.scriptCatalog(q, rerender, 'examples'),
       newScript: () => void this.openScriptSource(NEW_SCRIPT, '새 스크립트입니다. 작성한 뒤 Ctrl+Enter 또는 [차트에 추가]를 누르세요.'),
     });
     this.helpModal = this.buildHelp();
@@ -320,6 +321,7 @@ export class App {
     const chart = init(this.el.chart, { locale: 'en-US', styles: this.layout.theme });
     if (!chart) throw new Error('Chart failed to initialise');
     this.chart = chart;
+    (window as any).__chart = chart;
     this.chart.setStyles(chartStyles(this.layout.theme));
     this.applyCanvas();
     this.installFreePan();
@@ -1846,6 +1848,124 @@ export class App {
       true,
     );
     el.addEventListener('wheel', () => this.lockPrice(), { capture: true, passive: true });
+    this.installAxisGestures();
+  }
+
+  /**
+   * TradingView's scaling: each axis scales only itself.
+   * - Mouse wheel over the price axis scales prices; over the time axis, time.
+   * - Two fingers: on the price axis they scale prices, on the time axis time. On the chart, fingers
+   *   spread up and down scale prices, spread sideways scale time.
+   */
+  private installAxisGestures(): void {
+    const el = this.el.chart;
+    const rectOf = (paneId: string, part: 'main' | 'yAxis') => this.chart.getDom(paneId, part)?.getBoundingClientRect() ?? null;
+    const inside = (r: DOMRect | null, x: number, y: number) => !!r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    const zone = (x: number, y: number): 'price' | 'time' | 'body' | null => {
+      if (inside(rectOf(CANDLE_PANE, 'yAxis'), x, y)) return 'price';
+      if (inside(rectOf('x_axis_pane', 'main'), x, y)) return 'time';
+      if (inside(rectOf(CANDLE_PANE, 'main'), x, y)) return 'body';
+      return null;
+    };
+    el.addEventListener(
+      'wheel',
+      (e) => {
+        const z = zone(e.clientX, e.clientY);
+        if (z === 'price') {
+          e.preventDefault();
+          e.stopPropagation();
+          const start = this.priceRange();
+          if (start) this.setPriceRange(start, e.deltaY > 0 ? 1.08 : 1 / 1.08, e.clientY);
+        } else if (z === 'time') {
+          e.preventDefault();
+          e.stopPropagation();
+          const r = rectOf(CANDLE_PANE, 'main');
+          this.chart.zoomAtCoordinate(e.deltaY > 0 ? 0.9 : 1.1, { x: e.clientX - (r?.left ?? 0), y: 0 });
+        }
+      },
+      { capture: true, passive: false },
+    );
+
+    let pinch: { mode: 'price' | 'time'; dist0: number; last: number; start: Record<string, number>; anchorY: number; anchorX: number; factor: number } | null = null;
+    const span = (t: TouchList, mode: 'price' | 'time') => Math.max(8, Math.abs(mode === 'price' ? t[0].clientY - t[1].clientY : t[0].clientX - t[1].clientX));
+    el.addEventListener(
+      'touchstart',
+      (e) => {
+        if (e.touches.length !== 2) return;
+        const [a, b] = [e.touches[0], e.touches[1]];
+        const mx = (a.clientX + b.clientX) / 2;
+        const my = (a.clientY + b.clientY) / 2;
+        const z = zone(mx, my);
+        if (!z) return;
+        const mode = z === 'body' ? (Math.abs(a.clientY - b.clientY) > Math.abs(a.clientX - b.clientX) ? 'price' : 'time') : z;
+        const start = this.priceRange();
+        if (mode === 'price' && !start) return;
+        this.lockPrice();
+        pinch = { mode, dist0: span(e.touches, mode), last: span(e.touches, mode), start: start ?? {}, anchorY: my, anchorX: mx, factor: 1 };
+        e.preventDefault();
+        e.stopPropagation();
+      },
+      { capture: true, passive: false },
+    );
+    el.addEventListener(
+      'touchmove',
+      (e) => {
+        if (!pinch || e.touches.length !== 2) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const d = span(e.touches, pinch.mode);
+        if (pinch.mode === 'price') {
+          // Fingers apart: zoom in (a smaller price range).
+          pinch.factor = pinch.dist0 / d;
+          this.setPriceRange(pinch.start, pinch.factor, pinch.anchorY);
+        } else {
+          const r = rectOf(CANDLE_PANE, 'main');
+          this.chart.zoomAtCoordinate(d / pinch.last, { x: pinch.anchorX - (r?.left ?? 0), y: 0 });
+          pinch.last = d;
+        }
+      },
+      { capture: true, passive: false },
+    );
+    const end = (e: TouchEvent) => {
+      if (!pinch || e.touches.length >= 2) return;
+      // The engine saw the first finger go down and ends its own drag on this touchend, putting the
+      // price range back; set the pinched range again once it has.
+      const done = pinch;
+      pinch = null;
+      if (done.mode === 'price') setTimeout(() => this.setPriceRange(done.start, done.factor, done.anchorY), 0);
+    };
+    el.addEventListener('touchend', end, { capture: true });
+    el.addEventListener('touchcancel', end, { capture: true });
+  }
+
+  /** The price axis range, with its log-space ends (equal to the prices on a linear axis). */
+  private priceRange(): Record<string, number> | null {
+    const axis = this.candleYAxes()[0] as unknown as { getRange(): Record<string, number> } | undefined;
+    return axis ? { ...axis.getRange() } : null;
+  }
+
+  /** Scales the price axis from `start` by `factor` (>1 shows more prices) around the price at screen y. */
+  private setPriceRange(start: Record<string, number>, factor: number, clientY: number): void {
+    const axis = this.candleYAxes()[0] as unknown as { name?: string; reverse?: boolean; setRange(r: object): void } | undefined;
+    const box = this.chart.getDom(CANDLE_PANE, 'main')?.getBoundingClientRect();
+    if (!axis || !box || !Number.isFinite(factor) || factor <= 0) return;
+    this.lockPrice();
+    const log = axis.name === 'logarithm';
+    const lo = start.realFrom;
+    const hi = start.realTo;
+    let t = (clientY - box.top) / box.height;
+    t = Math.min(1, Math.max(0, t));
+    const anchor = axis.reverse ? lo + t * (hi - lo) : hi - t * (hi - lo);
+    const realFrom = anchor - (anchor - lo) * factor;
+    const realTo = anchor + (hi - anchor) * factor;
+    if (!(realTo > realFrom)) return;
+    const from = log ? 10 ** realFrom : realFrom;
+    const to = log ? 10 ** realTo : realTo;
+    // The engine's own setRange: during a drag startLogPan puts a stand-in on the axis that turns
+    // every range into a pan.
+    const set = (Object.getPrototypeOf(axis) as { setRange(r: object): void }).setRange;
+    set.call(axis, { ...start, from, to, range: to - from, realFrom, realTo, realRange: realTo - realFrom, displayFrom: from, displayTo: to, displayRange: to - from });
+    this.chart.resize();
   }
 
   /**
@@ -2487,7 +2607,7 @@ export class App {
   }
 
   /** Indicator dialog groups: the user's saved scripts and the bundled script examples. */
-  private scriptCatalog(q: string, rerender: () => void): Node[] {
+  private scriptCatalog(q: string, rerender: () => void, part: 'mine' | 'examples'): Node[] {
     const match = (t: string) => !q || t.toLowerCase().includes(q);
     const addSource = (source: string, title: string) => {
       const r = this.scripts?.add(source);
@@ -2524,8 +2644,8 @@ export class App {
           : []),
         h('span', { class: 'catalog-add' }, '+'),
       );
-    const mine = libraryScripts().filter((x) => match(x.title));
-    const examples = EXAMPLES.filter((x) => match(x.name));
+    const mine = part === 'mine' ? libraryScripts().filter((x) => match(x.title)) : [];
+    const examples = part === 'examples' ? EXAMPLES.filter((x) => match(x.name)) : [];
     const out: Node[] = [];
     if (mine.length) out.push(h('div', { class: 'catalog-group' }, h('div', { class: 'catalog-title muted' }, '내 스크립트'), ...mine.map((x) => item(x.title, '스크립트', x.source, true))));
     if (examples.length) out.push(h('div', { class: 'catalog-group' }, h('div', { class: 'catalog-title muted' }, '스크립트 예제'), ...examples.map((x) => item(x.name, '예제', x.source, false))));

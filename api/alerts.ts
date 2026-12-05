@@ -14,9 +14,12 @@
  * GET /api/alerts?fn=schedule  create (or replace) the QStash schedule that calls fn=check every
  *                              5 minutes, with QSTASH_TOKEN that the Vercel QStash integration adds
  *
- * Price and horizontal/trend-line alerts on Binance and Bybit symbols are checked; other sources
- * and indicator alerts stay browser-only.
+ * Price and horizontal/trend-line alerts are checked for Binance, Bybit, KIS (through this site's
+ * /api/kis, during Korean market hours) and Twelve Data (with the synced key; stocks during US
+ * hours). Indicator alerts stay browser-only.
  */
+
+import { OVERSEAS } from './kis';
 
 export const maxDuration = 30;
 
@@ -129,8 +132,15 @@ function lineValueAt(g: { name: string; points: GeometryPoint[] }, time: number)
   return null;
 }
 
+/** Where KIS and Twelve Data prices come from: this site's own KIS relay, and the synced Twelve Data key. */
+interface Ctx {
+  host: string;
+  passcode: string;
+  twelveKey: string | null;
+}
+
 /** High, low and last price of the one-minute bars since `since`. */
-async function recentBars(source: string, symbol: string, since: number): Promise<Bars | null> {
+async function recentBars(source: string, symbol: string, since: number, ctx: Ctx): Promise<Bars | null> {
   const minutes = Math.min(200, Math.max(2, Math.ceil((Date.now() - since) / 60_000) + 1));
   let rows: Array<[number, number, number, number]> = []; // time, high, low, close
   if (source === 'binance') {
@@ -145,6 +155,31 @@ async function recentBars(source: string, symbol: string, since: number): Promis
     if (!res.ok) throw new Error(`Bybit ${res.status}`);
     const json = (await res.json()) as { result?: { list?: string[][] } };
     rows = (json.result?.list ?? []).map((k): [number, number, number, number] => [Number(k[0]), Number(k[2]), Number(k[3]), Number(k[4])]).reverse();
+  } else if (source === 'kis') {
+    // Korean stocks have minute bars through the KIS relay; indexes and US tickers only daily ones,
+    // whose last close is the current price.
+    const stock = /^[0-9][0-9A-Z]{5}$/.test(symbol);
+    const type = stock ? 'stock' : /^[0-9]{4}$/.test(symbol) ? 'index' : symbol in OVERSEAS ? 'overseas' : 'us';
+    const res = await fetch(`https://${ctx.host}/api/kis?fn=candles&code=${encodeURIComponent(symbol)}&type=${type}&tf=${stock ? '1m' : '1D'}&limit=${stock ? Math.min(minutes, 30) : 2}`, {
+      headers: { 'x-scandle-passcode': ctx.passcode },
+    });
+    if (!res.ok) throw new Error(`한투 ${res.status}`);
+    const json = (await res.json()) as { bars?: Array<{ time: number; high: number; low: number; close: number }> };
+    const list = json.bars ?? [];
+    const last = list[list.length - 1];
+    if (!last) return null;
+    if (!stock) return { high: last.close, low: last.close, last: last.close };
+    rows = list.map((c): [number, number, number, number] => [c.time, c.high, c.low, c.close]);
+  } else if (source === 'twelvedata') {
+    if (!ctx.twelveKey) throw new Error('Twelve Data 키가 클라우드에 없습니다(앱에서 키를 넣고 동기화를 켜 주세요)');
+    const res = await fetch(`https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(symbol)}&interval=1min&outputsize=${Math.min(minutes, 30)}&timezone=UTC`, {
+      headers: { authorization: `apikey ${ctx.twelveKey}` },
+    });
+    const json = (await res.json().catch(() => null)) as { status?: string; message?: string; values?: Array<{ datetime: string; high: string; low: string; close: string }> } | null;
+    if (!res.ok || json?.status === 'error') throw new Error(`Twelve Data ${json?.message ?? res.status}`);
+    rows = (json?.values ?? [])
+      .map((v): [number, number, number, number] => [Date.parse(v.datetime.replace(' ', 'T') + 'Z'), Number(v.high), Number(v.low), Number(v.close)])
+      .reverse();
   } else {
     return null;
   }
@@ -156,8 +191,32 @@ async function recentBars(source: string, symbol: string, since: number): Promis
 
 const fmt = (v: number) => (Math.abs(v) >= 100 ? v.toLocaleString('en-US', { maximumFractionDigits: 2 }) : String(Number(v.toPrecision(6))));
 
-async function check(): Promise<{ checked: number; fired: number; errors: string[] }> {
-  const [raw, stateFlat] = await redis([['HGET', HASH, ALERTS_KEY], ['HGETALL', SERVER_STATE]]);
+/** US stock hours (UTC, weekdays, with a margin), when Twelve Data stock symbols are worth asking about. */
+function usMarketOpen(now: number): boolean {
+  const d = new Date(now);
+  const day = d.getUTCDay();
+  const m = d.getUTCHours() * 60 + d.getUTCMinutes();
+  return day >= 1 && day <= 5 && m >= 13 * 60 && m <= 21 * 60;
+}
+
+/** Korean market hours (KST 09:00–15:40, weekdays). */
+function krMarketOpen(now: number): boolean {
+  const d = new Date(now + 9 * 3600_000);
+  const day = d.getUTCDay();
+  const m = d.getUTCHours() * 60 + d.getUTCMinutes();
+  return day >= 1 && day <= 5 && m >= 9 * 60 && m <= 15 * 60 + 40;
+}
+
+async function check(ctx: Omit<Ctx, 'twelveKey'>): Promise<{ checked: number; fired: number; errors: string[] }> {
+  const [raw, stateFlat, tdRaw] = await redis([['HGET', HASH, ALERTS_KEY], ['HGETALL', SERVER_STATE], ['HGET', HASH, 'kandle:apikey:twelvedata']]);
+  let twelveKey: string | null = null;
+  try {
+    const item = JSON.parse(String(tdRaw ?? 'null')) as { v?: string | null } | null;
+    twelveKey = item?.v ? ((JSON.parse(item.v) as { apiKey?: string }).apiKey ?? null) : null;
+  } catch {
+    twelveKey = null;
+  }
+  const full: Ctx = { ...ctx, twelveKey };
   let alerts: Alert[] = [];
   try {
     const item = JSON.parse(String(raw ?? 'null')) as { v?: string | null } | null;
@@ -175,7 +234,11 @@ async function check(): Promise<{ checked: number; fired: number; errors: string
     }
   }
   const now = Date.now();
-  const watch = alerts.filter((a) => a.active && (a.kind === 'price' || a.kind === 'drawing') && (a.source === 'binance' || a.source === 'bybit'));
+  // Stocks are asked about only while their market is open (prices do not move otherwise, and
+  // Twelve Data's free plan allows 800 requests a day); currencies and metals (with a "/") always.
+  const due = (a: Alert) =>
+    a.source === 'binance' || a.source === 'bybit' || (a.source === 'kis' && krMarketOpen(now)) || (a.source === 'twelvedata' && (a.symbol.includes('/') || usMarketOpen(now)));
+  const watch = alerts.filter((a) => a.active && (a.kind === 'price' || a.kind === 'drawing') && due(a));
   const bySymbol = new Map<string, Alert[]>();
   for (const a of watch) bySymbol.set(`${a.source}:${a.symbol}`, [...(bySymbol.get(`${a.source}:${a.symbol}`) ?? []), a]);
   const writes: string[] = [];
@@ -186,7 +249,7 @@ async function check(): Promise<{ checked: number; fired: number; errors: string
     const since = Math.min(...list.map((a) => seen.get(a.id)?.t ?? now - 120_000));
     let bars: Bars | null;
     try {
-      bars = await recentBars(source, symbol, since);
+      bars = await recentBars(source, symbol, since, full);
     } catch (e) {
       errors.push(`${symbol}: ${e instanceof Error ? e.message : String(e)}`);
       continue;
@@ -204,7 +267,8 @@ async function check(): Promise<{ checked: number; fired: number; errors: string
         const tooSoon = a.frequency === 'every' && s.firedAt !== undefined && now - s.firedAt < REPEAT_GAP;
         if (hit && !tooSoon) {
           const what = a.kind === 'drawing' ? '선' : '가격';
-          await telegram(`🔔 s.candle 알림\n${symbol} (${source === 'bybit' ? 'Bybit' : 'Binance'}) ${what} ${fmt(level)} ${COND[a.condition]}\n현재가 ${fmt(bars.last)}${a.message ? `\n메모: ${a.message}` : ''}`);
+          const where = ({ bybit: 'Bybit', binance: 'Binance', kis: '한국투자증권', twelvedata: 'Twelve Data' } as Record<string, string>)[source] ?? source;
+          await telegram(`🔔 s.candle 알림\n${symbol} (${where}) ${what} ${fmt(level)} ${COND[a.condition]}\n현재가 ${fmt(bars.last)}${a.message ? `\n메모: ${a.message}` : ''}`);
           fired++;
           next.firedAt = now;
           if (a.frequency === 'once') next.done = true;
@@ -265,7 +329,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       res.status(200).json({ ok: true });
       return;
     }
-    res.status(200).json(await check());
+    res.status(200).json(await check({ host: String(req.headers['x-forwarded-host'] ?? req.headers.host ?? ''), passcode: pass }));
   } catch (e) {
     res.status(502).json({ error: e instanceof Error ? e.message : String(e) });
   }

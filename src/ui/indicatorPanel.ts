@@ -19,6 +19,8 @@ export interface IndicatorPanelOptions {
   extraActive?: (rerender: () => void) => Node[];
   /** Extra catalog groups (my scripts, script examples), filtered by the search text. */
   extraCatalog?: (query: string, rerender: () => void) => Node[];
+  /** Catalog groups shown after the built-in indicators (script examples). */
+  extraCatalogEnd?: (query: string, rerender: () => void) => Node[];
   /** "+ 새 스크립트 만들기". */
   newScript?: () => void;
 }
@@ -84,6 +86,7 @@ export function createIndicatorPanel(options: IndicatorPanelOptions) {
     catalog.replaceChildren(
       ...(options.extraCatalog?.(q, renderAll) ?? []),
       ...[group('main', '가격 위 지표'), group('sub', '보조 지표·거래량')].filter((x): x is HTMLDivElement => !!x),
+      ...(options.extraCatalogEnd?.(q, renderAll) ?? []),
     );
   };
 
