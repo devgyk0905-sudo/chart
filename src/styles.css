@@ -2887,3 +2887,15 @@ input.switch:checked::after {
   color: var(--down);
   min-height: 1em;
 }
+
+.al-line-opts {
+  display: flex;
+  gap: 16px;
+  margin: 10px 0 4px;
+}
+.al-line-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}

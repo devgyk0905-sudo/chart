@@ -9,6 +9,7 @@ import type { CompareSymbol } from '../compare/series';
 import { AlertEngine, type Alert, type AlertKind, type TickContext } from '../alerts/engine';
 import { ensureNotificationPermission, playAlertSound, showSystemNotification, unlockAudioOnGesture } from '../alerts/notify';
 import { BELL_ICON, createAlertsPanel } from '../alerts/panel';
+import { installAlertLines } from '../alerts/lines';
 import { APP } from '../config';
 import { SOURCES, getSource, loadSymbols } from '../data/sources';
 import { TIMEFRAMES, type TimeframeId } from '../data/timeframes';
@@ -187,8 +188,8 @@ export function createFeatures(deps: FeatureDeps): Features {
   const fire = (fired: ReturnType<AlertEngine['onTick']>) => {
     for (const f of fired) {
       const text = `${f.text} (${Number(f.value.toPrecision(8))})`;
-      deps.app.toast(`Alert: ${text}`);
-      showSystemNotification(`${APP.name} alert`, text);
+      deps.app.toast(`알림: ${text}`);
+      showSystemNotification(`${APP.name} 알림`, text);
       playAlertSound();
     }
   };
@@ -437,6 +438,7 @@ export function createFeatures(deps: FeatureDeps): Features {
           }),
         toast: (m, k) => app.toast(m, k),
       });
+      installAlertLines({ engine, chart: () => chart, symbol: () => main.info(), openPanel: () => alertsPanel.open() });
       const replayBtn = h(
         'button',
         {

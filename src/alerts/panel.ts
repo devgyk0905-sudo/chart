@@ -4,6 +4,7 @@ import type { ActiveIndicator } from '../ui/indicatorPanel';
 import { h } from '../ui/dom';
 import { createModal } from '../ui/modal';
 import { withName } from '../symbolNames';
+import { ACTIVE_ONLY_KEY, LINES_KEY } from './lines';
 import { describeAlert, drawingLabel, LINE_OVERLAYS, type AlertEngine } from './engine';
 import { notificationPermission } from './notify';
 
@@ -29,6 +30,17 @@ const DRAWINGS_GROUP = 'drawings';
  * The Telegram note under the alert form: open the first time, then it stays the way the user
  * left it (folded or open).
  */
+/** Chart line settings: show alert lines, and only the alerts that are on. */
+function lineSettings(): HTMLElement {
+  const box = (key: string, label: string) => {
+    const c = h('input', { type: 'checkbox' }) as HTMLInputElement;
+    c.checked = localStorage.getItem(key) !== '0';
+    c.addEventListener('change', () => localStorage.setItem(key, c.checked ? '1' : '0'));
+    return h('label', { class: 'al-line-opt small' }, c, ` ${label}`);
+  };
+  return h('div', { class: 'al-line-opts' }, box(LINES_KEY, '차트에 알림 선 보이기'), box(ACTIVE_ONLY_KEY, '켜진 알림만'));
+}
+
 function telegramNote(): HTMLElement {
   const KEY = 'scandle.alerts.telegramNote';
   const details = document.createElement('details');
@@ -200,6 +212,7 @@ export function createAlertsPanel(options: AlertsPanelOptions) {
       h('div', { class: 'modal-actions' }, h('button', { class: 'btn btn-primary', type: 'submit' }, '알림 만들기')),
       permissionNote,
       telegramNote(),
+      lineSettings(),
     ),
     h('div', { class: 'col-title' }, '내 알림'),
     list,
