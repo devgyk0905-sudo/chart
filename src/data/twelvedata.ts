@@ -3,6 +3,7 @@ import { defaultWebSocketFactory, openManagedSocket } from './socket';
 import { RateLimiter, TtlCache, missingKeyError, requestJson, type Problem } from './http';
 import { keyStore, type KeyValues } from './keys';
 import { applyTick, startPolling } from './live';
+import { matchesAllWords, queryWords } from './search';
 import type {
   Candle,
   DataSource,
@@ -261,15 +262,17 @@ export class TwelveDataSource implements DataSource {
   async search(query: string): Promise<SymbolMeta[]> {
     const q = query.trim();
     if (!q) return [...TWELVEDATA_POPULAR];
-    // Symbol search does not cover commodities (WTI/USD, HG1...); match them by symbol or name.
-    const words = q.toUpperCase();
-    const commodities = COMMODITIES.filter(
-      (c) => c.symbol.toUpperCase().includes(words) || (c.name ?? '').toUpperCase().includes(words) || c.aliases.some((a) => a === words || (words.length >= 2 && a.startsWith(words))),
-    ).map(({ aliases: _a, ...meta }) => meta);
+    // Words in any order must all appear ("spot silver" finds Silver Spot). Symbol search does not
+    // cover commodities (WTI/USD, HG1...); match them by symbol, name or alias.
+    const words = queryWords(q);
+    const commodities = COMMODITIES.filter((c) => matchesAllWords(c, words, c.aliases)).map(({ aliases: _a, ...meta }) => meta);
+    // The API takes one phrase; with several words, ask for the longest and filter by the rest.
+    const ask = words.length > 1 ? [...words].sort((x, y) => y.length - x.length)[0] : q;
     let found: SymbolMeta[] = [];
     try {
-      const json = await this.get(`/symbol_search?${new URLSearchParams({ symbol: q, outputsize: '30' }).toString()}`, { search: true });
+      const json = await this.get(`/symbol_search?${new URLSearchParams({ symbol: ask, outputsize: '30' }).toString()}`, { search: true });
       found = parseTwelveDataSearch(json);
+      if (words.length > 1) found = found.filter((f) => matchesAllWords(f, words));
     } catch (error) {
       if (commodities.length === 0) throw error;
     }
