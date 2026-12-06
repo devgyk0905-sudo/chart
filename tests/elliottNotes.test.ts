@@ -2,12 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { waveNotes } from '../src/chart/elliott';
 
 describe('waveNotes', () => {
+  it('measures the second X and Z of W-X-Y-X-Z against Y', () => {
+    // W +100, X −50, Y +120, X −60 (0.5 of Y), Z +150 (1.25 of Y)
+    const { ratios } = waveNotes('elliottTripleCombo', [0, 100, 50, 170, 110, 260]);
+    expect(ratios[3]).toBe('1.200');
+    expect(ratios[4]).toBe('0.500');
+    expect(ratios[5]).toBe('1.250');
+  });
+
   it('measures impulse waves against the usual references', () => {
     // 0→1 +100, 1→2 -61.8, 2→3 +161.8, 3→4 -38.2% of wave 3, 4→5 +100
     const v = [100, 200, 138.2, 300, 238.2, 338.2];
     const { ratios, rules } = waveNotes('elliottImpulse', v);
     expect(ratios[2]).toBe('0.618');
-    expect(ratios[3]).toBe('1.618');
+    // Wave 3 is read from wave 1's start (Fibonacci retracement drawn 1 → 0): 300 − 100 = 2 × wave 1.
+    expect(ratios[3]).toBe('2.000');
     expect(ratios[4]).toBe('0.382');
     expect(ratios[5]).toBe('1.000');
     expect(rules.filter(Boolean)).toHaveLength(0);

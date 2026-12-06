@@ -1310,12 +1310,30 @@ export class App {
     }
   }
 
+  /**
+   * The look a new drawing starts with: the last style used for this tool (and, for Fibonacci, the
+   * saved level grid), set from the first click so the drawing never shows the engine's own colors
+   * while it is being drawn.
+   */
+  private initialExt(name: string): DrawingExt | undefined {
+    const ext: DrawingExt = {};
+    if (name === 'fibRetracement' || name === 'fibExtension') {
+      ext.fibSlots = defaultFibSlots(name);
+      ext.levels = ext.fibSlots.filter((x) => x.on).map((x) => x.level).sort((a, b) => a - b);
+      ext.fibLog = defaultFibLog();
+      ext.style = defaultStyle(name);
+    } else if (STYLED.has(name)) ext.style = defaultStyle(name);
+    return Object.keys(ext).length ? ext : undefined;
+  }
+
   startTool(overlayName: string): void {
     this.cancelTool();
+    const initial = this.initialExt(overlayName);
     const id = this.chart.createOverlay({
       name: overlayName,
       groupId: DRAWINGS_GROUP,
       mode: this.magnetMode,
+      ...(initial ? { extendData: initial } : {}),
       ...this.overlayHandlers(),
     });
     if (typeof id !== 'string') {
