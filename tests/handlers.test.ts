@@ -505,9 +505,9 @@ describe('watchlist handlers', () => {
   });
 
   it('refuses to add past the limit', async () => {
-    const { handlers } = withWatchlist(Array.from({ length: 50 }, (_, i) => ({ source: 'binance', symbol: `C${i}USDT` })));
+    const { handlers } = withWatchlist(Array.from({ length: 100 }, (_, i) => ({ source: 'binance', symbol: `C${i}USDT` })));
     const res = await dispatch(handlers, 'add_to_watchlist', { symbol: 'BTCUSDT' });
-    expect(res).toEqual({ ok: false, error: 'The watchlist holds up to 50 symbols. Remove one first.' });
+    expect(res).toEqual({ ok: false, error: 'The watchlist holds up to 100 symbols. Remove one first.' });
   });
 
   it('removes by symbol, asks for the exchange when it is ambiguous, and clears with "all"', async () => {

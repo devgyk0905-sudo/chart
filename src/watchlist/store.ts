@@ -24,7 +24,7 @@ export interface WatchlistConfig {
   sections?: WatchSection[];
 }
 
-export const MAX_ITEMS = 50;
+export const MAX_ITEMS = 100;
 
 export const DEFAULT_ITEMS: readonly WatchItem[] = [
   { source: 'binance', symbol: 'BTCUSDT' },
