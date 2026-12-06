@@ -50,7 +50,7 @@ export interface StyleCaps {
 
 const ELLIOTT = new Set(['elliottImpulse', 'elliottCorrection', 'elliottTriangle', 'elliottDoubleCombo', 'elliottTripleCombo']);
 const FILLED = new Set(['fibRetracement', 'fibExtension', 'parallelStraightLine', 'rectangle', 'circle', 'headShoulders', 'polyline', 'textNote', 'xabcdPattern', 'cypherPattern', 'abcdPattern', 'trianglePattern', 'threeDrivesPattern']);
-const EXTENDABLE = new Set(['segment', 'parallelStraightLine', 'fibRetracement', 'fibExtension']);
+const EXTENDABLE = new Set(['segment', 'parallelStraightLine', 'fibRetracement', 'fibExtension', 'rectangle']);
 
 export function styleCaps(name: string): StyleCaps {
   return {

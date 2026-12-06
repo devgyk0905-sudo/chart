@@ -847,6 +847,65 @@ export function channelMoving(e: ChannelEvent): boolean {
   return false;
 }
 
+/**
+ * Rectangle handles as in TradingView: the four corners and the middle of each side. A corner
+ * moves its two sides, a side handle only its own side.
+ */
+function rectHandles(a: Coordinate, b: Coordinate): OverlayFigure[] {
+  const l = Math.min(a.x, b.x);
+  const r = Math.max(a.x, b.x);
+  const t = Math.min(a.y, b.y);
+  const btm = Math.max(a.y, b.y);
+  const mx = (l + r) / 2;
+  const my = (t + btm) / 2;
+  const style = { style: 'stroke_fill' as const, color: '#131722', borderColor: '#2962ff', borderSize: 1.5 };
+  const dot = (key: string, x: number, y: number): OverlayFigure => ({ key, type: 'circle', attrs: { x, y, r: 5 }, styles: style });
+  return [
+    dot('rc_tl', l, t), dot('rc_t', mx, t), dot('rc_tr', r, t), dot('rc_r', r, my),
+    dot('rc_br', r, btm), dot('rc_b', mx, btm), dot('rc_bl', l, btm), dot('rc_l', l, my),
+  ];
+}
+
+const rectDrag = new Map<string, { l: number; r: number; t: number; b: number; key: string }>();
+
+/** Starts a handle drag on a rectangle; returns true when a handle was pressed. */
+export function rectMoveStart(e: ChannelEvent): boolean {
+  rectDrag.delete(e.overlay.id);
+  const key = (e.figure as { key?: string } | undefined)?.key ?? '';
+  if (!key.startsWith('rc_')) return false;
+  const [a, b] = toPixels(e.chart, e.overlay.points);
+  if (!a || !b) return false;
+  rectDrag.set(e.overlay.id, { l: Math.min(a.x, b.x), r: Math.max(a.x, b.x), t: Math.min(a.y, b.y), b: Math.max(a.y, b.y), key });
+  return true;
+}
+
+export function isRectHandleDrag(id: string): boolean {
+  return rectDrag.has(id);
+}
+
+export function rectMoving(e: ChannelEvent): boolean {
+  const d = rectDrag.get(e.overlay.id);
+  if (!d) return false;
+  let { l, r, t, b } = d;
+  const x = e.x ?? 0;
+  const y = e.y ?? 0;
+  const k = d.key.slice(3);
+  if (k.includes('l')) l = x;
+  if (k.includes('r')) r = x;
+  if (k.includes('t')) t = y;
+  if (k.includes('b')) b = y;
+  const pts = e.chart.convertFromPixel([{ x: l, y: t }, { x: r, y: b }], { paneId: 'candle_pane' });
+  const list = (Array.isArray(pts) ? pts : [pts]) as Array<{ timestamp?: number; value?: number }>;
+  if (list.length === 2 && list.every((pt) => typeof pt.timestamp === 'number' && typeof pt.value === 'number')) {
+    e.chart.overrideOverlay({ id: e.overlay.id, points: list as never });
+  }
+  return false;
+}
+
+export function rectMoveEnd(id: string): void {
+  rectDrag.delete(id);
+}
+
 /** Registers drawing overlays that the chart engine does not ship. Safe to call more than once. */
 export function registerCustomOverlays(): void {
   if (registered) return;
@@ -855,21 +914,26 @@ export function registerCustomOverlays(): void {
   registerOverlay({
     name: 'rectangle',
     totalStep: 3,
-    needDefaultPointFigure: true,
+    needDefaultPointFigure: false,
     needDefaultXAxisFigure: true,
     needDefaultYAxisFigure: true,
-    createPointFigures: ({ coordinates, overlay }): OverlayFigure[] => {
+    createPointFigures: ({ coordinates, overlay, bounding }): OverlayFigure[] => {
       if (coordinates.length < 2) return [];
       const [a, b] = coordinates;
       const st = resolveStyle('rectangle', overlay.extendData);
       const ls = lineStyles(st, ACCENT);
+      // Extended sides reach the chart's edge (TradingView's 왼쪽/오른쪽 확장).
+      const x0 = st.extendLeft ? 0 : Math.min(a.x, b.x);
+      const x1 = st.extendRight ? bounding.width : Math.max(a.x, b.x);
+      const drawing = (overlay as { currentStep?: number }).currentStep !== undefined && (overlay as { currentStep?: number }).currentStep !== -1;
+      const handles = drawing || selectedOverlayId === overlay.id ? rectHandles(a, b) : [];
       return [
         {
           type: 'rect',
           attrs: {
-            x: Math.min(a.x, b.x),
+            x: x0,
             y: Math.min(a.y, b.y),
-            width: Math.abs(b.x - a.x),
+            width: x1 - x0,
             height: Math.abs(b.y - a.y),
           },
           styles: {
@@ -881,8 +945,11 @@ export function registerCustomOverlays(): void {
             borderDashedValue: ls.dashedValue,
           },
         },
+        ...handles,
       ];
     },
+    onPressedMoveStart: (e) => rectMoveStart(e as unknown as ChannelEvent),
+    onPressedMoving: (e) => rectMoving(e as unknown as ChannelEvent),
   });
 
   registerOverlay({

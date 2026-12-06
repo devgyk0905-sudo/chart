@@ -2,7 +2,7 @@ import { init, type Chart, type DeepPartial, type Overlay, type OverlayEvent, ty
 import { APP } from './config';
 import { createDataLoader } from './chart/loader';
 import { getIndicatorDef, registerCustomIndicators } from './chart/indicators';
-import { DRAWING_TOOLS, defaultFibExtLevels, defaultFibLevels, defaultFibLog, saveDefaultFibLog, registerCustomOverlays, saveDefaultFibExtLevels, saveDefaultFibLevels, saveDefaultFibSlots, slotsOf, defaultFibSlots, type FibSlot, setSelectedOverlay, channelMoveStart, channelMoving } from './chart/overlays';
+import { DRAWING_TOOLS, defaultFibExtLevels, defaultFibLevels, defaultFibLog, saveDefaultFibLog, registerCustomOverlays, saveDefaultFibExtLevels, saveDefaultFibLevels, saveDefaultFibSlots, slotsOf, defaultFibSlots, type FibSlot, setSelectedOverlay, channelMoveStart, channelMoving, rectMoveStart, rectMoving, rectMoveEnd, isRectHandleDrag } from './chart/overlays';
 import { defaultStyle, resolveStyle, saveDefaultStyle, type DrawingStyle } from './chart/drawingStyle';
 import { editDrawingStyle, loadTemplates, saveTemplates } from './ui/styleEditor';
 import { DrawbarGroups, FavoritesBar } from './ui/drawbarGroups';
@@ -1194,17 +1194,20 @@ export class App {
       },
       onPressedMoveStart: (e: OverlayEvent<unknown>) => {
         if (e.overlay.name === 'parallelStraightLine') channelMoveStart(e as never);
+        else if (e.overlay.name === 'rectangle' && rectMoveStart(e as never)) this.screenMove = null;
         else this.startScreenMove(e);
         this.startGroupMove(e);
         return false;
       },
       onPressedMoving: (e: OverlayEvent<unknown>) => {
         if (e.overlay.name === 'parallelStraightLine') channelMoving(e as never);
+        else if (isRectHandleDrag(e.overlay.id)) rectMoving(e as never);
         else this.screenMoving(e);
         this.groupMoving(e);
         return false;
       },
-      onPressedMoveEnd: () => {
+      onPressedMoveEnd: (e: OverlayEvent<unknown>) => {
+        rectMoveEnd(e.overlay.id);
         this.groupMove = null;
         this.screenMove = null;
         this.saveDrawings();
