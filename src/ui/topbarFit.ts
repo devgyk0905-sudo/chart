@@ -108,6 +108,31 @@ function outerWidth(el: Element): number {
   return el.getBoundingClientRect().width + gap;
 }
 
+/** The More menu in groups, with Korean names (the bar keeps its own labels). */
+const MENU_GROUPS: Array<[string, string[]]> = [
+  ['차트', ['chartType', 'timeframes', 'indicators', 'compare', 'layout', 'replay']],
+  ['도구', ['scripts', 'alerts', 'watchlist', 'agent']],
+  ['저장·공유', ['image', 'share']],
+  ['설정', ['data', 'theme', 'shortcuts']],
+];
+const MENU_LABELS: Record<string, string> = {
+  chartType: '차트 종류',
+  timeframes: '기간',
+  indicators: '지표',
+  compare: '비교 종목',
+  layout: '화면 나누기',
+  replay: '리플레이',
+  scripts: '스크립트',
+  alerts: '알림',
+  watchlist: '관심종목',
+  agent: '에이전트',
+  image: '차트 스냅샷',
+  share: '차트 링크 공유',
+  data: '데이터 소스·API 키',
+  theme: '밝게/어둡게',
+  shortcuts: '키보드 단축키',
+};
+
 function labelOf(el: HTMLElement): string {
   return el.querySelector('.tb-label')?.textContent || el.getAttribute('aria-label') || el.title || '';
 }
@@ -218,17 +243,25 @@ export function createTopbarFit(options: TopbarFitOptions): TopbarFit {
   }
 
   const open = (focusFirst: boolean) => {
-    // Same order as in the bar.
-    const shown = items
-      .filter((item) => current.overflow.includes(item.id))
-      .sort((a, b) => (a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
-    menu.replaceChildren(
-      ...shown.map((item) => {
+    const over = items.filter((item) => current.overflow.includes(item.id));
+    const grouped = MENU_GROUPS.map(([title, ids]) => [title, ids.flatMap((id) => over.filter((x) => x.id === id))] as const);
+    const rest = over.filter((x) => !MENU_GROUPS.some(([, ids]) => ids.includes(x.id)));
+    if (rest.length) grouped[1][1].push(...rest);
+    const endShown = endItems.filter((x) => x.show());
+    const nodes: HTMLElement[] = [];
+    for (const [title, list] of grouped) {
+      const isLast = title === '설정';
+      if (list.length === 0 && !(isLast && endShown.length)) continue;
+      nodes.push(h('div', { class: 'tb-menu-head', role: 'presentation' }, title));
+      nodes.push(...list.map((item) => {
         const row = h('button', { class: 'tb-menu-item', type: 'button', role: 'menuitem' });
         // The button's own icon, label, badge or status dot.
         for (const child of item.el.childNodes) row.append(child.cloneNode(true));
         if (!row.querySelector('.tb-label')) row.append(h('span', { class: 'tb-label' }, labelOf(item.el)));
         row.classList.toggle('active', item.el.classList.contains('active') || item.el.getAttribute('aria-pressed') === 'true');
+        const ko = MENU_LABELS[item.id];
+        const label = row.querySelector('.tb-label');
+        if (ko && label) label.textContent = ko;
         row.addEventListener('click', () => {
           close();
           more.focus({ preventScroll: true });
@@ -236,17 +269,19 @@ export function createTopbarFit(options: TopbarFitOptions): TopbarFit {
           else item.el.click();
         });
         return row;
-      }),
-    );
-    for (const extra of endItems) {
-      if (!extra.show()) continue;
-      const row = h('button', { class: 'tb-menu-item tb-menu-end', type: 'button', role: 'menuitem' }, h('span', { html: extra.icon }), h('span', { class: 'tb-label' }, extra.label()));
-      row.addEventListener('click', () => {
-        close();
-        extra.run();
-      });
-      menu.append(row);
+      }));
+      if (isLast) {
+        for (const extra of endShown) {
+          const row = h('button', { class: 'tb-menu-item tb-menu-end', type: 'button', role: 'menuitem' }, h('span', { html: extra.icon }), h('span', { class: 'tb-label' }, extra.label()));
+          row.addEventListener('click', () => {
+            close();
+            extra.run();
+          });
+          nodes.push(row);
+        }
+      }
     }
+    menu.replaceChildren(...nodes);
     menu.hidden = false;
     more.setAttribute('aria-expanded', 'true');
     const r = more.getBoundingClientRect();

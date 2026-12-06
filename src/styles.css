@@ -2819,3 +2819,25 @@ input.switch:checked::after {
   gap: 4px;
   cursor: pointer;
 }
+
+/* More menu: group headings. */
+.tb-menu-head {
+  padding: 8px 12px 3px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.tb-menu-head:not(:first-child) {
+  margin-top: 4px;
+  border-top: 1px solid var(--border);
+  padding-top: 9px;
+}
+
+/* Phones: dialogs stay clear of the status bar and always show their title and close button. */
+.phone .modal-backdrop {
+  padding: calc(env(safe-area-inset-top) + 10px) 8px calc(env(safe-area-inset-bottom) + 10px);
+}
+.phone .modal {
+  max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 20px);
+}
