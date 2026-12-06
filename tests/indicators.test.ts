@@ -243,7 +243,7 @@ describe('volume profile', () => {
 describe('indicator registry', () => {
   it('lists Ichimoku and the volume profile as price overlays with editable defaults', () => {
     expect(INDICATORS).toHaveLength(36);
-    expect(getIndicatorDef('ICHIMOKU')).toMatchObject({ pane: 'main', defaults: [9, 26, 52, 26], paramLabels: ['Conversion', 'Base', 'Span B', 'Displacement'] });
-    expect(getIndicatorDef('VP')).toMatchObject({ pane: 'main', defaults: [24, 70], paramLabels: ['Rows', 'Value area %'] });
+    expect(getIndicatorDef('ICHIMOKU')).toMatchObject({ pane: 'main', defaults: [9, 26, 52, 26], paramLabels: ['전환선', '기준선', '선행스팬 B', '이동'] });
+    expect(getIndicatorDef('VP')).toMatchObject({ pane: 'main', defaults: [24, 70], paramLabels: ['구간 수', '가치 영역 %'] });
   });
 });

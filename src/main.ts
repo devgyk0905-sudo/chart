@@ -26,7 +26,7 @@ async function openLink(storage: KeyValueStorage): Promise<{ view: SharedView | 
     return { view: openSharedView(storage, chart, notes), error: null };
   } catch (error) {
     history.replaceState(null, '', window.location.pathname + window.location.search);
-    const detail = error instanceof ShareError ? error.message : 'The link could not be read.';
+    const detail = error instanceof ShareError ? error.message : '링크를 읽지 못했습니다.';
     return { view: null, error: `Could not open the shared chart. ${detail} Your own chart is shown instead.` };
   }
 }

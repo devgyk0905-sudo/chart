@@ -58,7 +58,7 @@ export class SwitchingLoader implements DataLoader {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         off();
-        reject(new Error('Timed out waiting for chart data'));
+        reject(new Error('차트 데이터를 기다리다 시간이 초과됐습니다'));
       }, timeoutMs);
       const off = this.onLoaded((_c, bars) => {
         clearTimeout(timer);

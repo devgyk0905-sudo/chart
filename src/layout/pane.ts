@@ -73,7 +73,7 @@ export class SecondaryPane implements PaneHandle {
     private config: PaneConfig,
     private readonly deps: SecondaryPaneDeps,
   ) {
-    this.symbolBtn = h('button', { class: 'mc-symbol', title: 'Change symbol', onclick: () => deps.openSymbolSearch(this) });
+    this.symbolBtn = h('button', { class: 'mc-symbol', title: '종목 바꾸기', onclick: () => deps.openSymbolSearch(this) });
     this.tfSelect = h(
       'select',
       { class: 'mc-select', 'aria-label': `Timeframe for chart ${index}`, onchange: () => this.setTimeframe(this.tfSelect.value as TimeframeId) },
@@ -83,13 +83,13 @@ export class SecondaryPane implements PaneHandle {
       'select',
       {
         class: 'mc-select mc-ind',
-        'aria-label': `Add indicator to chart ${index}`,
+        'aria-label': `${index}번 차트에 지표 추가`,
         onchange: () => {
           if (indSelect.value) this.addIndicator(indSelect.value);
           indSelect.value = '';
         },
       },
-      h('option', { value: '' }, '+ Indicator'),
+      h('option', { value: '' }, '+ 지표'),
       ...INDICATORS.map((d) => h('option', { value: d.name }, `${d.name}  ${d.label}`)),
     ) as HTMLSelectElement;
     this.chips = h('div', { class: 'mc-chips' });
@@ -257,7 +257,7 @@ export class SecondaryPane implements PaneHandle {
         ? chart.createIndicator({ name, calcParams, paneId: CANDLE_PANE }, true)
         : chart.createIndicator({ name, calcParams }, false);
     if (!id) {
-      this.deps.toast(`Indicator ${name} is not available`, 'error');
+      this.deps.toast(`${name} 지표를 쓸 수 없습니다`, 'error');
       return null;
     }
     const created = chart.getIndicators({ id })[0];

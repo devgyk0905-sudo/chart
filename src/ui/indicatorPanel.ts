@@ -109,7 +109,7 @@ export function createIndicatorPanel(options: IndicatorPanelOptions) {
     const items = options.list();
     const extra = options.extraActive?.(() => renderActive()) ?? [];
     if (items.length === 0 && extra.length === 0) {
-      activeList.replaceChildren(h('p', { class: 'muted empty' }, 'No indicators yet. Pick one from the list.'));
+      activeList.replaceChildren(h('p', { class: 'muted empty' }, '아직 지표가 없습니다. 목록에서 고르세요.'));
       return;
     }
     activeList.replaceChildren(
@@ -140,8 +140,8 @@ export function createIndicatorPanel(options: IndicatorPanelOptions) {
                 def?.variadic && params.length > 1
                   ? h('button', {
                       class: 'icon-btn tiny',
-                      title: 'Remove line',
-                      'aria-label': 'Remove line',
+                      title: '선 지우기',
+                      'aria-label': '선 지우기',
                       html: ICONS.close,
                       onclick: () => {
                         params = params.filter((_, j) => j !== i);
@@ -165,7 +165,7 @@ export function createIndicatorPanel(options: IndicatorPanelOptions) {
                       renderFields();
                     },
                   },
-                  '+ Line',
+                  '+ 선',
                 ),
             );
           }
@@ -192,7 +192,7 @@ export function createIndicatorPanel(options: IndicatorPanelOptions) {
               },
             }),
           ),
-          params.length > 0 || def?.variadic ? fields : h('p', { class: 'muted small' }, 'No parameters'),
+          params.length > 0 || def?.variadic ? fields : h('p', { class: 'muted small' }, '설정값 없음'),
         );
       }),
       ...extra,

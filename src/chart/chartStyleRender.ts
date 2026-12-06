@@ -53,7 +53,7 @@ function heikinAshiTooltip({ chart, indicator, crosshair }: IndicatorCreateToolt
     value: { text: value === undefined ? 'n/a' : value.toFixed(precision), color },
   });
   return {
-    name: 'Heikin Ashi',
+    name: '하이킨아시',
     calcParamsText: '',
     features: [],
     legends: [legend('O', bar?.open), legend('H', bar?.high), legend('L', bar?.low), legend('C', bar?.close)],
@@ -68,7 +68,7 @@ export function registerChartTypes(): void {
   registered = true;
   registerIndicator<HeikinAshiBar>({
     name: HEIKIN_ASHI_INDICATOR,
-    shortName: 'Heikin Ashi',
+    shortName: '하이킨아시',
     series: 'price',
     // Below the other indicators on the price pane.
     zLevel: -1,

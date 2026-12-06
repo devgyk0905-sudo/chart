@@ -102,7 +102,7 @@ export class BridgeClient {
       if (this.stopped) return;
       if (event?.code === CLOSE_CODES.replaced) {
         this.terminal = true;
-        this.setStatus('replaced', 'Another Kandle tab is connected to the agent.');
+        this.setStatus('replaced', '다른 탭이 에이전트에 연결되어 있습니다.');
         return;
       }
       if (this.terminal) return;

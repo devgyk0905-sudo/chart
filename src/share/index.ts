@@ -58,7 +58,7 @@ export interface EmbedLink extends ShareLink {
   html: string;
 }
 
-export const EMBED_SCRIPTS_NOTE = 'Scripts are never included in embeds, so they were left out.';
+export const EMBED_SCRIPTS_NOTE = '임베드에는 스크립트가 들어가지 않아 뺐습니다.';
 
 /**
  * Builds an embed link and its iframe. Scripts are always left out: an embed has nobody to
@@ -150,21 +150,21 @@ export interface ShareControl {
 }
 
 const INCLUDE_LABELS: Record<keyof ShareInclude, string> = {
-  chart: 'Chart type, scale and view',
-  indicators: 'Indicators',
-  drawings: 'Drawings',
-  scripts: 'Scripts',
-  layout: 'Other charts in the layout',
+  chart: '차트 종류·축·보기',
+  indicators: '지표',
+  drawings: '드로잉',
+  scripts: '스크립트',
+  layout: '다른 칸의 차트',
 };
 
-const EMBED_NO_SCRIPTS = 'Scripts are never included in embeds';
+const EMBED_NO_SCRIPTS = '임베드에는 스크립트가 들어가지 않습니다';
 
 /** The Share button: a popover to pick what the link carries, its length, and Copy, or an iframe to embed the chart. */
 export function createShareControl(options: ShareControlOptions): ShareControl {
   const include: ShareInclude = { ...DEFAULT_INCLUDE };
   let mode: 'link' | 'embed' = 'link';
   const embed: EmbedOptions = { ...DEFAULT_EMBED_OPTIONS };
-  const button = h('button', { class: 'icon-btn', type: 'button', title: 'Share a link to this chart (Alt+K)', 'aria-label': 'Share chart link', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', html: SHARE_ICON });
+  const button = h('button', { class: 'icon-btn', type: 'button', title: '이 차트 링크 공유 (Alt+K)', 'aria-label': '차트 링크 공유', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', html: SHARE_ICON });
 
   const boxes = new Map<keyof ShareInclude, { input: HTMLInputElement; count: HTMLElement; row: HTMLElement }>();
   const rows = (Object.keys(INCLUDE_LABELS) as Array<keyof ShareInclude>).map((key) => {
@@ -178,17 +178,17 @@ export function createShareControl(options: ShareControlOptions): ShareControl {
     return row;
   });
   const modeBtns = (['link', 'embed'] as const).map((m) =>
-    h('button', { class: 'seg-btn', type: 'button', dataset: { mode: m }, 'aria-pressed': 'false', onclick: () => setMode(m) }, m === 'link' ? 'Link' : 'Embed'),
+    h('button', { class: 'seg-btn', type: 'button', dataset: { mode: m }, 'aria-pressed': 'false', onclick: () => setMode(m) }, m === 'link' ? '링크' : '임베드'),
   );
-  const field = h('input', { class: 'sh-url', type: 'text', readonly: true, 'aria-label': 'Link to this chart', spellcheck: 'false' }) as HTMLInputElement;
+  const field = h('input', { class: 'sh-url', type: 'text', readonly: true, 'aria-label': '이 차트 링크', spellcheck: 'false' }) as HTMLInputElement;
   const length = h('span', { class: 'sh-length muted', 'aria-live': 'polite' });
-  const copyBtn = h('button', { class: 'btn btn-primary sh-copy', type: 'button' }, 'Copy link') as HTMLButtonElement;
-  const copyUrlBtn = h('button', { class: 'btn', type: 'button', hidden: true }, 'Copy URL') as HTMLButtonElement;
+  const copyBtn = h('button', { class: 'btn btn-primary sh-copy', type: 'button' }, '링크 복사') as HTMLButtonElement;
+  const copyUrlBtn = h('button', { class: 'btn', type: 'button', hidden: true }, '주소 복사') as HTMLButtonElement;
   const notes = h('div', { class: 'sh-notes' });
 
   const sizeSelect = h(
     'select',
-    { class: 'sh-select', 'aria-label': 'Embed size', onchange: () => {
+    { class: 'sh-select', 'aria-label': '임베드 크기', onchange: () => {
       const size = EMBED_SIZES[Number(sizeSelect.value)] ?? EMBED_SIZES[0];
       embed.width = size.width;
       embed.height = size.height;
@@ -198,22 +198,22 @@ export function createShareControl(options: ShareControlOptions): ShareControl {
   ) as HTMLSelectElement;
   const themeSelect = h(
     'select',
-    { class: 'sh-select', 'aria-label': 'Embed theme', onchange: () => {
+    { class: 'sh-select', 'aria-label': '임베드 테마', onchange: () => {
       embed.theme = themeSelect.value === 'light' || themeSelect.value === 'dark' ? themeSelect.value : null;
       void refresh();
     } },
     h('option', { value: '' }, "Viewer's theme"),
-    h('option', { value: 'light' }, 'Light'),
-    h('option', { value: 'dark' }, 'Dark'),
+    h('option', { value: 'light' }, '밝게'),
+    h('option', { value: 'dark' }, '어둡게'),
   ) as HTMLSelectElement;
-  const code = h('textarea', { class: 'sh-code', readonly: true, rows: 4, 'aria-label': 'HTML to paste into a page', spellcheck: 'false' }) as HTMLTextAreaElement;
+  const code = h('textarea', { class: 'sh-code', readonly: true, rows: 4, 'aria-label': '페이지에 붙여 넣을 HTML', spellcheck: 'false' }) as HTMLTextAreaElement;
   const embedBox = h('div', { class: 'sh-embed', hidden: true }, h('div', { class: 'sh-embed-row' }, sizeSelect, themeSelect), code);
   const privacy = h('p', { class: 'sh-privacy muted' });
 
   const popover = h(
     'div',
-    { class: 'popover sh-menu', hidden: true, role: 'dialog', 'aria-label': 'Share a link to this chart' },
-    h('div', { class: 'sh-head' }, h('div', { class: 'popover-title' }, 'Share this chart'), h('div', { class: 'seg sh-modes', role: 'group', 'aria-label': 'Share as' }, ...modeBtns)),
+    { class: 'popover sh-menu', hidden: true, role: 'dialog', 'aria-label': '이 차트 링크 공유' },
+    h('div', { class: 'sh-head' }, h('div', { class: 'popover-title' }, '이 차트 공유'), h('div', { class: 'seg sh-modes', role: 'group', 'aria-label': '공유 방식' }, ...modeBtns)),
     h('div', { class: 'sh-options' }, ...rows),
     embedBox,
     field,
@@ -250,7 +250,7 @@ export function createShareControl(options: ShareControlOptions): ShareControl {
     privacy.textContent =
       mode === 'embed'
         ? `The embed shows the chart with a link to open it in ${APP.name}. Scripts are never included, and it saves nothing in the viewer's browser.`
-        : 'The chart is stored after the # in the link, which browsers do not send to any server. Exchange, symbol and timeframe are always included.';
+        : '차트 내용은 링크의 # 뒤에 담기며, 브라우저는 이 부분을 서버로 보내지 않습니다. 거래소·종목·기간은 항상 포함됩니다.';
     void refresh();
   }
 
@@ -272,7 +272,7 @@ export function createShareControl(options: ShareControlOptions): ShareControl {
       const noScripts = key === 'scripts' && mode === 'embed';
       box.input.disabled = empty || noScripts;
       if (empty || noScripts) box.input.checked = false;
-      box.row.title = empty ? 'Only one chart is showing' : noScripts ? EMBED_NO_SCRIPTS : '';
+      box.row.title = empty ? '차트가 하나만 보이고 있습니다' : noScripts ? EMBED_NO_SCRIPTS : '';
     }
     try {
       const embedded = mode === 'embed' ? await makeEmbedLink(snap, { ...include, scripts: false }, embed) : null;
@@ -302,18 +302,18 @@ export function createShareControl(options: ShareControlOptions): ShareControl {
     const ok = await copyText(text, from);
     clearTimeout(copiedTimer);
     copyBtn.textContent = copyLabel();
-    copyUrlBtn.textContent = 'Copy URL';
-    button.textContent = ok ? 'Copied' : 'Copy failed';
+    copyUrlBtn.textContent = '주소 복사';
+    button.textContent = ok ? '복사했습니다' : '복사하지 못했습니다';
     copiedTimer = setTimeout(() => (button.textContent = label), 1600);
-    if (!ok) options.toast('Could not copy. Select the text and copy it by hand.', 'error');
+    if (!ok) options.toast('복사하지 못했습니다. 글을 선택해 직접 복사하세요.', 'error');
   };
   copyBtn.addEventListener('click', () => {
     if (!link) return;
     if (mode === 'embed') void copy(copyBtn, 'Copy code', code.value, code);
-    else void copy(copyBtn, 'Copy link', link.url, field);
+    else void copy(copyBtn, '링크 복사', link.url, field);
   });
   copyUrlBtn.addEventListener('click', () => {
-    if (link) void copy(copyUrlBtn, 'Copy URL', link.url, field);
+    if (link) void copy(copyUrlBtn, '주소 복사', link.url, field);
   });
   field.addEventListener('focus', () => field.select());
   code.addEventListener('focus', () => code.select());
@@ -382,16 +382,16 @@ export function createSharedBanner(options: SharedBannerOptions): HTMLElement {
   const { view } = options;
   const chart = view.chart;
   const tf = getTimeframe(chart.timeframe)?.label ?? chart.timeframe;
-  const title = h('span', { class: 'sb-title' }, h('strong', {}, 'Shared chart'), h('span', { class: 'muted' }, `${chart.symbol} ${tf} on ${getSource(chart.source).name}`));
-  const keepBtn = h('button', { class: 'btn btn-primary', type: 'button', title: 'Save this chart as yours. Your own drawings and scripts stay; chart settings and indicators are replaced.' }, 'Keep it');
-  const backBtn = h('button', { class: 'btn', type: 'button', title: 'Close the shared chart and open your own, unchanged' }, 'Back to my chart');
+  const title = h('span', { class: 'sb-title' }, h('strong', {}, '공유받은 차트'), h('span', { class: 'muted' }, `${chart.symbol} ${tf} on ${getSource(chart.source).name}`));
+  const keepBtn = h('button', { class: 'btn btn-primary', type: 'button', title: '이 차트를 내 것으로 저장합니다. 내 드로잉과 스크립트는 남고, 차트 설정과 지표는 바뀝니다.' }, '내 차트로 저장');
+  const backBtn = h('button', { class: 'btn', type: 'button', title: '공유받은 차트를 닫고 내 차트를 그대로 엽니다' }, '내 차트로 돌아가기');
   const main = h('div', { class: 'sb-row' }, h('span', { class: 'sb-icon', html: SHARE_ICON }), title, h('span', { class: 'sb-actions' }, keepBtn, backBtn));
-  const banner = h('div', { class: 'shared-banner', role: 'region', 'aria-label': 'Shared chart' }, main);
+  const banner = h('div', { class: 'shared-banner', role: 'region', 'aria-label': '공유받은 차트' }, main);
 
   const pending = view.pendingScripts();
   if (pending.length > 0) {
-    const showBtn = h('button', { class: 'btn', type: 'button' }, 'Show code');
-    const runBtn = h('button', { class: 'btn', type: 'button' }, pending.length === 1 ? 'Run script' : 'Run scripts');
+    const showBtn = h('button', { class: 'btn', type: 'button' }, '코드 보기');
+    const runBtn = h('button', { class: 'btn', type: 'button' }, pending.length === 1 ? '스크립트 실행' : '스크립트 실행');
     const row = h(
       'div',
       { class: 'sb-row sb-scripts' },
@@ -426,7 +426,7 @@ export function createSharedBanner(options: SharedBannerOptions): HTMLElement {
     clearHash();
     // The chart is the user's own now, so keyed sources load as they always do.
     keyGate().releaseAll();
-    if (!result.saved) options.toast('Could not save to browser storage', 'error');
+    if (!result.saved) options.toast('브라우저에 저장하지 못했습니다', 'error');
     if (result.skippedScripts > 0) options.toast(`${plural(result.skippedScripts, 'script')} from the link did not run, so ${result.skippedScripts === 1 ? 'it was' : 'they were'} not saved`);
     if (result.reload) {
       // Own drawings or scripts that were hidden come back with the saved chart.
@@ -434,7 +434,7 @@ export function createSharedBanner(options: SharedBannerOptions): HTMLElement {
       return;
     }
     banner.remove();
-    options.toast('Saved as your chart');
+    options.toast('내 차트로 저장했습니다');
   });
   backBtn.addEventListener('click', () => {
     view.discard();

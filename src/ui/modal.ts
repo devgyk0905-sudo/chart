@@ -19,7 +19,7 @@ export function createModal(title: string, options: { className?: string; onClos
   const dialog = h(
     'div',
     { class: `modal ${options.className ?? ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
-    h('div', { class: 'modal-head' }, h('h2', {}, title), h('button', { class: 'icon-btn', title: 'Close (Esc)', 'aria-label': 'Close', html: ICONS.close, onclick: () => modal.close() })),
+    h('div', { class: 'modal-head' }, h('h2', {}, title), h('button', { class: 'icon-btn', title: '닫기 (Esc)', 'aria-label': '닫기', html: ICONS.close, onclick: () => modal.close() })),
     body,
   );
   const root = h('div', { class: 'modal-backdrop', hidden: true }, dialog);
@@ -67,7 +67,7 @@ export function promptText(title: string, initial = ''): Promise<string | null> 
       resolve(value);
     };
     const modal = createModal(title, { className: 'modal-small', onClose: () => finish(null) });
-    const input = h('textarea', { class: 'text-input', rows: 3, maxlength: 280, placeholder: 'Type a note' }) as HTMLTextAreaElement;
+    const input = h('textarea', { class: 'text-input', rows: 3, maxlength: 280, placeholder: '메모 입력' }) as HTMLTextAreaElement;
     input.value = initial;
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey) {
@@ -80,8 +80,8 @@ export function promptText(title: string, initial = ''): Promise<string | null> 
       h(
         'div',
         { class: 'modal-actions' },
-        h('button', { class: 'btn', onclick: () => finish(null) }, 'Cancel'),
-        h('button', { class: 'btn btn-primary', onclick: () => finish(input.value.trim()) }, 'Save'),
+        h('button', { class: 'btn', onclick: () => finish(null) }, '취소'),
+        h('button', { class: 'btn btn-primary', onclick: () => finish(input.value.trim()) }, '저장'),
       ),
     );
     modal.open();

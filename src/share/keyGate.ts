@@ -74,7 +74,7 @@ export function createKeyCover(gate: KeyGate = keyGate()): KeyCover {
     }
     el.replaceChildren(
       h('p', {}, `This shared chart uses your ${source.name} key. Nothing is sent to ${source.name} until you load it.`),
-      h('button', { class: 'btn btn-primary', type: 'button', onclick: () => gate.release(source.id) }, 'Load it'),
+      h('button', { class: 'btn btn-primary', type: 'button', onclick: () => gate.release(source.id) }, '불러오기'),
     );
   };
   const off = gate.onRelease((id) => {

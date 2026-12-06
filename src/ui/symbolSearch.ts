@@ -22,7 +22,7 @@ export interface SymbolSearchOptions {
 const REMOTE_DEBOUNCE_MS = 450;
 
 export function createSymbolSearch(options: SymbolSearchOptions) {
-  const modal = createModal(options.title ?? 'Symbol search', { className: 'modal-search' });
+  const modal = createModal(options.title ?? '종목 검색', { className: 'modal-search' });
   let sourceId = options.currentSource();
   let symbols: SymbolMeta[] = [];
   let results: SymbolMeta[] = [];
@@ -33,10 +33,10 @@ export function createSymbolSearch(options: SymbolSearchOptions) {
   const input = h('input', {
     class: 'search-input',
     type: 'text',
-    placeholder: 'Search, e.g. BTC, ETHUSDT, AAPL, EUR/USD',
+    placeholder: '검색 (예: BTC, ETHUSDT, AAPL, 005930)',
     autocomplete: 'off',
     spellcheck: 'false',
-    'aria-label': 'Symbol',
+    'aria-label': '종목',
   }) as HTMLInputElement;
   const tabs = h('div', { class: 'seg', role: 'tablist' });
   const list = h('div', { class: 'result-list', role: 'listbox' });
@@ -47,10 +47,10 @@ export function createSymbolSearch(options: SymbolSearchOptions) {
     h(
       'div',
       { class: 'search-sources' },
-      h('span', { class: 'muted' }, 'Source'),
+      h('span', { class: 'muted' }, '거래소'),
       tabs,
-      h('button', { class: 'btn small btn-ghost', type: 'button', onclick: () => openDataSources(sourceId) }, 'Data sources'),
-      h('button', { class: 'btn small btn-ghost', type: 'button', title: 'Load your own OHLCV data from a CSV file', onclick: () => (modal.close(), openCsvImport()) }, 'Import CSV'),
+      h('button', { class: 'btn small btn-ghost', type: 'button', onclick: () => openDataSources(sourceId) }, '데이터 소스'),
+      h('button', { class: 'btn small btn-ghost', type: 'button', title: 'CSV 파일로 내 OHLCV 데이터 불러오기', onclick: () => (modal.close(), openCsvImport()) }, 'CSV 가져오기'),
     ),
     list,
     status,
@@ -66,7 +66,7 @@ export function createSymbolSearch(options: SymbolSearchOptions) {
           {
             class: `seg-btn${s.id === sourceId ? ' active' : ''}`,
             role: 'tab',
-            title: `${s.name}: ${sourceMarkets(s).join(', ')}${s.auth ? (hasKey(s) ? ' (key saved)' : ' (needs your free key)') : ''}`,
+            title: `${s.name}: ${sourceMarkets(s).join(', ')}${s.auth ? (hasKey(s) ? ' (키 저장됨)' : ' (무료 키 필요)') : ''}`,
             'aria-selected': String(s.id === sourceId),
             onclick: () => {
               sourceId = s.id;
@@ -125,14 +125,14 @@ export function createSymbolSearch(options: SymbolSearchOptions) {
 
   const renderLocal = () => {
     showResults(searchSymbols(symbols, input.value));
-    if (symbols.length > 0) status.textContent = results.length === 0 ? 'No matching symbols' : '';
+    if (symbols.length > 0) status.textContent = results.length === 0 ? '맞는 종목이 없습니다' : '';
     else if (sourceId === CSV_SOURCE_ID) {
       status.replaceChildren(
         h(
           'span',
           { class: 'search-need-key' },
-          'No imported data yet.',
-          h('button', { class: 'btn small btn-primary', type: 'button', onclick: () => (modal.close(), openCsvImport()) }, 'Import CSV'),
+          '가져온 데이터가 아직 없습니다.',
+          h('button', { class: 'btn small btn-primary', type: 'button', onclick: () => (modal.close(), openCsvImport()) }, 'CSV 가져오기'),
         ),
       );
     }
@@ -144,7 +144,7 @@ export function createSymbolSearch(options: SymbolSearchOptions) {
         'span',
         { class: 'search-need-key' },
         `${s.name} needs your own free API key.`,
-        h('button', { class: 'btn small btn-primary', type: 'button', onclick: () => openDataSources(s.id) }, 'Add key'),
+        h('button', { class: 'btn small btn-primary', type: 'button', onclick: () => openDataSources(s.id) }, '키 추가'),
       ),
     );
   };
@@ -170,13 +170,13 @@ export function createSymbolSearch(options: SymbolSearchOptions) {
     if (remoteTimer) clearTimeout(remoteTimer);
     const seq = ++remoteSeq;
     const query = input.value;
-    status.textContent = 'Searching...';
+    status.textContent = '검색 중...';
     remoteTimer = setTimeout(async () => {
       try {
         const found = await s.search!(query);
         if (seq !== remoteSeq || s.id !== sourceId) return;
         showResults(found);
-        status.textContent = found.length === 0 ? 'No matching symbols' : '';
+        status.textContent = found.length === 0 ? '맞는 종목이 없습니다' : '';
       } catch (error) {
         if (seq !== remoteSeq || s.id !== sourceId) return;
         showResults([]);
@@ -211,7 +211,7 @@ export function createSymbolSearch(options: SymbolSearchOptions) {
       render();
     } catch (error) {
       if (sourceId !== s.id) return;
-      status.textContent = `Could not load symbols: ${errorMessage(error)}`;
+      status.textContent = `종목 목록을 불러오지 못했습니다: ${errorMessage(error)}`;
     }
   };
 

@@ -112,24 +112,24 @@ export function createScriptPanel(opts: ScriptPanelOptions): ScriptPanel {
 
   // ------------------------------------------------------------------ DOM
 
-  const targetSelect = h('select', { class: 'sp-select', 'aria-label': 'Script to edit', title: 'Script to edit' }) as HTMLSelectElement;
-  const examples = h('select', { class: 'sp-select', 'aria-label': 'Examples', title: 'Load an example script' }) as HTMLSelectElement;
+  const targetSelect = h('select', { class: 'sp-select', 'aria-label': '편집할 스크립트', title: '편집할 스크립트' }) as HTMLSelectElement;
+  const examples = h('select', { class: 'sp-select', 'aria-label': '예제', title: '예제 스크립트 불러오기' }) as HTMLSelectElement;
   const exampleGroup = (label: string, strategies: boolean) =>
     h(
       'optgroup',
       { label },
       ...EXAMPLES.flatMap((ex, i) => (/^strategy\(/m.test(ex.source) === strategies ? [h('option', { value: String(i) }, ex.name)] : [])),
     );
-  examples.append(h('option', { value: '' }, '예제'), exampleGroup('Indicators', false), exampleGroup('Strategies', true));
+  examples.append(h('option', { value: '' }, '예제'), exampleGroup('지표', false), exampleGroup('전략', true));
   const status = h('span', { class: 'sp-status muted', 'aria-live': 'polite' });
-  const runBtn = h('button', { class: 'btn btn-primary sp-run', title: 'Add to chart (Ctrl+Enter or Cmd+Enter)' }) as HTMLButtonElement;
+  const runBtn = h('button', { class: 'btn btn-primary sp-run', title: '차트에 추가 (Ctrl+Enter)' }) as HTMLButtonElement;
   const newBtn = h('button', { class: 'btn sp-new', title: '새 스크립트 시작' }, '새 스크립트');
-  const closeBtn = h('button', { class: 'icon-btn', title: 'Close editor (Alt+S)', 'aria-label': 'Close editor', html: ICONS.close });
+  const closeBtn = h('button', { class: 'icon-btn', title: '편집기 닫기 (Alt+S)', 'aria-label': '편집기 닫기', html: ICONS.close });
   const message = h('div', { class: 'sp-message', role: 'status' });
   const editorHost = h('div', { class: 'sp-editor' });
-  const resize = h('div', { class: 'sp-resize', title: 'Drag to resize', role: 'separator', 'aria-orientation': 'horizontal' });
-  const editorTab = h('button', { class: 'sp-tab', type: 'button', role: 'tab' }, 'Editor');
-  const strategyTab = h('button', { class: 'sp-tab', type: 'button', role: 'tab' }, 'Strategy');
+  const resize = h('div', { class: 'sp-resize', title: '끌어서 크기 조절', role: 'separator', 'aria-orientation': 'horizontal' });
+  const editorTab = h('button', { class: 'sp-tab', type: 'button', role: 'tab' }, '편집기');
+  const strategyTab = h('button', { class: 'sp-tab', type: 'button', role: 'tab' }, '전략');
   const strategy = createStrategyView({ manager, onShowTime: opts.onShowTime });
   const editorTools = h('div', { class: 'sp-tools' }, targetSelect, examples, newBtn, h('span', { class: 'spacer' }), status, runBtn);
   const strategyTools = h('div', { class: 'sp-tools' }, strategy.tools);
@@ -138,7 +138,7 @@ export function createScriptPanel(opts: ScriptPanelOptions): ScriptPanel {
 
   const root = h(
     'section',
-    { class: 'script-panel', hidden: true, 'aria-label': 'Script editor and strategy results' },
+    { class: 'script-panel', hidden: true, 'aria-label': '스크립트 편집기와 전략 결과' },
     resize,
     h('header', { class: 'sp-head' }, h('div', { class: 'sp-tabs', role: 'tablist' }, editorTab, strategyTab), editorTools, strategyTools, closeBtn),
     editorPane,
@@ -171,10 +171,10 @@ export function createScriptPanel(opts: ScriptPanelOptions): ScriptPanel {
     const scripts = manager.list();
     if (target !== NEW_TARGET && !scripts.some((s) => s.id === target)) target = NEW_TARGET;
     targetSelect.replaceChildren(
-      h('option', { value: NEW_TARGET, selected: target === NEW_TARGET }, 'New script'),
+      h('option', { value: NEW_TARGET, selected: target === NEW_TARGET }, '새 스크립트'),
       ...scripts.map((s) => h('option', { value: s.id, selected: s.id === target }, `${s.shortTitle}${s.overlay ? '' : ' (pane)'}`)),
     );
-    runBtn.textContent = target === NEW_TARGET ? 'Add to chart' : 'Update on chart';
+    runBtn.textContent = target === NEW_TARGET ? '차트에 추가' : '차트에 반영';
   };
 
   // ------------------------------------------------------------------ editor
@@ -232,7 +232,7 @@ export function createScriptPanel(opts: ScriptPanelOptions): ScriptPanel {
     if (!res.ok) {
       const detail = res.detail;
       view.dispatch(setDiagnostics(view.state, detail ? [toDiagnostic(view.state.doc, detail)] : []));
-      setMessage(res.error ?? 'The script could not run', 'error');
+      setMessage(res.error ?? '스크립트를 실행하지 못했습니다', 'error');
       if (detail) {
         const pos = Math.min(detail.from, view.state.doc.length);
         view.dispatch({ selection: { anchor: pos }, scrollIntoView: true });
@@ -251,12 +251,12 @@ export function createScriptPanel(opts: ScriptPanelOptions): ScriptPanel {
       const s = report.summary;
       const trades = `${s.totalClosedTrades} closed trade${s.totalClosedTrades === 1 ? '' : 's'}`;
       const id = target;
-      setMessage(`${info?.title ?? 'Strategy'} is on the chart: ${trades}, net profit ${formatMoney(s.netProfit)} (${formatMoney(s.netProfitPercent)}%).`, 'ok', {
-        label: 'Show results',
+      setMessage(`${info?.title ?? '전략'} is on the chart: ${trades}, net profit ${formatMoney(s.netProfit)} (${formatMoney(s.netProfitPercent)}%).`, 'ok', {
+        label: '결과 보기',
         run: () => panel.showStrategy(id),
       });
     } else {
-      setMessage(`${info?.title ?? 'Script'} is on the chart.`, 'ok');
+      setMessage(`${info?.title ?? '스크립트'} is on the chart.`, 'ok');
     }
     status.textContent = `${ms.toFixed(1)} ms`;
     return res;

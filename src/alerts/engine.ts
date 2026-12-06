@@ -142,20 +142,20 @@ export function touches(level: number, high: number, low: number): boolean {
 }
 
 export const CONDITION_LABELS: Record<AlertCondition, string> = {
-  crosses: 'crosses',
-  crosses_up: 'crosses up',
-  crosses_down: 'crosses down',
-  touches: 'touches',
+  crosses: '교차',
+  crosses_up: '상향 돌파',
+  crosses_down: '하향 돌파',
+  touches: '닿음',
 };
 
 const DRAWING_LABELS: Record<string, string> = {
-  horizontalStraightLine: 'horizontal line',
-  horizontalRayLine: 'horizontal ray',
-  horizontalSegment: 'horizontal segment',
+  horizontalStraightLine: '수평선',
+  horizontalRayLine: '수평 반직선',
+  horizontalSegment: '수평 선분',
   priceLine: 'price label',
   segment: 'trend line',
   rayLine: 'ray',
-  straightLine: 'extended line',
+  straightLine: '연장선',
 };
 
 export function drawingLabel(name: string): string {
@@ -168,17 +168,17 @@ export function describeAlert(alert: Alert, precision = 2): string {
   const cond = CONDITION_LABELS[alert.condition];
   switch (alert.kind) {
     case 'price':
-      return `${alert.symbol} price ${cond} ${fmt(alert.level)}`;
+      return `${alert.symbol} 가격 ${fmt(alert.level)} ${cond}`;
     case 'drawing': {
       const g = alert.drawing;
-      const label = g ? drawingLabel(g.name) : 'line';
-      const at = g && HORIZONTAL.has(g.name) ? ` at ${fmt(g.points[0]?.value)}` : '';
-      return `${alert.symbol} price ${cond} ${label}${at}`;
+      const label = g ? drawingLabel(g.name) : '선';
+      const at = g && HORIZONTAL.has(g.name) ? ` ${fmt(g.points[0]?.value)}` : '';
+      return `${alert.symbol} 가격 ${label}${at} ${cond}`;
     }
     case 'indicator': {
       const ind = alert.indicator;
       const params = ind?.params?.length ? `(${ind.params.join(', ')})` : '';
-      return `${alert.symbol} ${ind?.name ?? 'indicator'}${params} ${ind?.line ?? ''} ${cond} ${fmt(alert.level)}`.replace(/\s+/g, ' ');
+      return `${alert.symbol} ${ind?.name ?? '지표'}${params} ${ind?.line ?? ''} ${fmt(alert.level)} ${cond}`.replace(/\s+/g, ' ');
     }
   }
 }
@@ -313,7 +313,7 @@ export class AlertEngine {
   /** Adds an alert. `seed` is the current value and level so the first update can already cross. */
   add(input: NewAlert, seed?: { value: number; level: number }): Alert {
     const alert = sanitizeAlert({ ...input, id: newId(this.now()), active: true, createdAt: this.now(), triggerCount: 0 });
-    if (!alert) throw new Error('Invalid alert');
+    if (!alert) throw new Error('잘못된 알림');
     this.alerts.push(alert);
     if (seed && Number.isFinite(seed.value) && Number.isFinite(seed.level)) this.last.set(alert.id, seed);
     this.save();

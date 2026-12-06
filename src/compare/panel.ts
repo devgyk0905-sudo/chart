@@ -32,18 +32,18 @@ export interface ComparePanel {
 const pct = (v: number | null) => (v === null ? '' : `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`);
 
 export function createComparePanel(deps: ComparePanelDeps): ComparePanel {
-  const modal = createModal('Compare symbols', { className: 'modal-small modal-compare' });
+  const modal = createModal('종목 비교', { className: 'modal-small modal-compare' });
   const list = h('div', { class: 'cmp-list' });
   // Close first: the search dialog was created earlier, so it would open underneath this one.
-  const addBtn = h('button', { class: 'btn btn-primary', type: 'button', onclick: () => (modal.close(), deps.search()) }, 'Add symbol');
+  const addBtn = h('button', { class: 'btn btn-primary', type: 'button', onclick: () => (modal.close(), deps.search()) }, '종목 추가');
   const note = h('p', { class: 'cmp-note muted' });
   modal.body.append(list, h('div', { class: 'cmp-actions' }, addBtn), note);
 
   const button = h(
     'button',
-    { class: 'tb-btn', title: 'Compare other symbols on this chart', onclick: () => panel.open() },
+    { class: 'tb-btn', title: '이 차트에 다른 종목 겹쳐 비교', onclick: () => panel.open() },
     h('span', { class: 'tb-icon', html: COMPARE_ICON }),
-    h('span', { class: 'tb-label' }, 'Compare'),
+    h('span', { class: 'tb-label' }, '비교'),
   );
 
   const render = () => {
@@ -58,7 +58,7 @@ export function createComparePanel(deps: ComparePanelDeps): ComparePanel {
           h('span', { class: 'cmp-name' }, h('span', { class: 'cmp-symbol' }, r.symbol), h('span', { class: 'muted' }, getSource(r.source).name)),
           h(
             'span',
-            { class: `cmp-change ${r.error ? 'muted' : (r.changePercent ?? 0) >= 0 ? 'up' : 'down'}`, title: 'Change since the left edge of the chart' },
+            { class: `cmp-change ${r.error ? 'muted' : (r.changePercent ?? 0) >= 0 ? 'up' : 'down'}`, title: '차트 왼쪽 끝 대비 변동' },
             r.error ? 'could not load' : r.loading ? 'loading' : pct(r.changePercent),
           ),
           h('button', {
@@ -79,7 +79,7 @@ export function createComparePanel(deps: ComparePanelDeps): ComparePanel {
     addBtn.disabled = full;
     note.textContent = full
       ? `You can compare up to ${MAX_COMPARE} symbols. Remove one to add another.`
-      : 'Each line starts at the price of this chart at the left edge. On the percent scale every line shows its own change from there.';
+      : '각 선은 차트 왼쪽 끝에서 이 차트 가격과 같은 곳에서 시작합니다. 퍼센트 축에서는 각 선이 거기서부터의 변동률을 보여 줍니다.';
   };
 
   const panel: ComparePanel = {

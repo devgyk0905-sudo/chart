@@ -150,14 +150,14 @@ export function createTopbarFit(options: TopbarFitOptions): TopbarFit {
   const more = h('button', {
     class: 'icon-btn tb-more',
     type: 'button',
-    title: 'More tools',
-    'aria-label': 'More tools',
+    title: '도구 더 보기',
+    'aria-label': '도구 더 보기',
     'aria-haspopup': 'menu',
     'aria-expanded': 'false',
     hidden: true,
     html: MORE_ICON,
   });
-  const menu = h('div', { class: 'popover tb-menu', role: 'menu', 'aria-label': 'More tools', hidden: true });
+  const menu = h('div', { class: 'popover tb-menu', role: 'menu', 'aria-label': '도구 더 보기', hidden: true });
   const endItems: MenuEndItem[] = [];
   document.body.append(menu);
 

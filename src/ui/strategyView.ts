@@ -67,19 +67,19 @@ export function createStrategyView(opts: StrategyViewOptions): StrategyView {
   let pending: ReturnType<typeof setTimeout> | null = null;
   let lastReport: StrategyReport | null = null;
 
-  const picker = h('select', { class: 'sp-select', 'aria-label': 'Strategy', title: 'Strategy to show' }) as HTMLSelectElement;
-  const overviewBtn = h('button', { class: 'st-seg active', type: 'button', 'aria-pressed': 'true' }, 'Overview');
-  const tradesBtn = h('button', { class: 'st-seg', type: 'button', 'aria-pressed': 'false' }, 'List of trades');
-  const tools = h('div', { class: 'st-tools' }, picker, h('div', { class: 'st-segs', role: 'group', 'aria-label': 'Results view' }, overviewBtn, tradesBtn));
+  const picker = h('select', { class: 'sp-select', 'aria-label': '전략', title: '볼 전략' }) as HTMLSelectElement;
+  const overviewBtn = h('button', { class: 'st-seg active', type: 'button', 'aria-pressed': 'true' }, '개요');
+  const tradesBtn = h('button', { class: 'st-seg', type: 'button', 'aria-pressed': 'false' }, '거래 목록');
+  const tools = h('div', { class: 'st-tools' }, picker, h('div', { class: 'st-segs', role: 'group', 'aria-label': '결과 보기' }, overviewBtn, tradesBtn));
 
   const kpis = h('div', { class: 'st-kpis' });
-  const canvas = h('canvas', { class: 'st-canvas', 'aria-label': 'Equity curve' }) as HTMLCanvasElement;
+  const canvas = h('canvas', { class: 'st-canvas', 'aria-label': '자산 곡선' }) as HTMLCanvasElement;
   const readout = h('div', { class: 'st-readout' });
   const legend = h(
     'div',
     { class: 'st-legend' },
-    h('span', { class: 'st-key st-key-equity' }, 'Equity'),
-    h('span', { class: 'st-key st-key-hold' }, 'Buy & hold'),
+    h('span', { class: 'st-key st-key-equity' }, '자산'),
+    h('span', { class: 'st-key st-key-hold' }, '매수 후 보유'),
     readout,
   );
   const chartBox = h('div', { class: 'st-chart' }, legend, canvas);
@@ -96,7 +96,7 @@ export function createStrategyView(opts: StrategyViewOptions): StrategyView {
       h(
         'tr',
         {},
-        ...['#', 'Type', 'Signal', 'Entry time', 'Entry price', 'Exit time', 'Exit price', 'Qty', 'Profit', 'Profit %', 'Cum. profit', 'Run-up', 'Drawdown'].map((t, i) =>
+        ...['#', '종류', '시그널', '진입 시간', '진입가', '청산 시간', '청산가', '수량', '손익', '손익 %', '누적 손익', '최대 상승', '낙폭'].map((t, i) =>
           h('th', { class: i >= 4 && t !== 'Exit time' ? 'num' : '' }, t),
         ),
       ),
@@ -107,7 +107,7 @@ export function createStrategyView(opts: StrategyViewOptions): StrategyView {
   const empty = h(
     'div',
     { class: 'st-empty muted' },
-    'No strategy on the chart yet. Pick one of the strategy examples in the Editor tab and press Ctrl+Enter (Cmd+Enter on a Mac), or write a script that calls strategy().',
+    '차트에 아직 전략이 없습니다. 편집기 탭에서 전략 예제를 고르고 Ctrl+Enter를 누르거나, strategy()를 쓰는 스크립트를 작성하세요.',
   );
   const root = h('div', { class: 'st-view' }, empty, overview, trades);
 
@@ -225,14 +225,14 @@ function kpi(label: string, value: string, sub: string, valueTone = '', subTone 
 function renderKpis(el: HTMLElement, r: StrategyReport): void {
   const s = r.summary;
   el.replaceChildren(
-    kpi('Net profit', formatMoney(s.netProfit), pct(s.netProfitPercent), tone(s.netProfit)),
-    kpi('Closed trades', String(s.totalClosedTrades), s.openTrades ? `${s.openTrades} open` : 'none open'),
-    kpi('Percent profitable', s.percentProfitable === null ? dash : `${fmt(s.percentProfitable)}%`, `${s.winningTrades} won, ${s.losingTrades} lost`),
-    kpi('Profit factor', s.profitFactor === null ? dash : fmt(s.profitFactor, 3), 'gross profit / loss', s.profitFactor === null ? '' : s.profitFactor >= 1 ? 'st-up' : 'st-down', ''),
-    kpi('Max drawdown', s.maxDrawdown ? `−${fmt(s.maxDrawdown)}` : fmt(0), s.maxDrawdown ? `−${fmt(s.maxDrawdownPercent)}%` : '0.00%', s.maxDrawdown ? 'st-down' : ''),
-    kpi('Avg trade', formatMoney(s.avgTrade), s.avgTradePercent === null ? dash : pct(s.avgTradePercent), tone(s.avgTrade)),
-    kpi('Sharpe ratio', s.sharpe === null ? dash : fmt(s.sharpe, 3), 'daily, annualized'),
-    kpi('Buy & hold', formatMoney(s.buyAndHold), pct(s.buyAndHoldPercent), tone(s.buyAndHold)),
+    kpi('순이익', formatMoney(s.netProfit), pct(s.netProfitPercent), tone(s.netProfit)),
+    kpi('청산 거래', String(s.totalClosedTrades), s.openTrades ? `${s.openTrades} open` : 'none open'),
+    kpi('승률', s.percentProfitable === null ? dash : `${fmt(s.percentProfitable)}%`, `${s.winningTrades} won, ${s.losingTrades} lost`),
+    kpi('수익 팩터', s.profitFactor === null ? dash : fmt(s.profitFactor, 3), 'gross profit / loss', s.profitFactor === null ? '' : s.profitFactor >= 1 ? 'st-up' : 'st-down', ''),
+    kpi('최대 낙폭', s.maxDrawdown ? `−${fmt(s.maxDrawdown)}` : fmt(0), s.maxDrawdown ? `−${fmt(s.maxDrawdownPercent)}%` : '0.00%', s.maxDrawdown ? 'st-down' : ''),
+    kpi('평균 거래', formatMoney(s.avgTrade), s.avgTradePercent === null ? dash : pct(s.avgTradePercent), tone(s.avgTrade)),
+    kpi('샤프 지수', s.sharpe === null ? dash : fmt(s.sharpe, 3), 'daily, annualized'),
+    kpi('매수 후 보유', formatMoney(s.buyAndHold), pct(s.buyAndHoldPercent), tone(s.buyAndHold)),
   );
 }
 
@@ -250,19 +250,19 @@ function renderStats(el: HTMLElement, r: StrategyReport): void {
           ? `${c.commissionValue} per contract`
           : `${c.commissionValue} per order`;
   const rows: Array<[string, string, string?]> = [
-    ['Initial capital', fmt(s.initialCapital)],
-    ['Equity', fmt(s.finalEquity)],
-    ['Open P&L', formatMoney(s.openProfit), tone(s.openProfit)],
-    ['Gross profit', fmt(s.grossProfit), s.grossProfit ? 'st-up' : ''],
-    ['Gross loss', s.grossLoss ? `−${fmt(s.grossLoss)}` : fmt(0), s.grossLoss ? 'st-down' : ''],
-    ['Avg winning trade', formatMoney(s.avgWin), tone(s.avgWin)],
-    ['Avg losing trade', formatMoney(s.avgLoss), tone(s.avgLoss)],
-    ['Ratio avg win / avg loss', s.ratioAvgWinLoss === null ? dash : fmt(s.ratioAvgWinLoss, 3)],
-    ['Largest winning trade', formatMoney(s.largestWin), tone(s.largestWin)],
-    ['Largest losing trade', formatMoney(s.largestLoss), tone(s.largestLoss)],
-    ['Commission paid', fmt(s.commissionPaid)],
-    ['Order size', qty],
-    ['Commission, slippage', `${commission}, ${c.slippage} ticks`],
+    ['초기 자본', fmt(s.initialCapital)],
+    ['자산', fmt(s.finalEquity)],
+    ['미실현 손익', formatMoney(s.openProfit), tone(s.openProfit)],
+    ['총이익', fmt(s.grossProfit), s.grossProfit ? 'st-up' : ''],
+    ['총손실', s.grossLoss ? `−${fmt(s.grossLoss)}` : fmt(0), s.grossLoss ? 'st-down' : ''],
+    ['평균 수익 거래', formatMoney(s.avgWin), tone(s.avgWin)],
+    ['평균 손실 거래', formatMoney(s.avgLoss), tone(s.avgLoss)],
+    ['평균 수익/평균 손실', s.ratioAvgWinLoss === null ? dash : fmt(s.ratioAvgWinLoss, 3)],
+    ['최대 수익 거래', formatMoney(s.largestWin), tone(s.largestWin)],
+    ['최대 손실 거래', formatMoney(s.largestLoss), tone(s.largestLoss)],
+    ['낸 수수료', fmt(s.commissionPaid)],
+    ['주문 크기', qty],
+    ['수수료, 슬리피지', `${commission}, ${c.slippage} ticks`],
     ...riskRows(r),
   ];
   el.replaceChildren(h('tbody', {}, ...rows.map(([k, v, t]) => h('tr', {}, h('th', {}, k), h('td', { class: t ?? '' }, v)))));
@@ -282,17 +282,17 @@ function riskRows(r: StrategyReport): Array<[string, string, string?]> {
   const amount = (a: { value: number; type: string }) => (a.type === 'cash' ? fmt(a.value) : `${a.value}% of equity`);
   const rows: Array<[string, string, string?]> = [];
   if (k.allowEntryIn !== null) rows.push(['Entries allowed', k.allowEntryIn === 'all' ? 'long and short' : `${k.allowEntryIn} only`]);
-  if (k.maxPositionSize !== null) rows.push(['Max position size', formatQty(k.maxPositionSize)]);
-  if (k.maxDrawdown) rows.push(['Max drawdown allowed', amount(k.maxDrawdown)]);
-  if (k.maxIntradayLoss) rows.push(['Max loss per day', amount(k.maxIntradayLoss)]);
-  if (k.maxIntradayFilledOrders !== null) rows.push(['Max orders per day', String(k.maxIntradayFilledOrders)]);
-  if (k.maxConsLossDays !== null) rows.push(['Max losing days in a row', String(k.maxConsLossDays)]);
+  if (k.maxPositionSize !== null) rows.push(['최대 포지션 크기', formatQty(k.maxPositionSize)]);
+  if (k.maxDrawdown) rows.push(['허용 최대 낙폭', amount(k.maxDrawdown)]);
+  if (k.maxIntradayLoss) rows.push(['하루 최대 손실', amount(k.maxIntradayLoss)]);
+  if (k.maxIntradayFilledOrders !== null) rows.push(['하루 최대 주문', String(k.maxIntradayFilledOrders)]);
+  if (k.maxConsLossDays !== null) rows.push(['최대 연속 손실일', String(k.maxConsLossDays)]);
   if (k.maxIntradayLoss || k.maxIntradayFilledOrders !== null) {
     const halts = r.riskEvents.filter((e) => !e.final).length;
-    rows.push(['Days halted', String(halts), halts ? 'st-down' : '']);
+    rows.push(['중지된 날', String(halts), halts ? 'st-down' : '']);
   }
   if (k.maxDrawdown || k.maxConsLossDays !== null) {
-    rows.push(['Trading stopped', r.stoppedBy ? RISK_RULE_LABELS[r.stoppedBy.rule] : 'no', r.stoppedBy ? 'st-down' : '']);
+    rows.push(['거래 중지', r.stoppedBy ? RISK_RULE_LABELS[r.stoppedBy.rule] : 'no', r.stoppedBy ? 'st-down' : '']);
   }
   return rows;
 }
@@ -495,13 +495,13 @@ function tradeRow(t: ClosedTrade | OpenTradeReport, n: number, cum: number | nul
   const signal = closed ? `${t.entrySignal} → ${t.exitSignal}` : t.entrySignal;
   return h(
     'tr',
-    { class: closed ? '' : 'st-open', dataset: { time: String(t.entryTime) }, title: 'Show on the chart' },
+    { class: closed ? '' : 'st-open', dataset: { time: String(t.entryTime) }, title: '차트에 표시' },
     h('td', { class: 'muted' }, String(n)),
-    h('td', {}, h('span', { class: `st-side ${long ? 'st-long' : 'st-short'}` }, long ? 'Long' : 'Short')),
+    h('td', {}, h('span', { class: `st-side ${long ? 'st-long' : 'st-short'}` }, long ? '매수' : '매도')),
     h('td', { class: 'st-signal' }, signal),
     h('td', {}, formatTime(t.entryTime)),
     h('td', { class: 'num' }, formatPrice(t.entryPrice)),
-    h('td', {}, closed ? formatTime(t.exitTime) : h('span', { class: 'muted' }, 'Open')),
+    h('td', {}, closed ? formatTime(t.exitTime) : h('span', { class: 'muted' }, '열기')),
     h('td', { class: 'num' }, closed ? formatPrice(t.exitPrice) : dash),
     h('td', { class: 'num' }, formatQty(t.qty)),
     h('td', { class: `num ${tone(t.pnl)}` }, formatMoney(t.pnl)),
@@ -523,6 +523,6 @@ function renderTrades(body: HTMLElement, r: StrategyReport): void {
     rows.push(tradeRow(t, k + 1, cum));
     cum -= t.pnl;
   }
-  if (rows.length === 0) rows.push(h('tr', {}, h('td', { class: 'muted st-none', colspan: 13 }, 'No trades yet. Orders fill from the bar after the one that placed them.')));
+  if (rows.length === 0) rows.push(h('tr', {}, h('td', { class: 'muted st-none', colspan: 13 }, '아직 거래가 없습니다. 주문은 낸 봉의 다음 봉부터 체결됩니다.')));
   body.replaceChildren(...rows);
 }

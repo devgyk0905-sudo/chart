@@ -42,53 +42,53 @@ function telegramNote(): HTMLElement {
 }
 
 export function createAlertsPanel(options: AlertsPanelOptions) {
-  const modal = createModal('Alerts', { className: 'modal-small alerts-modal' });
+  const modal = createModal('알림', { className: 'modal-small alerts-modal' });
   const select = (label: string, items: Array<[string, string]>) =>
     h('select', { class: 'text-input al-input', 'aria-label': label }, ...items.map(([v, t]) => h('option', { value: v }, t))) as HTMLSelectElement;
 
-  const type = select('Alert type', [
-    ['price', 'Price level'],
-    ['drawing', 'Drawn line'],
-    ['indicator', 'Indicator'],
+  const type = select('알림 종류', [
+    ['price', '가격'],
+    ['drawing', '그린 선'],
+    ['indicator', '지표'],
   ]);
-  const condition = select('Condition', [
-    ['crosses', 'Crosses'],
-    ['crosses_up', 'Crosses up'],
-    ['crosses_down', 'Crosses down'],
-    ['touches', 'Touches'],
+  const condition = select('조건', [
+    ['crosses', '교차'],
+    ['crosses_up', '상향 돌파'],
+    ['crosses_down', '하향 돌파'],
+    ['touches', '닿을 때'],
   ]);
-  const level = h('input', { class: 'text-input al-input', type: 'number', step: 'any', 'aria-label': 'Level', placeholder: 'Level' }) as HTMLInputElement;
-  const drawing = select('Drawing', []);
-  const indicator = select('Indicator', []);
-  const line = select('Indicator line', []);
-  const frequency = select('Frequency', [
-    ['once', 'Once'],
-    ['every_time', 'Every time (once per bar)'],
+  const level = h('input', { class: 'text-input al-input', type: 'number', step: 'any', 'aria-label': '가격', placeholder: '가격' }) as HTMLInputElement;
+  const drawing = select('드로잉', []);
+  const indicator = select('지표', []);
+  const line = select('지표 선', []);
+  const frequency = select('빈도', [
+    ['once', '한 번만'],
+    ['every_time', '매번 (봉당 한 번)'],
   ]);
-  const message = h('input', { class: 'text-input al-input', type: 'text', maxlength: 200, placeholder: 'Message (optional)', 'aria-label': 'Message' }) as HTMLInputElement;
+  const message = h('input', { class: 'text-input al-input', type: 'text', maxlength: 200, placeholder: '메시지 (선택)', 'aria-label': '메시지' }) as HTMLInputElement;
   const list = h('div', { class: 'al-list' });
   const permissionNote = h('p', { class: 'muted small al-note' });
   const renderPermission = () => {
     const state = notificationPermission();
     if (options.symbol().source === CSV_SOURCE_ID) {
-      permissionNote.textContent = 'This chart shows imported CSV data, which does not update, so alerts on it never fire.';
+      permissionNote.textContent = '이 차트는 가져온 CSV 데이터라 갱신되지 않아 알림이 울리지 않습니다.';
       return;
     }
     permissionNote.textContent =
       state === 'denied'
-        ? 'Browser notifications are blocked for this site, so alerts show here in the app and play a sound.'
+        ? '이 사이트의 브라우저 알림이 막혀 있어, 앱 안에 표시하고 소리를 냅니다.'
         : state === 'unsupported'
-          ? 'This browser has no notifications, so alerts show here in the app and play a sound.'
+          ? '이 브라우저는 알림을 지원하지 않아, 앱 안에 표시하고 소리를 냅니다.'
           : state === 'default'
-            ? 'Kandle asks to show notifications when you create your first alert. Alerts only run while this tab is open.'
-            : 'Alerts run while this tab is open and show a notification, a message here and a sound.';
+            ? '첫 알림을 만들 때 알림 표시 권한을 묻습니다. 알림은 이 탭이 열려 있는 동안만 동작합니다.'
+            : '이 탭이 열려 있는 동안 동작하며, 알림·메시지·소리로 알려 줍니다.';
   };
 
   const row = (label: string, control: HTMLElement, cls = '') => h('label', { class: `al-row ${cls}` }, h('span', { class: 'al-label' }, label), control);
-  const levelRow = row('Level', level);
-  const drawingRow = row('Line', drawing);
-  const indicatorRow = row('Indicator', indicator);
-  const lineRow = row('Line', line);
+  const levelRow = row('가격', level);
+  const drawingRow = row('라인', drawing);
+  const indicatorRow = row('지표', indicator);
+  const lineRow = row('라인', line);
 
   const fillDrawings = () => {
     const chart = options.chart();
@@ -96,7 +96,7 @@ export function createAlertsPanel(options: AlertsPanelOptions) {
     const precision = chart.getSymbol()?.pricePrecision ?? 2;
     drawing.replaceChildren(
       ...(lines.length === 0
-        ? [h('option', { value: '' }, 'No lines on this chart. Draw a horizontal or trend line first.')]
+        ? [h('option', { value: '' }, '이 차트에 선이 없습니다. 먼저 수평선이나 추세선을 그리세요.')]
         : lines.map((o) => {
             const values = o.points.map((p) => (typeof p.value === 'number' ? p.value.toFixed(precision) : '?'));
             return h('option', { value: o.id }, `${drawingLabel(o.name)} ${values.join(' to ')}`);
@@ -115,7 +115,7 @@ export function createAlertsPanel(options: AlertsPanelOptions) {
     const active = options.indicators();
     indicator.replaceChildren(
       ...(active.length === 0
-        ? [h('option', { value: '' }, 'No indicators on the chart')]
+        ? [h('option', { value: '' }, '차트에 지표가 없습니다')]
         : active.map((i) => h('option', { value: i.id }, i.params.length ? `${i.name} ${i.params.join(', ')}` : i.name))),
     );
     fillLines();
@@ -151,18 +151,18 @@ export function createAlertsPanel(options: AlertsPanelOptions) {
     if (type.value !== 'drawing') {
       const v = Number(level.value);
       if (level.value.trim() === '' || !Number.isFinite(v)) {
-        options.toast('Enter a level', 'error');
+        options.toast('가격을 입력하세요', 'error');
         level.focus();
         return;
       }
       params.level = v;
     }
     if (type.value === 'drawing') {
-      if (!drawing.value) return options.toast('Draw a horizontal or trend line first', 'error');
+      if (!drawing.value) return options.toast('먼저 수평선이나 추세선을 그리세요', 'error');
       params.drawing_id = drawing.value;
     }
     if (type.value === 'indicator') {
-      if (!indicator.value) return options.toast('Add an indicator first', 'error');
+      if (!indicator.value) return options.toast('먼저 지표를 추가하세요', 'error');
       params.indicator_id = indicator.value;
       params.indicator_line = line.value;
     }
@@ -170,7 +170,7 @@ export function createAlertsPanel(options: AlertsPanelOptions) {
       await options.create(params);
       message.value = '';
       setTimeout(renderPermission, 1500);
-      options.toast('Alert created');
+      options.toast('알림을 만들었습니다');
     } catch (error) {
       options.toast(error instanceof Error ? error.message : String(error), 'error');
     }
@@ -186,28 +186,28 @@ export function createAlertsPanel(options: AlertsPanelOptions) {
           void submit();
         },
       },
-      row('Alert on', type),
+      row('알림 대상', type),
       levelRow,
       drawingRow,
       indicatorRow,
       lineRow,
-      row('Condition', condition),
-      row('Trigger', frequency),
-      row('Message', message),
-      h('div', { class: 'modal-actions' }, h('button', { class: 'btn btn-primary', type: 'submit' }, 'Create alert')),
+      row('조건', condition),
+      row('조건', frequency),
+      row('메시지', message),
+      h('div', { class: 'modal-actions' }, h('button', { class: 'btn btn-primary', type: 'submit' }, '알림 만들기')),
       permissionNote,
       telegramNote(),
     ),
-    h('div', { class: 'col-title' }, 'Your alerts'),
+    h('div', { class: 'col-title' }, '내 알림'),
     list,
   );
 
   const badge = h('span', { class: 'al-badge', hidden: true });
   const button = h(
     'button',
-    { class: 'tb-btn', title: 'Alerts', onclick: () => open() },
+    { class: 'tb-btn', title: '알림', onclick: () => open() },
     h('span', { html: BELL_ICON }),
-    h('span', { class: 'tb-label' }, 'Alerts'),
+    h('span', { class: 'tb-label' }, '알림'),
     badge,
   );
 
@@ -218,7 +218,7 @@ export function createAlertsPanel(options: AlertsPanelOptions) {
     badge.textContent = String(activeCount);
     list.replaceChildren(
       ...(alerts.length === 0
-        ? [h('div', { class: 'empty' }, 'No alerts yet.')]
+        ? [h('div', { class: 'empty' }, '아직 알림이 없습니다.')]
         : alerts.map((a) => {
             const status = a.active ? 'active' : a.triggeredAt ? 'triggered' : 'paused';
             return h(
@@ -239,12 +239,12 @@ export function createAlertsPanel(options: AlertsPanelOptions) {
                 'button',
                 {
                   class: 'btn small',
-                  title: a.active ? 'Pause' : 'Turn on again',
+                  title: a.active ? '일시정지' : '다시 켜기',
                   onclick: () => options.engine.setActive(a.id, !a.active),
                 },
-                a.active ? 'Pause' : 'Re-arm',
+                a.active ? '일시정지' : '다시 켜기',
               ),
-              h('button', { class: 'btn small btn-ghost', title: 'Delete alert', 'aria-label': 'Delete alert', onclick: () => options.engine.remove(a.id) }, 'Delete'),
+              h('button', { class: 'btn small btn-ghost', title: '알림 지우기', 'aria-label': '알림 지우기', onclick: () => options.engine.remove(a.id) }, 'Delete'),
             );
           })),
     );

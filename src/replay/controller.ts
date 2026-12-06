@@ -71,33 +71,33 @@ export class ReplayController {
   private readonly hint: HTMLElement;
 
   constructor(private readonly options: ReplayOptions) {
-    this.playBtn = h('button', { class: 'rp-btn', title: 'Play or pause (Space)', 'aria-label': 'Play', html: ICON.play, onclick: () => this.toggle() });
-    this.stepBtn = h('button', { class: 'rp-btn', title: 'Step forward one bar (Right arrow)', 'aria-label': 'Step forward', html: ICON.step, onclick: () => this.step(1) });
+    this.playBtn = h('button', { class: 'rp-btn', title: '재생/일시정지 (Space)', 'aria-label': '재생', html: ICON.play, onclick: () => this.toggle() });
+    this.stepBtn = h('button', { class: 'rp-btn', title: '한 봉 앞으로 (→)', 'aria-label': '한 봉 앞으로', html: ICON.step, onclick: () => this.step(1) });
     this.speedSel = h(
       'select',
-      { class: 'rp-speed', title: 'Speed in bars per second', 'aria-label': 'Replay speed', onchange: () => this.setSpeed(Number(this.speedSel.value)) },
+      { class: 'rp-speed', title: '초당 봉 수', 'aria-label': '리플레이 속도', onchange: () => this.setSpeed(Number(this.speedSel.value)) },
       ...REPLAY_SPEEDS.map((s) => h('option', { value: String(s) }, `${s}x`)),
     ) as HTMLSelectElement;
     this.label = h('span', { class: 'rp-label' });
     this.bar = h(
       'div',
-      { class: 'replay-bar', hidden: true, role: 'toolbar', 'aria-label': 'Bar replay' },
-      h('span', { class: 'rp-title' }, 'Replay'),
-      h('button', { class: 'rp-btn', title: 'Pick a new start bar', 'aria-label': 'Pick start bar', html: ICON.pick, onclick: () => this.pick() }),
+      { class: 'replay-bar', hidden: true, role: 'toolbar', 'aria-label': '바 리플레이' },
+      h('span', { class: 'rp-title' }, '리플레이'),
+      h('button', { class: 'rp-btn', title: '시작 봉 다시 고르기', 'aria-label': '시작 봉 고르기', html: ICON.pick, onclick: () => this.pick() }),
       this.playBtn,
       this.stepBtn,
       this.speedSel,
       this.label,
-      h('button', { class: 'rp-btn rp-exit', title: 'Exit replay and return to live (Esc)', 'aria-label': 'Exit replay', html: ICON.exit, onclick: () => this.stop() }),
+      h('button', { class: 'rp-btn rp-exit', title: '리플레이 끝내고 실시간으로 (Esc)', 'aria-label': '리플레이 끝내기', html: ICON.exit, onclick: () => this.stop() }),
     );
-    this.hint = h('div', { class: 'replay-hint', hidden: true }, 'Click a bar to start replay from it. Esc cancels.');
+    this.hint = h('div', { class: 'replay-hint', hidden: true }, '리플레이를 시작할 봉을 누르세요. Esc로 취소합니다.');
     options.container.append(this.bar, this.hint);
 
     options.loader.onReplayInterrupted(() => {
       this.pause();
       this.session = null;
       this.render();
-      options.toast('Replay ended because the symbol or timeframe changed');
+      options.toast('종목이나 기간이 바뀌어 리플레이를 끝냈습니다');
     });
 
     document.addEventListener('keydown', (e) => this.onKey(e), true);
@@ -146,7 +146,7 @@ export class ReplayController {
       e.preventDefault();
       this.endPick();
       if (time === undefined) {
-        this.options.toast('Could not find a bar there', 'error');
+        this.options.toast('그 위치에서 봉을 찾지 못했습니다', 'error');
         return;
       }
       void this.start({ startTime: time }).catch((error: unknown) => this.options.toast(error instanceof Error ? error.message : String(error), 'error'));
@@ -173,7 +173,7 @@ export class ReplayController {
     const ctx = this.options.context();
     // Restarting from inside a replay must use every bar, not only the visible ones.
     let bars: KLineData[] = this.session ? this.session.all() : chart.getDataList().map((b) => ({ ...b }));
-    if (bars.length < 2) throw new Error('No data on the chart yet');
+    if (bars.length < 2) throw new Error('차트에 아직 데이터가 없습니다');
 
     const barsBack = opts.startTime === undefined ? (opts.barsBack ?? 100) : undefined;
     const needTime = opts.startTime;
@@ -187,12 +187,12 @@ export class ReplayController {
       index = bars.length - 1 - (barsBack ?? 100);
       if (index < 0) index = 0;
     }
-    if (index >= bars.length - 1) throw new Error('Pick a start bar before the latest one');
+    if (index >= bars.length - 1) throw new Error('가장 최근 봉보다 앞의 봉을 고르세요');
 
     const session = new ReplaySession(bars, index);
     const symbol = chart.getSymbol();
     const period = chart.getPeriod();
-    if (!symbol || !period) throw new Error('Chart is not ready');
+    if (!symbol || !period) throw new Error('차트가 아직 준비되지 않았습니다');
     this.session = session;
     this.startTime = bars[index].timestamp;
     if (opts.speed) this.setSpeed(opts.speed);
@@ -218,12 +218,12 @@ export class ReplayController {
 
   step(count = 1): KLineData[] {
     const s = this.session;
-    if (!s) throw new Error('Replay is not running. Start it first.');
+    if (!s) throw new Error('리플레이가 실행 중이 아닙니다. 먼저 시작하세요.');
     const revealed = s.step(count);
     for (const bar of revealed) this.options.loader.push(bar);
     if (s.done) {
       this.pause();
-      this.options.toast('Replay reached the latest loaded bar');
+      this.options.toast('불러온 마지막 봉까지 재생했습니다');
     }
     this.render();
     this.emit();
@@ -306,11 +306,11 @@ export class ReplayController {
     if (!s) return;
     const playing = this.timer !== null;
     this.playBtn.innerHTML = playing ? ICON.pause : ICON.play;
-    this.playBtn.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+    this.playBtn.setAttribute('aria-label', playing ? '일시정지' : '재생');
     this.playBtn.disabled = s.done;
     this.stepBtn.disabled = s.done;
     const t = new Date(s.current().timestamp);
-    this.label.textContent = `${t.toISOString().slice(0, 16).replace('T', ' ')} UTC  ${s.remaining} bars left`;
+    this.label.textContent = `${t.toISOString().slice(0, 16).replace('T', ' ')} UTC  남은 봉 ${s.remaining}개`;
   }
 
   private emit(): void {

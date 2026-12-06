@@ -30,9 +30,9 @@ export class ReplaySession {
 
   /** `startIndex` is the last bar visible when replay begins. */
   constructor(bars: readonly KLineData[], startIndex: number) {
-    if (bars.length < 2) throw new Error('Replay needs at least two bars');
+    if (bars.length < 2) throw new Error('리플레이에는 봉이 두 개 이상 필요합니다');
     if (!Number.isInteger(startIndex) || startIndex < 0 || startIndex >= bars.length - 1) {
-      throw new Error('Pick a start bar before the latest one');
+      throw new Error('가장 최근 봉보다 앞의 봉을 고르세요');
     }
     this.bars = bars.map((b) => ({ ...b }));
     this.cursor = startIndex;

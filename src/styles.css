@@ -2841,3 +2841,16 @@ input.switch:checked::after {
 .phone .modal {
   max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 20px);
 }
+
+/* Home-screen app (standalone): recent iOS blurs a band under the status bar, over the top of the
+   page. The app starts below that band, painted like the top bar so it reads as part of it. */
+@media (display-mode: standalone) {
+  .phone .app {
+    padding-top: calc(env(safe-area-inset-top) + 46px);
+    background: var(--panel);
+  }
+  .phone .wl-panel,
+  .phone .modal-backdrop {
+    padding-top: calc(env(safe-area-inset-top) + 46px);
+  }
+}

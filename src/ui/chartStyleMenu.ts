@@ -14,7 +14,7 @@ export const CHART_TYPE_ICONS: Record<ChartType, string> = {
   heikin_ashi: svg('<path d="M5 12v9M12 8v10M19 3v11"/><rect x="3.5" y="14" width="3" height="5" fill="currentColor"/><rect x="10.5" y="10" width="3" height="6" fill="currentColor"/><rect x="17.5" y="5" width="3" height="6" fill="currentColor"/>'),
 };
 
-const SCALE_SHORT = { normal: 'Normal', log: 'Log', percent: '%' } as const;
+const SCALE_SHORT = { normal: '일반', log: '로그', percent: '%' } as const;
 
 export interface ChartStyleControlOptions {
   get(): ChartStyle;
@@ -58,14 +58,14 @@ export function createChartStyleControl(options: ChartStyleControlOptions): Char
     ),
   );
   const scales = PRICE_SCALES.map((scale) =>
-    h('button', { class: 'seg-btn', role: 'menuitemradio', dataset: { scale }, title: `${PRICE_SCALE_LABELS[scale]} price scale`, 'aria-label': `${PRICE_SCALE_LABELS[scale]} price scale`, onclick: () => choose({ scale }) }, SCALE_SHORT[scale]),
+    h('button', { class: 'seg-btn', role: 'menuitemradio', dataset: { scale }, title: `가격 축: ${PRICE_SCALE_LABELS[scale]}`, 'aria-label': `가격 축: ${PRICE_SCALE_LABELS[scale]}`, onclick: () => choose({ scale }) }, SCALE_SHORT[scale]),
   );
   const menu = h(
     'div',
-    { class: 'popover cs-menu', hidden: true, role: 'menu', 'aria-label': `Chart type and scale${suffix}` },
-    h('div', { class: 'popover-title' }, 'Chart type'),
+    { class: 'popover cs-menu', hidden: true, role: 'menu', 'aria-label': `차트 종류와 가격 축${suffix}` },
+    h('div', { class: 'popover-title' }, '차트 종류'),
     h('div', { class: 'cs-types' }, ...types),
-    h('div', { class: 'popover-title' }, 'Price scale'),
+    h('div', { class: 'popover-title' }, '가격 축'),
     h('div', { class: 'seg cs-scales' }, ...scales),
   );
   const wrap = h('div', { class: 'popover-wrap cs-wrap' }, button, menu);
@@ -73,7 +73,7 @@ export function createChartStyleControl(options: ChartStyleControlOptions): Char
   const refresh = () => {
     const { type, scale } = options.get();
     button.innerHTML = CHART_TYPE_ICONS[type];
-    const label = `Chart type: ${CHART_TYPE_LABELS[type]}, ${PRICE_SCALE_LABELS[scale].toLowerCase()} scale${suffix}`;
+    const label = `차트 종류: ${CHART_TYPE_LABELS[type]}, ${PRICE_SCALE_LABELS[scale]} 축${suffix}`;
     button.title = options.hint ? `${label} (${options.hint})` : label;
     button.setAttribute('aria-label', label);
     for (const b of types) {

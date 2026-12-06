@@ -30,9 +30,9 @@ export interface Quote {
 }
 
 export const BASIS_LABELS: Record<ChangeBasis, string> = {
-  '24h': 'Change over the last 24 hours (rolling window)',
-  prev_close: 'Change since the previous daily close',
-  prev_bar: 'Last close of the imported data against the bar before it',
+  '24h': '최근 24시간 변동',
+  prev_close: '전일 종가 대비 변동',
+  prev_bar: '가져온 데이터의 마지막 종가와 그 전 봉 비교',
 };
 
 /**

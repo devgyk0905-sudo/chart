@@ -148,7 +148,7 @@ export class LayoutManager {
   }
 
   async setCount(count: ChartCount): Promise<void> {
-    if (!isChartCount(count)) throw new Error('Layouts have 1, 2 or 4 charts');
+    if (!isChartCount(count)) throw new Error('화면은 1, 2, 4칸으로 나눌 수 있습니다');
     this.config = { ...this.syncedConfig(), count };
     this.persist();
     const wanted = count - 1;
@@ -327,16 +327,16 @@ export class LayoutManager {
     const icon = h('span', { html: LAYOUT_ICONS[this.config.count] });
     const button = h(
       'button',
-      { class: 'tb-btn', title: 'Chart layout', 'aria-haspopup': 'true', 'aria-expanded': 'false' },
+      { class: 'tb-btn', title: '화면 나누기', 'aria-haspopup': 'true', 'aria-expanded': 'false' },
       icon,
-      h('span', { class: 'tb-label' }, 'Layout'),
+      h('span', { class: 'tb-label' }, '화면 나누기'),
     );
     const choices = ([1, 2, 4] as const).map((n) =>
       h('button', {
         class: 'seg-btn lay-choice',
         dataset: { count: String(n) },
-        title: n === 1 ? 'One chart' : n === 2 ? 'Two charts side by side' : 'Four charts in a grid',
-        'aria-label': n === 1 ? 'One chart' : n === 2 ? 'Two charts' : 'Four charts',
+        title: n === 1 ? '차트 1개' : n === 2 ? '차트 2개 나란히' : '차트 4개 격자',
+        'aria-label': n === 1 ? '차트 1개' : n === 2 ? '차트 2개' : '차트 4개',
         html: LAYOUT_ICONS[n],
         onclick: () => void this.setCount(n),
       }),
@@ -345,11 +345,11 @@ export class LayoutManager {
       const input = h('input', { type: 'checkbox', onchange: () => this.setSync({ [key]: input.checked }) }) as HTMLInputElement;
       return { key, input, row: h('label', { class: 'lay-sync' }, input, label) };
     };
-    const toggles = [toggle('crosshair', 'Sync crosshair'), toggle('timeframe', 'Sync timeframe'), toggle('symbol', 'Sync symbol')];
+    const toggles = [toggle('crosshair', '십자선 맞추기'), toggle('timeframe', '기간 맞추기'), toggle('symbol', '종목 맞추기')];
     const menu = h(
       'div',
       { class: 'popover lay-menu', hidden: true, role: 'menu' },
-      h('div', { class: 'popover-title' }, 'Layout'),
+      h('div', { class: 'popover-title' }, '화면 나누기'),
       h('div', { class: 'seg lay-choices' }, ...choices),
       ...toggles.map((t) => t.row),
     );

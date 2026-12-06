@@ -35,13 +35,13 @@ export function saveAgentSettings(storage: KeyValueStorage, settings: AgentSetti
 }
 
 const STATUS_TEXT: Record<BridgeStatus, string> = {
-  off: 'Off',
-  connecting: 'Connecting',
-  connected: 'Connected to your agent',
-  waiting: 'Waiting for kandle-mcp. Start your agent with the Kandle MCP server.',
+  off: '꺼짐',
+  connecting: '연결 중',
+  connected: '에이전트에 연결됨',
+  waiting: 'kandle-mcp를 기다리는 중입니다. 에이전트를 Kandle MCP 서버와 함께 시작하세요.',
   bad_token: 'Wrong pairing code. Ask your agent for the code (it calls get_bridge_status) or open ~/.kandle/bridge-token.',
-  locked: 'Too many wrong codes. Waiting a minute before trying again.',
-  protocol: 'This kandle-mcp version does not match the app. Update both.',
+  locked: '잘못된 코드가 너무 많아 1분 뒤 다시 시도합니다.',
+  protocol: 'kandle-mcp 버전이 앱과 맞지 않습니다. 둘 다 업데이트하세요.',
   replaced: 'Another Kandle tab or window is connected to the agent. Turn the bridge off and on to take over.',
 };
 
@@ -72,7 +72,7 @@ export function createAgentPanel(options: AgentPanelOptions) {
   let detail = '';
   const activity: Array<{ time: number; method: string; ok: boolean; error?: string }> = [];
 
-  const modal = createModal('AI agent', { className: 'modal-small agent-modal' });
+  const modal = createModal('AI 에이전트', { className: 'modal-small agent-modal' });
   const enabled = h('input', { type: 'checkbox', id: 'agent-enabled' }) as HTMLInputElement;
   const tokenInput = h('input', {
     class: 'text-input agent-code',
@@ -80,10 +80,10 @@ export function createAgentPanel(options: AgentPanelOptions) {
     placeholder: 'XXXX-XXXX-XXXX',
     autocomplete: 'off',
     spellcheck: 'false',
-    'aria-label': 'Pairing code',
+    'aria-label': '연결 코드',
     maxlength: 32,
   }) as HTMLInputElement;
-  const portInput = h('input', { class: 'text-input agent-port', type: 'number', min: 1, max: 65535, 'aria-label': 'Bridge port' }) as HTMLInputElement;
+  const portInput = h('input', { class: 'text-input agent-port', type: 'number', min: 1, max: 65535, 'aria-label': '연결 포트' }) as HTMLInputElement;
   const statusDot = h('span', { class: 'agent-dot' });
   const statusText = h('span', { class: 'agent-status-text' });
   const activityList = h('ul', { class: 'agent-activity' });
@@ -105,7 +105,7 @@ export function createAgentPanel(options: AgentPanelOptions) {
 
   enabled.addEventListener('change', () => {
     if (enabled.checked && !TOKEN_PATTERN.test(normalizeToken(tokenInput.value))) {
-      detail = 'Enter the pairing code first.';
+      detail = '먼저 연결 코드를 입력하세요.';
       enabled.checked = false;
       render();
       tokenInput.focus();
@@ -117,7 +117,7 @@ export function createAgentPanel(options: AgentPanelOptions) {
     if (e.key === 'Enter') {
       e.preventDefault();
       if (!TOKEN_PATTERN.test(normalizeToken(tokenInput.value))) {
-        detail = 'Pairing codes look like K7QD-9MXR-2HPA.';
+        detail = '연결 코드는 K7QD-9MXR-2HPA 같은 모양입니다.';
         render();
         return;
       }
@@ -137,14 +137,14 @@ export function createAgentPanel(options: AgentPanelOptions) {
       'Let an AI agent such as Claude Code, Codex, Cursor or Gemini CLI read this chart, change symbols, add indicators, draw levels and set alerts. ',
       'The agent runs the kandle-mcp server on this computer and Kandle connects to it on 127.0.0.1 only.',
     ),
-    h('label', { class: 'agent-row agent-toggle', for: 'agent-enabled' }, enabled, h('span', {}, 'Agent bridge')),
-    h('div', { class: 'agent-row' }, h('span', { class: 'agent-label' }, 'Pairing code'), tokenInput),
-    h('div', { class: 'agent-row' }, h('span', { class: 'agent-label' }, 'Port'), portInput),
+    h('label', { class: 'agent-row agent-toggle', for: 'agent-enabled' }, enabled, h('span', {}, '에이전트 연결')),
+    h('div', { class: 'agent-row' }, h('span', { class: 'agent-label' }, '연결 코드'), tokenInput),
+    h('div', { class: 'agent-row' }, h('span', { class: 'agent-label' }, '포트'), portInput),
     h('div', { class: 'agent-row agent-status' }, statusDot, statusText),
     h(
       'details',
       { class: 'agent-help' },
-      h('summary', {}, 'Set up your agent'),
+      h('summary', {}, '에이전트 설정'),
       h('p', {}, '1. Add the server to your agent, for example in Claude Code:'),
       h(
         'div',
@@ -153,20 +153,20 @@ export function createAgentPanel(options: AgentPanelOptions) {
         h('button', {
           class: 'btn small',
           onclick: () => void navigator.clipboard?.writeText(command).catch(() => undefined),
-        }, 'Copy'),
+        }, '복사'),
       ),
       h('p', {}, '2. Ask the agent for the Kandle pairing code (it calls get_bridge_status). It is also saved in ~/.kandle/bridge-token.'),
       h('p', {}, '3. Paste the code above and turn on Agent bridge. The code is stored in this browser, so you only do this once.'),
     ),
-    h('div', { class: 'col-title' }, 'Recent agent actions'),
+    h('div', { class: 'col-title' }, '최근 에이전트 작업'),
     activityList,
   );
 
   const button = h(
     'button',
-    { class: 'tb-btn agent-btn', title: 'AI agent bridge', onclick: () => open() },
+    { class: 'tb-btn agent-btn', title: 'AI 에이전트 연결', onclick: () => open() },
     h('span', { html: AGENT_ICON }),
-    h('span', { class: 'tb-label' }, 'Agent'),
+    h('span', { class: 'tb-label' }, '에이전트'),
     h('span', { class: 'agent-dot' }),
   );
 
@@ -179,11 +179,11 @@ export function createAgentPanel(options: AgentPanelOptions) {
     let text = detail && shown !== 'connected' ? `${STATUS_TEXT[shown]} ${detail}`.trim() : STATUS_TEXT[shown];
     if (shown === 'waiting' && !servedFromThisComputer()) text = `${text} ${LOCAL_NETWORK_HINT}`;
     statusText.textContent = text;
-    button.title = `AI agent bridge: ${STATUS_TEXT[shown]}`;
+    button.title = `AI 에이전트 연결: ${STATUS_TEXT[shown]}`;
     button.classList.toggle('active', shown === 'connected');
     activityList.replaceChildren(
       ...(activity.length === 0
-        ? [h('li', { class: 'muted' }, 'Nothing yet.')]
+        ? [h('li', { class: 'muted' }, '아직 없습니다.')]
         : activity.map((a) =>
             h(
               'li',

@@ -51,15 +51,15 @@ let reset: (() => void) | null = null;
 
 function ensureModal(): Modal {
   if (modal) return modal;
-  const m = createModal('Import CSV', { className: 'modal-small modal-csv' });
+  const m = createModal('CSV 가져오기', { className: 'modal-small modal-csv' });
   let parsed: CsvParseResult | null = null;
   let seq = 0;
 
-  const fileInput = h('input', { type: 'file', multiple: true, accept: '.csv,.txt,.tsv,text/csv,text/plain', class: 'csv-file', 'aria-label': 'CSV file' }) as HTMLInputElement;
-  const fileName = h('span', { class: 'csv-file-name muted small' }, 'No file chosen');
+  const fileInput = h('input', { type: 'file', multiple: true, accept: '.csv,.txt,.tsv,text/csv,text/plain', class: 'csv-file', 'aria-label': 'CSV 파일' }) as HTMLInputElement;
+  const fileName = h('span', { class: 'csv-file-name muted small' }, '고른 파일 없음');
   const summary = h('p', { class: 'ds-status small', role: 'status' });
-  const nameInput = h('input', { class: 'text-input csv-name', type: 'text', maxlength: 60, placeholder: 'Name, e.g. BTC daily', 'aria-label': 'Dataset name', spellcheck: 'false' }) as HTMLInputElement;
-  const importBtn = h('button', { class: 'btn btn-primary', type: 'button', disabled: true }, 'Import') as HTMLButtonElement;
+  const nameInput = h('input', { class: 'text-input csv-name', type: 'text', maxlength: 60, placeholder: '이름 (예: BTC 일봉)', 'aria-label': '데이터 이름', spellcheck: 'false' }) as HTMLInputElement;
+  const importBtn = h('button', { class: 'btn btn-primary', type: 'button', disabled: true }, '가져오기') as HTMLButtonElement;
 
   const setSummary = (text: string, kind: 'ok' | 'error' | 'info') => {
     summary.textContent = text;
@@ -83,7 +83,7 @@ function ensureModal(): Modal {
       setSummary(`${big.name} is ${(big.size / 1_000_000).toFixed(0)} MB. Files up to ${MAX_FILE_BYTES / 1_000_000} MB can be read.`, 'error');
       return;
     }
-    setSummary('Reading...', 'info');
+    setSummary('읽는 중...', 'info');
     try {
       const parts: CsvParseResult[] = [];
       for (const f of files) {
@@ -150,12 +150,12 @@ function ensureModal(): Modal {
       { class: 'muted small csv-help' },
       '머리글에 날짜(time/date), 시가, 고가, 저가, 종가, 거래량(선택)이 있는 CSV. Investing.com에서 받은 파일도 그대로 됩니다. 기간을 나눠 받은 파일은 Ctrl을 누른 채 여러 개 고르면 하나로 합쳐집니다. 차트 위에 끌어다 놓아도 됩니다.',
     ),
-    h('div', { class: 'csv-row' }, h('label', { class: 'btn csv-pick' }, 'Choose file', fileInput), fileName),
+    h('div', { class: 'csv-row' }, h('label', { class: 'btn csv-pick' }, '파일 고르기', fileInput), fileName),
     summary,
     h('label', { class: 'ds-field' }, h('span', { class: 'small muted' }, '저장할 곳 (기간을 나눠 받은 파일은 기존 데이터에 이어 붙이기)'), target),
-    h('label', { class: 'ds-field' }, h('span', { class: 'small muted' }, 'Name'), nameInput),
-    h('p', { class: 'muted small csv-help' }, 'The data stays in this browser and does not update, so alerts on it never fire.'),
-    h('div', { class: 'modal-actions' }, h('button', { class: 'btn', type: 'button', onclick: () => m.close() }, 'Cancel'), importBtn),
+    h('label', { class: 'ds-field' }, h('span', { class: 'small muted' }, '이름'), nameInput),
+    h('p', { class: 'muted small csv-help' }, '데이터는 이 브라우저에만 있고 갱신되지 않아 알림이 울리지 않습니다.'),
+    h('div', { class: 'modal-actions' }, h('button', { class: 'btn', type: 'button', onclick: () => m.close() }, '취소'), importBtn),
   );
 
   showFile = (file) => void load(file);
@@ -163,7 +163,7 @@ function ensureModal(): Modal {
     seq++;
     parsed = null;
     fileInput.value = '';
-    fileName.textContent = 'No file chosen';
+    fileName.textContent = '고른 파일 없음';
     nameInput.value = '';
     nameInput.dataset.auto = '1';
     nameInput.disabled = false;
@@ -183,7 +183,7 @@ export function openCsvImport(file?: File | File[]): void {
   if (file) showFile?.(file);
 }
 
-const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
+const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('파일');
 
 /** Lets the user drop a CSV file on `target` (the chart area) to import it. */
 export function bindCsvDrop(target: HTMLElement): void {

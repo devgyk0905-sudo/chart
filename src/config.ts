@@ -9,7 +9,7 @@ const VERSION = '0.11.0';
 export const APP = {
   id: 'kandle',
   name: 's.candle',
-  tagline: 'Open-source charts for crypto, stocks and forex',
+  tagline: '코인·주식·외환 차트',
   version: VERSION,
   repoUrl: 'https://github.com/Kernel-Hunter/kandle',
   /** npx runs the MCP server from this version's release tarball, so it needs no npm registry. */

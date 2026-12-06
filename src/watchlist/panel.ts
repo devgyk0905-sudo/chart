@@ -120,7 +120,7 @@ function flagButton(item: WatchItem): HTMLElement {
 /** The watchlist column on the right of the charts, and its topbar button. */
 export function createWatchlistPanel(options: WatchlistPanelOptions) {
   const { controller } = options;
-  const list = h('ol', { class: 'wl-list', 'aria-label': 'Watchlist symbols' });
+  const list = h('ol', { class: 'wl-list', 'aria-label': '관심종목 목록' });
   const empty = h('p', { class: 'wl-empty muted' }, '종목이 없습니다. + 버튼으로 지금 차트의 종목을 추가하거나, 검색 버튼으로 찾아 추가하세요.');
   const detail = h('div', { class: 'wl-detail' });
   const noteSection = createNotesSection();
@@ -161,14 +161,14 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
   const notes = h('div', { class: 'wl-notes muted' });
   const addCurrent = h('button', {
     class: 'icon-btn tiny',
-    title: 'Add the focused chart\'s symbol',
-    'aria-label': 'Add the focused chart\'s symbol',
+    title: '지금 차트 종목 추가',
+    'aria-label': '지금 차트 종목 추가',
     html: PLUS_ICON,
     onclick: () => {
       const item = options.current();
-      if (controller.add(item)) options.toast(`Added ${item.symbol} to the watchlist`);
-      else if (controller.items().length >= MAX_ITEMS) options.toast(`The watchlist holds up to ${MAX_ITEMS} symbols`, 'error');
-      else options.toast(`${item.symbol} is already in the watchlist`);
+      if (controller.add(item)) options.toast(`${item.symbol}을(를) 관심종목에 추가했습니다`);
+      else if (controller.items().length >= MAX_ITEMS) options.toast(`관심종목은 ${MAX_ITEMS}개까지 넣을 수 있습니다`, 'error');
+      else options.toast(`${item.symbol}은(는) 이미 관심종목에 있습니다`);
     },
   });
   const exportList = () => {
@@ -205,18 +205,18 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
   });
   const root = h(
     'aside',
-    { class: 'wl-panel', 'aria-label': 'Watchlist', hidden: !controller.open },
+    { class: 'wl-panel', 'aria-label': '관심종목', hidden: !controller.open },
     h(
       'div',
       { class: 'wl-head' },
       h('span', { class: 'wl-title' }, '관심종목'),
       addCurrent,
       h('button', { class: 'icon-btn tiny', title: '섹션 추가', 'aria-label': '섹션 추가', html: SECTION_ICON, onclick: () => void addSection() }),
-      h('button', { class: 'icon-btn tiny', title: 'Search for a symbol to add', 'aria-label': 'Search for a symbol to add', html: ICONS.search, onclick: () => options.search() }),
+      h('button', { class: 'icon-btn tiny', title: '추가할 종목 검색', 'aria-label': '추가할 종목 검색', html: ICONS.search, onclick: () => options.search() }),
       h('button', { class: 'icon-btn tiny', title: '관심종목 파일로 내보내기 (기록·백업)', 'aria-label': '관심종목 내보내기', html: EXPORT_ICON, onclick: () => exportList() }),
       h('button', { class: 'icon-btn tiny', title: '관심종목 파일 불러오기 (지금 목록을 바꿉니다)', 'aria-label': '관심종목 불러오기', html: IMPORT_ICON, onclick: () => importList() }),
       editBtn,
-      h('button', { class: 'icon-btn tiny', title: 'Hide watchlist (Alt+W)', 'aria-label': 'Hide watchlist', html: ICONS.close, onclick: () => controller.setOpen(false) }),
+      h('button', { class: 'icon-btn tiny', title: '관심종목 숨기기 (Alt+W)', 'aria-label': '관심종목 숨기기', html: ICONS.close, onclick: () => controller.setOpen(false) }),
     ),
     h('div', { class: 'wl-cols muted' }, h('span', {}, '심볼'), h('span', {}, '현재가'), h('span', { title: '목록 아래 설명 참고' }, '변동')),
     h('div', { class: 'wl-scroll' }, list, empty, notes),
@@ -256,16 +256,16 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
   root.append(widthHandle);
   const button = h(
     'button',
-    { class: 'tb-btn', title: 'Watchlist (Alt+W)', 'aria-pressed': String(controller.open), onclick: () => controller.setOpen(!controller.open) },
+    { class: 'tb-btn', title: '관심종목 (Alt+W)', 'aria-pressed': String(controller.open), onclick: () => controller.setOpen(!controller.open) },
     h('span', { html: LIST_ICON }),
-    h('span', { class: 'tb-label' }, 'Watchlist'),
+    h('span', { class: 'tb-label' }, '관심종목'),
   );
 
   // On phones the topbar is wider than the screen, so the drawing toolbar gets a toggle too.
   const drawbarButton = h('button', {
     class: 'tool-btn wl-drawbar-btn',
-    title: 'Watchlist (Alt+W)',
-    'aria-label': 'Watchlist',
+    title: '관심종목 (Alt+W)',
+    'aria-label': '관심종목',
     html: LIST_ICON,
     onclick: () => controller.setOpen(!controller.open),
   });
@@ -283,7 +283,7 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
     const last = h('span', { class: 'wl-last' });
     const pct = h('span', { class: 'wl-pct' });
     const abs = h('span', { class: 'wl-abs' });
-    const grip = h('span', { class: 'wl-grip', title: 'Drag to reorder', html: GRIP_ICON });
+    const grip = h('span', { class: 'wl-grip', title: '끌어서 순서 바꾸기', html: GRIP_ICON });
     const row = h(
       'li',
       {
@@ -315,7 +315,7 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
         {
           class: 'wl-name',
           type: 'button',
-          title: `Open ${item.symbol}. Alt+Up and Alt+Down move it, Delete removes it.`,
+          title: `${item.symbol} 열기. Alt+↑/↓로 순서 이동, Delete로 삭제`,
         },
         h('span', { class: 'wl-sym' }, options.label?.(item)?.name ?? item.symbol),
         h('span', { class: 'wl-src muted' }, options.label?.(item)?.sub ?? options.sourceName(item.source)),
@@ -324,8 +324,8 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
       h('span', { class: 'wl-chg' }, pct, abs),
       h('button', {
         class: 'wl-x',
-        title: `Remove ${item.symbol}`,
-        'aria-label': `Remove ${item.symbol}`,
+        title: `${item.symbol} 삭제`,
+        'aria-label': `${item.symbol} 삭제`,
         html: ICONS.close,
         onclick: () => controller.remove(item),
       }),
@@ -584,7 +584,7 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
       const change = q.price !== null && q.reference !== null ? computeChange(q.price, q.reference) : null;
       c.row.classList.toggle('wl-active', item.source === current.source && item.symbol === current.symbol);
       if (q.status === 'no-key' || (q.status === 'error' && q.price === null)) {
-        c.last.textContent = q.status === 'no-key' ? 'Add key' : 'Error';
+        c.last.textContent = q.status === 'no-key' ? '키 필요' : '오류';
         c.last.className = 'wl-last muted';
         c.last.title = q.error ?? '';
         c.pct.textContent = '';
@@ -595,7 +595,7 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
       const tick = c.price !== null && q.price !== null && q.price !== c.price ? (q.price > c.price ? ' tick-up' : ' tick-down') : '';
       c.last.textContent = text;
       c.last.className = `wl-last${tick}${q.status === 'paused' ? ' muted' : ''}`;
-      c.last.title = q.time ? `${q.status === 'chart' ? 'From the chart, ' : ''}updated ${new Date(q.time).toLocaleTimeString()}` : '';
+      c.last.title = q.time ? `${q.status === 'chart' ? '차트 기준, ' : ''}${new Date(q.time).toLocaleTimeString()} 갱신` : '';
       if (tick) setTimeout(() => c.last.classList.remove('tick-up', 'tick-down'), 600);
       c.price = q.price;
       const dir = direction(change?.change ?? null);
@@ -603,7 +603,7 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
       c.pct.className = `wl-pct ${dir}`;
       c.abs.textContent = formatChange(change?.change ?? null, precision);
       c.abs.className = `wl-abs ${dir}`;
-      c.pct.title = q.basis === '24h' ? 'Change over the last 24 hours' : q.basis === 'prev_close' ? 'Change since the previous daily close' : 'Change from the bar before the last one';
+      c.pct.title = q.basis === '24h' ? '최근 24시간 변동' : q.basis === 'prev_close' ? '전일 종가 대비 변동' : '직전 봉 대비 변동';
     }
   };
 
@@ -672,10 +672,10 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
     /** Adds a symbol picked in symbol search. */
     addPicked(sourceId: string, meta: SymbolMeta) {
       if (controller.add({ source: sourceId, symbol: meta.symbol })) {
-        options.toast(`Added ${meta.symbol} to the watchlist`);
+        options.toast(`${meta.symbol}을(를) 관심종목에 추가했습니다`);
         if (!controller.open) controller.setOpen(true);
       } else {
-        options.toast(controller.items().length >= MAX_ITEMS ? `The watchlist holds up to ${MAX_ITEMS} symbols` : `${meta.symbol} is already in the watchlist`, 'error');
+        options.toast(controller.items().length >= MAX_ITEMS ? `관심종목은 ${MAX_ITEMS}개까지 넣을 수 있습니다` : `${meta.symbol}은(는) 이미 관심종목에 있습니다`, 'error');
       }
     },
   };

@@ -72,9 +72,9 @@ export interface EmbedSize {
 
 export const EMBED_SIZES: readonly EmbedSize[] = [
   { label: 'Medium, 640 × 400', width: 640, height: 400 },
-  { label: 'Small, 480 × 300', width: 480, height: 300 },
-  { label: 'Large, 960 × 540', width: 960, height: 540 },
-  { label: 'Full width, 400 high', width: '100%', height: 400 },
+  { label: '작게, 480 × 300', width: 480, height: 300 },
+  { label: '크게, 960 × 540', width: 960, height: 540 },
+  { label: '전체 폭, 높이 400', width: '100%', height: 400 },
 ];
 
 const SIZE_RANGE = { min: 100, max: 4000 } as const;

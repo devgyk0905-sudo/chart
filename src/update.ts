@@ -70,8 +70,8 @@ export interface UpdateBannerOptions {
 export function createUpdateBanner(options: UpdateBannerOptions): HTMLElement {
   const reload = options.reload ?? (() => window.location.reload());
   const text = h('span', { class: 'ub-text' }, `${APP.name} was updated.`);
-  const reloadBtn = h('button', { class: 'btn btn-primary', type: 'button' }, 'Reload');
-  const closeBtn = h('button', { class: 'icon-btn', type: 'button', title: 'Close', 'aria-label': 'Close', html: ICONS.close });
+  const reloadBtn = h('button', { class: 'btn btn-primary', type: 'button' }, '새로고침');
+  const closeBtn = h('button', { class: 'icon-btn', type: 'button', title: '닫기', 'aria-label': '닫기', html: ICONS.close });
   const actions = h('span', { class: 'ub-actions' }, reloadBtn, closeBtn);
   const banner = h('div', { class: 'toast update-banner', role: 'status' }, h('div', { class: 'ub-row' }, text, actions));
   closeBtn.addEventListener('click', () => banner.remove());
@@ -79,8 +79,8 @@ export function createUpdateBanner(options: UpdateBannerOptions): HTMLElement {
     const lost = options.beforeReload();
     if (lost.length === 0) return reload();
     // Say what the reload would lose and let the user choose.
-    const anyway = h('button', { class: 'btn btn-primary', type: 'button', onclick: reload }, 'Reload anyway');
-    const later = h('button', { class: 'btn', type: 'button', onclick: () => banner.remove() }, 'Not now');
+    const anyway = h('button', { class: 'btn btn-primary', type: 'button', onclick: reload }, '그래도 새로고침');
+    const later = h('button', { class: 'btn', type: 'button', onclick: () => banner.remove() }, '나중에');
     banner.replaceChildren(
       h('div', { class: 'ub-row' }, h('span', { class: 'ub-text' }, `${APP.name} was updated. If you reload now:`)),
       h('ul', { class: 'ub-lost' }, ...lost.map((l) => h('li', {}, l))),

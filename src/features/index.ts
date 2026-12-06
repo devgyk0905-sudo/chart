@@ -441,11 +441,11 @@ export function createFeatures(deps: FeatureDeps): Features {
         'button',
         {
           class: 'tb-btn',
-          title: 'Bar replay: pick a start bar, then play forward',
+          title: '바 리플레이: 시작 봉을 고른 뒤 앞으로 재생',
           onclick: () => replay!.pick(),
         },
         h('span', { html: REPLAY_ICON }),
-        h('span', { class: 'tb-label' }, 'Replay'),
+        h('span', { class: 'tb-label' }, '리플레이'),
       );
       replay.onChange(() => replayBtn.classList.toggle('active', replay!.active || replay!.state().picking));
       const agentPanel = createAgentPanel({ storage: deps.storage, onChange: (s) => applyBridge(s) });

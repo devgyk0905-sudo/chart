@@ -1269,7 +1269,7 @@ export function registerCustomOverlays(): void {
     needDefaultPointFigure: false,
     createPointFigures: ({ coordinates, overlay }): OverlayFigure[] => {
       if (coordinates.length < 1) return [];
-      const text = overlay.extendData?.text || 'Note';
+      const text = overlay.extendData?.text || '메모';
       const st = resolveStyle('textNote', overlay.extendData);
       // Notes saved before text and background colours were split kept the background in `color`.
       const legacy =

@@ -76,7 +76,7 @@ function registerCompareIndicator(): void {
   registered = true;
   registerIndicator<Row, number, string>({
     name: COMPARE_INDICATOR,
-    shortName: 'Compare',
+    shortName: '비교',
     series: 'price',
     calcParams: [0],
     figures: [{ key: 'close', title: '', type: 'line' }],

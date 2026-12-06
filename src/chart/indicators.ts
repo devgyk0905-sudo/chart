@@ -18,43 +18,43 @@ export interface IndicatorDef {
 /** Everything users can add. Names match the chart engine's registered indicator names. */
 export const INDICATORS: readonly IndicatorDef[] = [
   // Overlays on the price pane
-  { name: 'MA', label: 'Moving Average', pane: 'main', paramLabels: ['Length'], defaults: [5, 10, 30, 60], variadic: true },
-  { name: 'EMA', label: 'Exponential Moving Average', pane: 'main', paramLabels: ['Length'], defaults: [6, 12, 20], variadic: true },
-  { name: 'SMA', label: 'Smoothed Moving Average', pane: 'main', paramLabels: ['Length', 'Weight'], defaults: [12, 2] },
-  { name: 'WMA', label: 'Weighted Moving Average', pane: 'main', paramLabels: ['Length'], defaults: [20] },
-  { name: 'HMA', label: 'Hull Moving Average', pane: 'main', paramLabels: ['Length'], defaults: [21] },
-  { name: 'BOLL', label: 'Bollinger Bands', pane: 'main', paramLabels: ['Length', 'Std dev'], defaults: [20, 2] },
-  { name: 'DC', label: 'Donchian Channel', pane: 'main', paramLabels: ['Length'], defaults: [20] },
-  { name: 'VWAP', label: 'VWAP (daily)', pane: 'main', paramLabels: [], defaults: [] },
-  { name: 'SUPERTREND', label: 'Supertrend', pane: 'main', paramLabels: ['ATR length', 'Multiplier'], defaults: [10, 3] },
-  { name: 'SAR', label: 'Parabolic SAR', pane: 'main', paramLabels: ['Start', 'Step', 'Max'], defaults: [2, 2, 20] },
-  { name: 'BBI', label: 'Bull and Bear Index', pane: 'main', paramLabels: ['P1', 'P2', 'P3', 'P4'], defaults: [3, 6, 12, 24] },
-  { name: 'AVP', label: 'Average Price', pane: 'main', paramLabels: [], defaults: [] },
-  { name: 'ICHIMOKU', label: 'Ichimoku Cloud', pane: 'main', paramLabels: ['Conversion', 'Base', 'Span B', 'Displacement'], defaults: [9, 26, 52, 26] },
-  { name: 'VP', label: 'Volume Profile (visible range)', pane: 'main', paramLabels: ['Rows', 'Value area %'], defaults: [24, 70] },
+  { name: 'MA', label: '이동평균', pane: 'main', paramLabels: ['기간'], defaults: [5, 10, 30, 60], variadic: true },
+  { name: 'EMA', label: '지수 이동평균', pane: 'main', paramLabels: ['기간'], defaults: [6, 12, 20], variadic: true },
+  { name: 'SMA', label: '평활 이동평균', pane: 'main', paramLabels: ['기간', '가중치'], defaults: [12, 2] },
+  { name: 'WMA', label: '가중 이동평균', pane: 'main', paramLabels: ['기간'], defaults: [20] },
+  { name: 'HMA', label: '헐 이동평균', pane: 'main', paramLabels: ['기간'], defaults: [21] },
+  { name: 'BOLL', label: '볼린저 밴드', pane: 'main', paramLabels: ['기간', '표준편차'], defaults: [20, 2] },
+  { name: 'DC', label: '돈치안 채널', pane: 'main', paramLabels: ['기간'], defaults: [20] },
+  { name: 'VWAP', label: 'VWAP (일별)', pane: 'main', paramLabels: [], defaults: [] },
+  { name: 'SUPERTREND', label: '슈퍼트렌드', pane: 'main', paramLabels: ['ATR 기간', '배수'], defaults: [10, 3] },
+  { name: 'SAR', label: '파라볼릭 SAR', pane: 'main', paramLabels: ['시작', '간격', '최대'], defaults: [2, 2, 20] },
+  { name: 'BBI', label: '강세·약세 지수', pane: 'main', paramLabels: ['P1', 'P2', 'P3', 'P4'], defaults: [3, 6, 12, 24] },
+  { name: 'AVP', label: '평균 가격', pane: 'main', paramLabels: [], defaults: [] },
+  { name: 'ICHIMOKU', label: '일목균형표', pane: 'main', paramLabels: ['전환선', '기준선', '선행스팬 B', '이동'], defaults: [9, 26, 52, 26] },
+  { name: 'VP', label: '매물대 (보이는 구간)', pane: 'main', paramLabels: ['구간 수', '가치 영역 %'], defaults: [24, 70] },
   // Separate panes
-  { name: 'VOL', label: 'Volume', pane: 'sub', paramLabels: ['MA length'], defaults: [5, 10, 20], variadic: true },
-  { name: 'MACD', label: 'MACD', pane: 'sub', paramLabels: ['Fast', 'Slow', 'Signal'], defaults: [12, 26, 9] },
-  { name: 'RSI', label: 'Relative Strength Index', pane: 'sub', paramLabels: ['Length'], defaults: [14], variadic: true },
-  { name: 'STOCHRSI', label: 'Stochastic RSI', pane: 'sub', paramLabels: ['RSI length', 'Stoch length', 'K', 'D'], defaults: [14, 14, 3, 3] },
-  { name: 'KDJ', label: 'KDJ (Stochastic)', pane: 'sub', paramLabels: ['Length', 'K smooth', 'D smooth'], defaults: [9, 3, 3] },
-  { name: 'ATR', label: 'Average True Range', pane: 'sub', paramLabels: ['Length'], defaults: [14] },
-  { name: 'OBV', label: 'On Balance Volume', pane: 'sub', paramLabels: ['MA length'], defaults: [30] },
-  { name: 'CCI', label: 'Commodity Channel Index', pane: 'sub', paramLabels: ['Length'], defaults: [20] },
-  { name: 'DMI', label: 'Directional Movement (ADX)', pane: 'sub', paramLabels: ['Length', 'ADX smoothing'], defaults: [14, 6] },
-  { name: 'WR', label: 'Williams %R', pane: 'sub', paramLabels: ['Length'], defaults: [6, 10, 14], variadic: true },
-  { name: 'ROC', label: 'Rate of Change', pane: 'sub', paramLabels: ['Length', 'Signal'], defaults: [12, 6] },
-  { name: 'MTM', label: 'Momentum', pane: 'sub', paramLabels: ['Length', 'Signal'], defaults: [12, 6] },
-  { name: 'TRIX', label: 'TRIX', pane: 'sub', paramLabels: ['Length', 'Signal'], defaults: [12, 9] },
-  { name: 'AO', label: 'Awesome Oscillator', pane: 'sub', paramLabels: ['Fast', 'Slow'], defaults: [5, 34] },
-  { name: 'BIAS', label: 'Bias Ratio', pane: 'sub', paramLabels: ['Length'], defaults: [6, 12, 24], variadic: true },
-  { name: 'BRAR', label: 'Sentiment (BR/AR)', pane: 'sub', paramLabels: ['Length'], defaults: [26] },
-  { name: 'CR', label: 'Energy (CR)', pane: 'sub', paramLabels: ['Length', 'MA1', 'MA2', 'MA3', 'MA4'], defaults: [26, 10, 20, 40, 60] },
-  { name: 'DMA', label: 'Different of Moving Average', pane: 'sub', paramLabels: ['Short', 'Long', 'Signal'], defaults: [10, 50, 10] },
-  { name: 'EMV', label: 'Ease of Movement', pane: 'sub', paramLabels: ['Length', 'Signal'], defaults: [14, 9] },
-  { name: 'PSY', label: 'Psychological Line', pane: 'sub', paramLabels: ['Length', 'Signal'], defaults: [12, 6] },
-  { name: 'PVT', label: 'Price and Volume Trend', pane: 'sub', paramLabels: [], defaults: [] },
-  { name: 'VR', label: 'Volume Ratio', pane: 'sub', paramLabels: ['Length', 'Signal'], defaults: [24, 30] },
+  { name: 'VOL', label: '거래량', pane: 'sub', paramLabels: ['이동평균 기간'], defaults: [5, 10, 20], variadic: true },
+  { name: 'MACD', label: 'MACD', pane: 'sub', paramLabels: ['빠른 선', '느린 선', '시그널'], defaults: [12, 26, 9] },
+  { name: 'RSI', label: '상대강도지수 (RSI)', pane: 'sub', paramLabels: ['기간'], defaults: [14], variadic: true },
+  { name: 'STOCHRSI', label: '스토캐스틱 RSI', pane: 'sub', paramLabels: ['RSI 기간', '스토캐스틱 기간', 'K', 'D'], defaults: [14, 14, 3, 3] },
+  { name: 'KDJ', label: 'KDJ (스토캐스틱)', pane: 'sub', paramLabels: ['기간', 'K 평활', 'D 평활'], defaults: [9, 3, 3] },
+  { name: 'ATR', label: '평균 실제 범위 (ATR)', pane: 'sub', paramLabels: ['기간'], defaults: [14] },
+  { name: 'OBV', label: '누적 거래량 (OBV)', pane: 'sub', paramLabels: ['이동평균 기간'], defaults: [30] },
+  { name: 'CCI', label: '상품 채널 지수 (CCI)', pane: 'sub', paramLabels: ['기간'], defaults: [20] },
+  { name: 'DMI', label: '방향성 지수 (ADX)', pane: 'sub', paramLabels: ['기간', 'ADX 평활'], defaults: [14, 6] },
+  { name: 'WR', label: '윌리엄스 %R', pane: 'sub', paramLabels: ['기간'], defaults: [6, 10, 14], variadic: true },
+  { name: 'ROC', label: '변화율 (ROC)', pane: 'sub', paramLabels: ['기간', '시그널'], defaults: [12, 6] },
+  { name: 'MTM', label: '모멘텀', pane: 'sub', paramLabels: ['기간', '시그널'], defaults: [12, 6] },
+  { name: 'TRIX', label: 'TRIX', pane: 'sub', paramLabels: ['기간', '시그널'], defaults: [12, 9] },
+  { name: 'AO', label: '어썸 오실레이터', pane: 'sub', paramLabels: ['빠른 선', '느린 선'], defaults: [5, 34] },
+  { name: 'BIAS', label: '이격도', pane: 'sub', paramLabels: ['기간'], defaults: [6, 12, 24], variadic: true },
+  { name: 'BRAR', label: '심리 지표 (BR/AR)', pane: 'sub', paramLabels: ['기간'], defaults: [26] },
+  { name: 'CR', label: '에너지 (CR)', pane: 'sub', paramLabels: ['기간', 'MA1', 'MA2', 'MA3', 'MA4'], defaults: [26, 10, 20, 40, 60] },
+  { name: 'DMA', label: '이동평균 차이 (DMA)', pane: 'sub', paramLabels: ['단기', '장기', '시그널'], defaults: [10, 50, 10] },
+  { name: 'EMV', label: '이동 용이성 (EMV)', pane: 'sub', paramLabels: ['기간', '시그널'], defaults: [14, 9] },
+  { name: 'PSY', label: '투자심리선', pane: 'sub', paramLabels: ['기간', '시그널'], defaults: [12, 6] },
+  { name: 'PVT', label: '가격·거래량 추세 (PVT)', pane: 'sub', paramLabels: [], defaults: [] },
+  { name: 'VR', label: '거래량 비율', pane: 'sub', paramLabels: ['기간', '시그널'], defaults: [24, 30] },
 ];
 
 export function getIndicatorDef(name: string): IndicatorDef | undefined {
@@ -63,7 +63,7 @@ export function getIndicatorDef(name: string): IndicatorDef | undefined {
 
 export function paramLabel(def: IndicatorDef | undefined, index: number): string {
   if (!def) return `Param ${index + 1}`;
-  if (def.variadic) return `${def.paramLabels[0] ?? 'Length'} ${index + 1}`;
+  if (def.variadic) return `${def.paramLabels[0] ?? '기간'} ${index + 1}`;
   return def.paramLabels[index] ?? `Param ${index + 1}`;
 }
 
@@ -170,7 +170,7 @@ export function registerCustomIndicators(): void {
 
   registerIndicator<IchimokuRow, number>({
     name: 'ICHIMOKU',
-    shortName: 'Ichimoku',
+    shortName: '일목균형표',
     series: 'price',
     shouldOhlc: true,
     calcParams: [9, 26, 52, 26],

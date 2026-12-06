@@ -1,7 +1,7 @@
 type Child = Node | string | number | null | undefined | false;
 type Props = Record<string, unknown> & { class?: string; dataset?: Record<string, string>; html?: string };
 
-/** Tiny element factory: h('button', { class: 'x', onclick }, 'Label'). */
+/** Tiny element factory: h('button', { class: 'x', onclick }, '라벨'). */
 export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props = {}, ...children: Child[]): HTMLElementTagNameMap[K] {
   const el = document.createElement(tag);
   for (const [key, value] of Object.entries(props)) {

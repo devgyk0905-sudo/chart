@@ -41,7 +41,7 @@ export function inputField(def: InputDef, value: InputValue, onChange: (v: Input
       type: 'text',
       class: 'param-input',
       value: String(value),
-      placeholder: 'Chart symbol',
+      placeholder: '차트 종목',
       list: listId,
       autocomplete: 'off',
       spellcheck: 'false',
@@ -62,7 +62,7 @@ export function inputField(def: InputDef, value: InputValue, onChange: (v: Input
       // Values a symbol cannot have fall back to the default; show what was kept instead.
       if (validateInput(def, text) !== text) {
         el.value = String(value);
-        el.setCustomValidity('Symbols use letters, digits and . _ : / - ^ = ! &');
+        el.setCustomValidity('종목 코드는 영문·숫자와 . _ : / - ^ = ! & 만 씁니다');
         el.reportValidity();
         el.setCustomValidity('');
         return;
@@ -107,8 +107,8 @@ export function inputField(def: InputDef, value: InputValue, onChange: (v: Input
   return h('label', { class: 'param', title: def.tooltip ?? '' }, h('span', { class: 'param-label muted' }, label), h('span', { class: 'param-row' }, control));
 }
 
-const QTY_LABELS: Record<QtyType, string> = { fixed: 'Contracts', cash: 'Cash', percent_of_equity: '% of equity' };
-const COMMISSION_LABELS: Record<CommissionType, string> = { percent: '% of value', cash_per_contract: 'Per contract', cash_per_order: 'Per order' };
+const QTY_LABELS: Record<QtyType, string> = { fixed: '계약 수', cash: '현금', percent_of_equity: '자산 대비 %' };
+const COMMISSION_LABELS: Record<CommissionType, string> = { percent: '% of value', cash_per_contract: '계약당', cash_per_order: '주문당' };
 
 /**
  * Backtest settings of a strategy script: the strategy() call's values, which can be changed
@@ -160,7 +160,7 @@ function strategySettingsFields(s: ScriptInfo, manager: ScriptManager, rerender:
       h('span', { class: 'param-row' }, ...controls),
     );
 
-  const onClose = h('input', { type: 'checkbox', class: 'param-check', checked: settings.processOrdersOnClose, 'aria-label': 'Fill on bar close' }) as HTMLInputElement;
+  const onClose = h('input', { type: 'checkbox', class: 'param-check', checked: settings.processOrdersOnClose, 'aria-label': '봉 마감에 체결' }) as HTMLInputElement;
   onClose.addEventListener('change', () => set({ processOrdersOnClose: onClose.checked }));
   const any = changed('initialCapital', 'defaultQtyType', 'defaultQtyValue', 'commissionType', 'commissionValue', 'slippage', 'pyramiding', 'processOrdersOnClose');
 
@@ -170,7 +170,7 @@ function strategySettingsFields(s: ScriptInfo, manager: ScriptManager, rerender:
     h(
       'div',
       { class: 'strategy-settings-head' },
-      h('span', { class: 'param-label muted' }, 'Backtest settings'),
+      h('span', { class: 'param-label muted' }, '백테스트 설정'),
       h(
         'button',
         {
@@ -179,36 +179,36 @@ function strategySettingsFields(s: ScriptInfo, manager: ScriptManager, rerender:
           title: "Use the values from the script's strategy() call",
           onclick: () => set(null),
         },
-        'Reset',
+        '초기화',
       ),
     ),
     h(
       'div',
       { class: 'param-fields' },
-      field('Initial capital', changed('initialCapital'), scriptValue('initialCapital', String(defaults.initialCapital)), number('initialCapital', 'Initial capital', false)),
+      field('초기 자본', changed('initialCapital'), scriptValue('initialCapital', String(defaults.initialCapital)), number('initialCapital', '초기 자본', false)),
       field(
-        'Order size',
+        '주문 크기',
         changed('defaultQtyType', 'defaultQtyValue'),
         `Used by orders placed without a quantity. ${changed('defaultQtyType', 'defaultQtyValue') ? `Script value: ${defaults.defaultQtyValue} ${QTY_LABELS[defaults.defaultQtyType]}` : ''}`.trim(),
-        number('defaultQtyValue', 'Order size', false),
-        select('defaultQtyType', 'Order size type', QTY_TYPES, QTY_LABELS),
+        number('defaultQtyValue', '주문 크기', false),
+        select('defaultQtyType', '주문 크기 단위', QTY_TYPES, QTY_LABELS),
       ),
       field(
-        'Commission',
+        '수수료',
         changed('commissionType', 'commissionValue'),
         `Charged on every entry and exit. ${changed('commissionType', 'commissionValue') ? `Script value: ${defaults.commissionValue} ${COMMISSION_LABELS[defaults.commissionType]}` : ''}`.trim(),
-        number('commissionValue', 'Commission', false),
-        select('commissionType', 'Commission type', COMMISSION_TYPES, COMMISSION_LABELS),
+        number('commissionValue', '수수료', false),
+        select('commissionType', '수수료 방식', COMMISSION_TYPES, COMMISSION_LABELS),
       ),
-      field('Slippage, ticks', changed('slippage'), `Market and stop orders fill this many ticks worse. ${scriptValue('slippage', String(defaults.slippage))}`.trim(), number('slippage', 'Slippage', true)),
+      field('슬리피지 (틱)', changed('slippage'), `Market and stop orders fill this many ticks worse. ${scriptValue('slippage', String(defaults.slippage))}`.trim(), number('slippage', '슬리피지', true)),
       field(
-        'Pyramiding',
+        '피라미딩',
         changed('pyramiding'),
         `Entries allowed in the same direction; 0 and 1 both allow one. ${scriptValue('pyramiding', String(defaults.pyramiding))}`.trim(),
-        number('pyramiding', 'Pyramiding', true),
+        number('pyramiding', '피라미딩', true),
       ),
       field(
-        'Fill on bar close',
+        '봉 마감에 체결',
         changed('processOrdersOnClose'),
         `Market orders fill at the close of the bar that placed them instead of the next open. ${scriptValue('processOrdersOnClose', defaults.processOrdersOnClose ? 'on' : 'off')}`.trim(),
         onClose,
@@ -242,9 +242,9 @@ export function scriptRows(manager: ScriptManager, opts: ScriptRowsOptions): Nod
         'div',
         { class: 'active-head' },
         h('span', { class: 'catalog-name' }, s.shortTitle),
-        h('span', { class: 'muted' }, s.title === s.shortTitle ? 'Script' : s.title),
+        h('span', { class: 'muted' }, s.title === s.shortTitle ? '스크립트' : s.title),
         h('span', { class: 'pill' }, s.overlay ? 'price' : 'pane'),
-        h('button', { class: 'btn btn-ghost small', title: 'Open in the script editor', onclick: () => opts.onEdit(s.id) }, 'Edit'),
+        h('button', { class: 'btn btn-ghost small', title: '스크립트 편집기에서 열기', onclick: () => opts.onEdit(s.id) }, '편집'),
         h('button', {
           class: 'icon-btn',
           title: `Remove ${s.shortTitle}`,
@@ -257,7 +257,7 @@ export function scriptRows(manager: ScriptManager, opts: ScriptRowsOptions): Nod
         }),
       ),
       s.error ? h('p', { class: 'script-error small' }, s.error) : null,
-      s.inputs.length > 0 ? fields : h('p', { class: 'muted small' }, 'No inputs'),
+      s.inputs.length > 0 ? fields : h('p', { class: 'muted small' }, '입력값 없음'),
       strategySettingsFields(s, manager, opts.rerender),
     );
   });

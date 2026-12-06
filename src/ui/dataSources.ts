@@ -1,5 +1,4 @@
 import './dataSources.css';
-import { APP } from '../config';
 import { h } from './dom';
 import { createModal, type Modal } from './modal';
 import { SOURCES, hasKey, sourceMarkets } from '../data/sources';
@@ -11,18 +10,18 @@ import { getTimeframe } from '../data/timeframes';
 import { csvBadge, openCsvImport, openImportedDataset } from './csvImport';
 
 export const MARKET_LABELS: Record<MarketType, string> = {
-  crypto: 'Crypto',
-  stock: 'Stock',
+  crypto: '코인',
+  stock: '주식',
   etf: 'ETF',
-  forex: 'Forex',
-  index: 'Index',
+  forex: '외환',
+  index: '지수',
 };
 
 export function marketBadge(market: MarketType): HTMLElement {
   return h('span', { class: `mk-badge mk-${market}` }, MARKET_LABELS[market]);
 }
 
-const FRESHNESS_LABELS = { live: 'Live', delayed: 'Delayed', 'end-of-day': 'End of day' } as const;
+const FRESHNESS_LABELS = { live: '실시간', delayed: '지연', 'end-of-day': '일봉 마감' } as const;
 
 export const DATA_ICON =
   '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/></svg>';
@@ -42,11 +41,11 @@ function csvCard(source: DataSource, rerender: () => void): HTMLElement {
       { class: 'ds-head' },
       h('span', { class: 'ds-name' }, source.name),
       csvBadge(),
-      h('span', { class: 'ds-fresh' }, 'Static'),
+      h('span', { class: 'ds-fresh' }, '고정 데이터'),
       h('span', { class: 'spacer' }),
       h('span', { class: 'ds-keystate ok' }, '키 필요 없음'),
     ),
-    h('p', { class: 'muted small ds-note' }, 'Your own OHLCV data from a CSV file. It is kept in this browser, never uploaded, and does not update, so alerts on it never fire.'),
+    h('p', { class: 'muted small ds-note' }, 'CSV 파일로 가져온 내 OHLCV 데이터입니다. 이 브라우저에만 저장되고 올라가지 않으며, 갱신되지 않아 알림이 울리지 않습니다.'),
     datasets.length
       ? h(
           'ul',
@@ -58,7 +57,7 @@ function csvCard(source: DataSource, rerender: () => void): HTMLElement {
               h('span', { class: 'ds-name' }, d.name),
               h('span', { class: 'muted' }, `${getTimeframe(d.timeframe)!.label}, ${d.bars.toLocaleString('en-US')} bars, ${day(d.first)} to ${day(d.last)}`),
               h('span', { class: 'spacer' }),
-              h('button', { class: 'btn small', type: 'button', onclick: () => (modal?.close(), openImportedDataset(datasetMeta(d))) }, 'Open'),
+              h('button', { class: 'btn small', type: 'button', onclick: () => (modal?.close(), openImportedDataset(datasetMeta(d))) }, '열기'),
               h(
                 'button',
                 {
@@ -71,7 +70,7 @@ function csvCard(source: DataSource, rerender: () => void): HTMLElement {
                     rerender();
                   },
                 },
-                'Delete',
+                '지우기',
               ),
             ),
           ),
@@ -81,7 +80,7 @@ function csvCard(source: DataSource, rerender: () => void): HTMLElement {
       'div',
       { class: 'ds-actions' },
       h('span', { class: 'spacer' }),
-      h('button', { class: 'btn small btn-primary', type: 'button', onclick: () => (modal?.close(), openCsvImport()) }, 'Import CSV'),
+      h('button', { class: 'btn small btn-primary', type: 'button', onclick: () => (modal?.close(), openCsvImport()) }, 'CSV 가져오기'),
     ),
   );
 }
@@ -215,14 +214,14 @@ function sourceCard(source: DataSource, rerender: () => void): HTMLElement {
 
 function ensureModal(): Modal {
   if (modal) return modal;
-  const m = createModal('Data sources', { className: 'modal-data' });
+  const m = createModal('데이터 소스', { className: 'modal-data' });
   const list = h('div', { class: 'ds-list' });
   m.body.append(
     h(
       'p',
       { class: 'ds-privacy small' },
-      h('strong', {}, 'Keys stay in this browser. '),
-      `They are saved in this browser's local storage and each one is sent only to its own provider. ${APP.name} has no server and never sees them. Market data is for your own viewing; each provider's terms apply.`,
+      h('strong', {}, '키는 이 브라우저에만 남습니다. '),
+      '각 키는 이 브라우저 저장소에 보관되고 해당 제공처에만 전송됩니다(한투 키는 Vercel 환경 변수에만 있습니다). 시세 데이터는 개인 열람용이며 각 제공처 약관을 따릅니다.',
     ),
     list,
   );
@@ -253,8 +252,8 @@ export function openDataSources(sourceId?: string): void {
 export function createDataSourcesButton(): HTMLButtonElement {
   return h(
     'button',
-    { class: 'tb-btn', title: 'Data sources and API keys', onclick: () => openDataSources() },
+    { class: 'tb-btn', title: '데이터 소스와 API 키', onclick: () => openDataSources() },
     h('span', { html: DATA_ICON }),
-    h('span', { class: 'tb-label' }, 'Data'),
+    h('span', { class: 'tb-label' }, '데이터'),
   ) as HTMLButtonElement;
 }

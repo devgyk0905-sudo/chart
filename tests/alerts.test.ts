@@ -206,10 +206,10 @@ describe('sanitizeAlert and describeAlert', () => {
 
   it('describes alerts for people', () => {
     const a = sanitizeAlert({ id: 'a', source: 'binance', symbol: 'BTCUSDT', kind: 'price', condition: 'crosses_up', level: 65000.5 })!;
-    expect(describeAlert(a)).toBe('BTCUSDT price crosses up 65000.5');
+    expect(describeAlert(a)).toBe('BTCUSDT 가격 65000.5 상향 돌파');
     const d = sanitizeAlert({ id: 'b', source: 'binance', symbol: 'BTCUSDT', kind: 'drawing', condition: 'crosses', drawing: { name: 'horizontalStraightLine', points: [{ timestamp: 0, value: 60000 }] } })!;
-    expect(describeAlert(d)).toBe('BTCUSDT price crosses horizontal line at 60000');
+    expect(describeAlert(d)).toBe('BTCUSDT 가격 수평선 60000 교차');
     const i = sanitizeAlert({ id: 'c', source: 'binance', symbol: 'BTCUSDT', kind: 'indicator', condition: 'crosses_down', level: 30, indicator: { name: 'RSI', line: 'rsi1', params: [14] } })!;
-    expect(describeAlert(i)).toBe('BTCUSDT RSI(14) rsi1 crosses down 30');
+    expect(describeAlert(i)).toBe('BTCUSDT RSI(14) rsi1 30 하향 돌파');
   });
 });

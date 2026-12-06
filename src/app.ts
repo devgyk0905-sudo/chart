@@ -252,14 +252,14 @@ export class App {
   private compare: CompareController | null = null;
 
   private readonly el = {
-    symbolBtn: h('button', { class: 'symbol-btn', title: 'Search symbol (start typing anywhere)' }),
-    timeframes: h('div', { class: 'seg timeframes', role: 'group', 'aria-label': 'Timeframe' }),
+    symbolBtn: h('button', { class: 'symbol-btn', title: '종목 검색 (아무 데서나 입력 시작)' }),
+    timeframes: h('div', { class: 'seg timeframes', role: 'group', 'aria-label': '기간' }),
     // Replaces the row of timeframe buttons when the top bar is short of room.
-    timeframeSelect: h('select', { class: 'tf-select', title: 'Timeframe (Alt+1 to Alt+7)', 'aria-label': 'Timeframe' }),
+    timeframeSelect: h('select', { class: 'tf-select', title: '기간 (Alt+1 ~ Alt+7)', 'aria-label': '기간' }),
     price: h('span', { class: 'price' }),
-    status: h('span', { class: 'status', title: 'Live data connection' }),
-    themeBtn: h('button', { class: 'icon-btn', title: 'Toggle theme (Alt+L)', 'aria-label': 'Toggle theme' }),
-    drawbar: h('nav', { class: 'drawbar', 'aria-label': 'Drawing tools' }),
+    status: h('span', { class: 'status', title: '실시간 데이터 연결 상태' }),
+    themeBtn: h('button', { class: 'icon-btn', title: '밝게/어둡게 (Alt+L)', 'aria-label': '밝게/어둡게' }),
+    drawbar: h('nav', { class: 'drawbar', 'aria-label': '드로잉 도구' }),
     chart: h('div', { class: 'chart', id: 'chart' }),
     loading: h('div', { class: 'loading', hidden: true }, h('span', { class: 'spinner' })),
     toasts: h('div', { class: 'toasts', 'aria-live': 'polite' }),
@@ -313,12 +313,12 @@ export class App {
     this.helpModal = this.buildHelp();
     this.compareSearch = createSymbolSearch({
       storage,
-      title: 'Compare with',
+      title: '비교 종목',
       currentSource: () => this.layout.compare?.[this.layout.compare.length - 1]?.source ?? this.layout.source,
       onPick: (sourceId, meta) => {
         this.comparePanel.close();
         this.addCompare({ source: sourceId, symbol: meta.symbol }).then(
-          ({ report, scaled }) => this.toast(`Comparing ${report.symbol}${scaled ? '. The price scale is now percent' : ''}`),
+          ({ report, scaled }) => this.toast(`${report.symbol} 비교 중${scaled ? '. 가격 축을 퍼센트로 바꿨습니다' : ''}`),
           (error: unknown) => this.toast(error instanceof Error ? error.message : String(error), 'error'),
         );
       },
@@ -331,7 +331,7 @@ export class App {
     this.styleControl = createChartStyleControl({
       get: () => this.chartStyle(),
       set: (change) => this.setChartStyle(change),
-      hint: 'Alt+C for the next type',
+      hint: 'Alt+C로 다음 종류',
     });
   }
 
@@ -473,12 +473,12 @@ export class App {
 
     const indicatorsBtn = h(
       'button',
-      { class: 'tb-btn', title: 'Indicators (/)', onclick: () => this.indicatorPanel.open() },
+      { class: 'tb-btn', title: '지표 (/)', onclick: () => this.indicatorPanel.open() },
       h('span', { html: ICONS.indicators }),
-      h('span', { class: 'tb-label' }, 'Indicators'),
+      h('span', { class: 'tb-label' }, '지표'),
     );
     const imageBtn = h('button', { class: 'icon-btn', dataset: { action: 'image' }, title: '차트 스냅샷', 'aria-label': '차트 스냅샷', html: ICONS.camera, onclick: (e: Event) => this.openSnapshotMenu(e.currentTarget as HTMLElement) });
-    const helpBtn = h('button', { class: 'icon-btn', title: 'Keyboard shortcuts (?)', 'aria-label': 'Keyboard shortcuts', html: ICONS.keyboard, onclick: () => this.helpModal.open() });
+    const helpBtn = h('button', { class: 'icon-btn', title: '키보드 단축키 (?)', 'aria-label': '키보드 단축키', html: ICONS.keyboard, onclick: () => this.helpModal.open() });
     const ub = (label: string, path: string, run: () => void) =>
       h('button', { class: 'icon-btn', type: 'button', title: label, 'aria-label': label, html: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`, onclick: run });
     const undoGroup = h('div', { class: 'tb-undo' },
@@ -1107,7 +1107,7 @@ export class App {
     const tf = getTimeframe(id);
     if (!tf) return;
     if (!this.allowedTimeframes().includes(id)) {
-      this.toast(`${this.meta ? displayName(this.meta) : this.layout.symbol} can be shown in ${this.allowedTimeframes().map((t) => getTimeframe(t)!.label).join(', ')}`, 'error');
+      this.toast(`${this.meta ? displayName(this.meta) : this.layout.symbol}은(는) ${this.allowedTimeframes().map((t) => getTimeframe(t)!.label).join(', ')}로만 볼 수 있습니다`, 'error');
       return;
     }
     this.cancelTool();
@@ -1131,7 +1131,7 @@ export class App {
         ? this.chart.createIndicator({ name, calcParams, paneId: CANDLE_PANE }, true)
         : this.chart.createIndicator({ name, calcParams }, false);
     if (!id) {
-      this.toast(`Indicator ${name} is not available`, 'error');
+      this.toast(`${name} 지표를 쓸 수 없습니다`, 'error');
       return null;
     }
     const created = this.chart.getIndicators({ id })[0];
@@ -1319,7 +1319,7 @@ export class App {
       ...this.overlayHandlers(),
     });
     if (typeof id !== 'string') {
-      this.toast(`Drawing tool ${overlayName} is not available`, 'error');
+      this.toast(`${overlayName} 드로잉 도구를 쓸 수 없습니다`, 'error');
       return;
     }
     this.pendingDrawing = id;
@@ -1349,7 +1349,7 @@ export class App {
       this.updateDrawbar();
     }
     if (overlay.name === 'textNote' && !(overlay.extendData as { text?: string } | undefined)?.text) {
-      const text = await promptText('Text note');
+      const text = await promptText('텍스트 메모');
       if (!text) {
         this.chart.removeOverlay({ id: overlay.id });
         return;
@@ -2455,12 +2455,12 @@ export class App {
     const change = candle.open ? ((candle.close - candle.open) / candle.open) * 100 : 0;
     this.el.price.replaceChildren(
       h('span', { class: `price-last ${prev === null ? '' : candle.close >= prev ? 'tick-up' : 'tick-down'}` }, candle.close.toFixed(precision)),
-      h('span', { class: `price-change ${change >= 0 ? 'up' : 'down'}`, title: 'Change since the current bar opened' }, `${change >= 0 ? '+' : ''}${change.toFixed(2)}%`),
+      h('span', { class: `price-change ${change >= 0 ? 'up' : 'down'}`, title: '현재 봉 시가 대비 변동' }, `${change >= 0 ? '+' : ''}${change.toFixed(2)}%`),
     );
   }
 
   private setStreamStatus(status: StreamStatus): void {
-    const labels: Record<StreamStatus, string> = { connecting: 'Connecting', live: 'Live', reconnecting: 'Reconnecting', closed: 'Offline', polling: 'Polling', delayed: 'Delayed', static: 'Static' };
+    const labels: Record<StreamStatus, string> = { connecting: '연결 중', live: '실시간', reconnecting: '다시 연결 중', closed: '오프라인', polling: '주기 갱신', delayed: '지연', static: '고정 데이터' };
     this.el.status.className = `status status-${status}`;
     this.el.status.replaceChildren(h('span', { class: 'dot' }), h('span', { class: 'status-label' }, labels[status]));
   }
@@ -2555,13 +2555,13 @@ export class App {
     this.saveDrawings();
     this.scriptPanel?.saveDraft();
     const lost: string[] = [];
-    if (this.shared?.storage.temporary) lost.push('This shared chart opens again as the link has it, without your changes. Use Keep it to save it as your chart first.');
-    if (this.features.replayActive()) lost.push('Bar replay ends.');
+    if (this.shared?.storage.temporary) lost.push('공유받은 차트는 고친 내용 없이 링크 그대로 다시 열립니다. 먼저 [내 차트로 저장]을 눌러 저장하세요.');
+    if (this.features.replayActive()) lost.push('바 리플레이가 끝납니다.');
     return lost;
   }
 
   private persistLayout(): void {
-    if (!this.store.saveLayout(this.layout)) this.toast('Could not save layout to browser storage', 'error');
+    if (!this.store.saveLayout(this.layout)) this.toast('화면 배치를 브라우저에 저장하지 못했습니다', 'error');
   }
 
   // ---------------------------------------------------------------- keyboard
@@ -2673,23 +2673,23 @@ export class App {
   }
 
   private buildHelp() {
-    const modal = createModal('Keyboard shortcuts', { className: 'modal-small' });
+    const modal = createModal('키보드 단축키', { className: 'modal-small' });
     const rows: Array<[string, string]> = [
-      ['Any letter or digit', 'Search symbols'],
-      ['/ or Alt+I', 'Indicators'],
-      ['Alt+1 ... Alt+7', 'Timeframes 1m to 1W'],
+      ['아무 글자나 숫자', '종목 검색'],
+      ['/ or Alt+I', '지표'],
+      ['Alt+1 ... Alt+7', '기간 1분 ~ 1주'],
       ...DRAWING_TOOLS.filter((t) => t.shortcut).map((t): [string, string] => [shortcutLabel(t.shortcut!), t.label]),
-      ['Alt+M', 'Magnet on or off'],
-      ['Alt+C', 'Next chart type'],
-      ['Delete / Backspace', 'Delete selected drawing'],
+      ['Alt+M', '자석 켜기/끄기'],
+      ['Alt+C', '다음 차트 종류'],
+      ['Delete / Backspace', '선택한 드로잉 지우기'],
       ['Ctrl+Z', '드로잉 실행 취소'],
       ['Ctrl+Y · Ctrl+Shift+Z', '드로잉 다시 실행'],
-      ['Double click a note', 'Edit note text'],
-      ['Esc', 'Cancel drawing or close dialog'],
-      ['Alt+L', 'Light or dark theme'],
-      ['Alt+W', 'Show or hide the watchlist'],
-      ['Alt+K', 'Share a link to this chart'],
-      ['?', 'This list'],
+      ['메모 더블클릭', '메모 글 고치기'],
+      ['Esc', '그리기 취소 또는 창 닫기'],
+      ['Alt+L', '밝게/어둡게'],
+      ['Alt+W', '관심종목 보이기/숨기기'],
+      ['Alt+K', '이 차트 링크 공유'],
+      ['?', '이 목록'],
     ];
     modal.body.append(
       h('table', { class: 'shortcuts' }, h('tbody', {}, ...rows.map(([k, v]) => h('tr', {}, h('td', {}, h('kbd', {}, k)), h('td', {}, v))))),
@@ -2779,7 +2779,7 @@ export class App {
    */
   async addCompare(item: CompareSymbol): Promise<{ report: CompareReport; scaled: boolean }> {
     const compare = this.compare;
-    if (!compare) throw new Error('The chart is not ready');
+    if (!compare) throw new Error('차트가 아직 준비되지 않았습니다');
     if (!SOURCES.some((s) => s.id === item.source)) throw new Error(`Unknown data source ${item.source}`);
     if (compare.has(item)) throw new Error(`${item.symbol} on ${getSource(item.source).name} is already compared`);
     if (compare.size >= MAX_COMPARE) throw new Error(`At most ${MAX_COMPARE} symbols can be compared. Remove one first.`);
@@ -3027,7 +3027,7 @@ export class App {
     setCsvImportHandler((sourceId, meta) => {
       const d = csvStore().get(meta.symbol);
       this.setSymbol(sourceId, meta);
-      if (d) this.toast(`${d.name}: ${d.bars.toLocaleString('en-US')} bars of ${getTimeframe(d.timeframe)!.label}`);
+      if (d) this.toast(`${d.name}: ${getTimeframe(d.timeframe)!.label} 봉 ${d.bars.toLocaleString('en-US')}개`);
     });
     const wrap = this.root.querySelector<HTMLElement>('.chart-wrap');
     if (wrap) bindCsvDrop(wrap);

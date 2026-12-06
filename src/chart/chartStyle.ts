@@ -22,18 +22,18 @@ export interface ChartStyle {
 export const DEFAULT_CHART_STYLE: Readonly<ChartStyle> = Object.freeze({ type: 'candles', scale: 'normal' });
 
 export const CHART_TYPE_LABELS: Record<ChartType, string> = {
-  candles: 'Candles',
-  hollow_candles: 'Hollow candles',
-  bars: 'Bars',
-  line: 'Line',
-  area: 'Area',
-  heikin_ashi: 'Heikin Ashi',
+  candles: '캔들',
+  hollow_candles: '속 빈 캔들',
+  bars: '바',
+  line: '라인',
+  area: '영역',
+  heikin_ashi: '하이킨아시',
 };
 
 export const PRICE_SCALE_LABELS: Record<PriceScale, string> = {
-  normal: 'Normal',
-  log: 'Logarithmic',
-  percent: 'Percent',
+  normal: '일반',
+  log: '로그',
+  percent: '퍼센트',
 };
 
 export function isChartType(v: unknown): v is ChartType {

@@ -154,7 +154,7 @@ describe('SwitchingLoader', () => {
     const loader = new SwitchingLoader(fakeLive().live);
     const waiting = loader.nextLoad(100);
     vi.advanceTimersByTime(150);
-    await expect(waiting).rejects.toThrow(/Timed out/);
+    await expect(waiting).rejects.toThrow(/시간이 초과/);
     vi.useRealTimers();
   });
 });
