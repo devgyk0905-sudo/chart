@@ -3,10 +3,20 @@ import { createModal } from './modal';
 import { h } from './dom';
 
 const FAV_KEY = 'scandle.tf.favorites';
-export const DEFAULT_FAVORITES: readonly TimeframeId[] = ['1m', '5m', '15m', '1h', '4h', '1D', '1W', '1M', '6M'];
+export const DEFAULT_FAVORITES: readonly TimeframeId[] = ['4h', '1D', '1W', '1M'];
 
 export function loadFavorites(): TimeframeId[] {
   try {
+    // Once: the top bar starts again from 4시·날·주·달.
+    if (localStorage.getItem('scandle.tf.favorites.reset1') !== '1') {
+      localStorage.setItem('scandle.tf.favorites.reset1', '1');
+      localStorage.setItem(FAV_KEY, JSON.stringify(DEFAULT_FAVORITES));
+    }
+    // Once: the bar starts from the new default (4시·날·주·달), stars added later stay.
+    if (localStorage.getItem('scandle.tf.favorites.v2') !== '1') {
+      localStorage.setItem('scandle.tf.favorites.v2', '1');
+      localStorage.setItem(FAV_KEY, JSON.stringify(DEFAULT_FAVORITES));
+    }
     const raw = JSON.parse(localStorage.getItem(FAV_KEY) ?? 'null') as unknown;
     if (Array.isArray(raw)) {
       const ids = raw.filter(isTimeframeId);

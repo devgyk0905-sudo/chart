@@ -2899,3 +2899,10 @@ input.switch:checked::after {
   gap: 4px;
   cursor: pointer;
 }
+
+/* Icon glyphs for the chart's own legend buttons (subset of Tabler Icons, MIT). */
+@font-face {
+  font-family: 'sc-icons';
+  src: url('/fonts/sc-icons.woff2') format('woff2');
+  font-display: block;
+}

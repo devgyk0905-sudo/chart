@@ -180,6 +180,8 @@ async function pull(join = false): Promise<string[]> {
     } finally {
       applying = false;
     }
+    // The app picks up settings that arrive after it has started (a slow first pull).
+    if (changed.length) window.dispatchEvent(new CustomEvent('scandle:synced', { detail: changed }));
     if (backedUp) {
       let size = 0;
       const kept: Record<string, string> = {};

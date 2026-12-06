@@ -67,6 +67,15 @@ export function loadCanvas(): CanvasSettings {
   }
 }
 
+/** True once the user has saved canvas settings; they then apply in the light theme too. */
+export function hasSavedCanvas(): boolean {
+  try {
+    return window.localStorage.getItem(KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
 export function saveCanvas(s: CanvasSettings): void {
   try {
     window.localStorage.setItem(KEY, JSON.stringify(s));

@@ -6,9 +6,9 @@ import { DRAWING_TOOLS, defaultFibExtLevels, defaultFibLevels, defaultFibLog, sa
 import { defaultStyle, resolveStyle, saveDefaultStyle, type DrawingStyle } from './chart/drawingStyle';
 import { editDrawingStyle, loadTemplates, saveTemplates } from './ui/styleEditor';
 import { DrawbarGroups, FavoritesBar } from './ui/drawbarGroups';
-import { EXAMPLES, NEW_SCRIPT, PERSONAL } from './script/examples';
+import { EXAMPLES, NEW_SCRIPT } from './script/examples';
 import { SelectionBar } from './ui/selectionBar';
-import { canvasStyles, loadCanvas, saveCanvas, type CanvasSettings } from './chart/canvasSettings';
+import { canvasStyles, hasSavedCanvas, loadCanvas, saveCanvas, type CanvasSettings } from './chart/canvasSettings';
 import { openChartSettings } from './ui/canvasDialog';
 import { ObjectTree, TREE_ICONS } from './ui/objectTree';
 import { CHART_TYPE_LABELS, nextChartType, parseChartStyleChange, type ChartStyle } from './chart/chartStyle';
@@ -55,7 +55,7 @@ const CLIPBOARD_KEY = 'scandle.drawing-clipboard';
 const DRAWINGS_GROUP = 'drawings';
 
 /** Scripts every browser starts with (names from the script examples). */
-const PERSONAL_DEFAULT_SCRIPTS = ['레이디 5중 EMA (20/50/100/200/365)', 'RSI Divergence Indicator'];
+const PERSONAL_DEFAULT_SCRIPTS = ['RSI Divergence Indicator'];
 
 /** What a drawing keeps in its overlay's extendData. */
 interface DrawingExt {
@@ -287,7 +287,6 @@ export class App {
     this.layout = this.store.loadLayout();
     if (!shared) {
       this.applyPersonalDefaults();
-      this.seedPersonalScripts();
       this.moveUsDrawingsToKis();
     }
     this.symbolSearch = createSymbolSearch({
@@ -351,6 +350,17 @@ export class App {
     (window as any).__chart = chart;
     this.chart.setStyles(chartStyles(this.layout.theme));
     this.applyCanvas();
+    // Canvas settings that come down from the cloud after start (or change in another tab).
+    const reloadCanvas = () => {
+      this.canvas = loadCanvas();
+      this.applyCanvas();
+    };
+    window.addEventListener('scandle:synced', (e) => {
+      if (((e as CustomEvent<string[]>).detail ?? []).some((k) => k.includes('canvas'))) reloadCanvas();
+    });
+    window.addEventListener('storage', (e) => {
+      if (e.key?.includes('canvas')) reloadCanvas();
+    });
     this.installFreePan();
     onNotesChange(() => this.updateLegendButtons());
     this.installIndicatorButtons();
@@ -924,15 +934,10 @@ export class App {
   private minimizedPanes = new Set<string>();
   private installIndicatorButtons(): void {
     // Text glyphs (icon_font) draw where they are clicked; the engine's path icons do not line up.
-    const icon = (id: string, code: string, size = 13) => ({
-      id, position: 'middle', type: 'icon_font', size, color: '#8a929e', activeColor: '#e6e8ec',
-      backgroundColor: 'transparent', activeBackgroundColor: 'rgba(128,128,128,0.28)', borderRadius: 3,
-      paddingLeft: 3, paddingRight: 3, paddingTop: 2, paddingBottom: 2, marginLeft: 2, marginRight: 0, marginTop: 0, marginBottom: 0,
-      content: { family: 'system-ui, sans-serif', code },
-    });
-    this.chart.setStyles({
-      indicator: { tooltip: { features: [icon('ind-eye', '◉'), icon('ind-settings', '⚙'), icon('ind-source', '{}', 12), icon('ind-delete', '✕', 12)] } },
-    } as never);
+    // All four drawn from one icon font (sc-icons, a Tabler subset) so they are the same size;
+    // the eye is open while the indicator shows and closed while it is hidden.
+    this.chart.setStyles({ indicator: { tooltip: { features: this.indicatorFeatures(false) } } } as never);
+    void document.fonts?.load('14px sc-icons').then(() => this.chart.resize(), () => undefined);
     this.chart.subscribeAction('onIndicatorTooltipFeatureClick', (data: unknown) => {
       const d = data as { indicator?: { id: string; name: string }; feature?: { id?: string } };
       if (d.indicator && d.feature?.id) this.onIndicatorButton(d.indicator.id, d.feature.id);
@@ -941,6 +946,16 @@ export class App {
       this.applyHiddenIndicators();
       this.renderPhoneLegend();
     }, 1500);
+  }
+
+  private indicatorFeatures(hidden: boolean): unknown[] {
+    const icon = (id: string, code: string) => ({
+      id, position: 'middle', type: 'icon_font', size: 14, color: '#8a929e', activeColor: '#e6e8ec',
+      backgroundColor: 'transparent', activeBackgroundColor: 'rgba(128,128,128,0.28)', borderRadius: 3,
+      paddingLeft: 3, paddingRight: 3, paddingTop: 3, paddingBottom: 3, marginLeft: 2, marginRight: 0, marginTop: 0, marginBottom: 0,
+      content: { family: 'sc-icons', code },
+    });
+    return [icon('ind-eye', hidden ? '\uf7ec' : '\uea9a'), icon('ind-settings', '\ueb20'), icon('ind-source', '\uea77'), icon('ind-delete', '\ueb55')];
   }
 
   /** Built-in indicators and scripts on the chart, named as in the legend. */
@@ -959,7 +974,10 @@ export class App {
     const panes = new Map<string, boolean>();
     for (const ind of this.chart.getIndicators()) {
       const hide = this.isIndicatorHidden(ind.id);
-      if (ind.visible === hide) this.chart.overrideIndicator({ id: ind.id, visible: !hide } as never);
+      if (ind.visible === hide) {
+        this.chart.overrideIndicator({ id: ind.id, visible: !hide } as never);
+        this.chart.overrideIndicator({ id: ind.id, styles: { tooltip: { features: this.indicatorFeatures(hide) } } } as never);
+      }
       if (ind.paneId !== CANDLE_PANE) panes.set(ind.paneId, (panes.get(ind.paneId) ?? true) && hide);
     }
     // A lower pane whose indicators are all hidden folds away instead of leaving an empty strip.
@@ -2004,9 +2022,13 @@ export class App {
     }
   }
 
-  /** The user's canvas settings (background, grid, crosshair, axes, candle colours) for the dark theme. */
+  /**
+   * The user's canvas settings (background, grid, crosshair, axes, candle colours). Saved settings
+   * apply in both themes (a dark canvas can stay dark with a light page); unsaved defaults are the
+   * dark theme's.
+   */
   private applyCanvas(): void {
-    const dark = (this.layout.theme ?? 'dark') === 'dark';
+    const dark = (this.layout.theme ?? 'dark') === 'dark' || hasSavedCanvas();
     this.el.chart.style.background = dark ? this.canvas.background : '';
     if (!this.chart) return;
     if (dark) this.chart.setStyles(canvasStyles(this.canvas));
@@ -2869,19 +2891,6 @@ export class App {
       this.storage.setItem(FLAG, '1');
     } catch {
       /* storage blocked: nothing to move */
-    }
-  }
-
-  /** Puts the owner's own scripts (Dioni, Kzx) into 내 스크립트 once; they are not examples. */
-  private seedPersonalScripts(): void {
-    const FLAG = 'scandle.personal.lib.v1';
-    try {
-      if (this.storage.getItem(FLAG) === '1') return;
-      const have = new Set(libraryScripts().map((x) => x.title));
-      for (const x of PERSONAL) if (!have.has(x.name)) saveToLibrary(x.name, x.source);
-      this.storage.setItem(FLAG, '1');
-    } catch {
-      /* storage unavailable */
     }
   }
 

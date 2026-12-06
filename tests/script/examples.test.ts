@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { EXAMPLES, NEW_SCRIPT, PERSONAL } from '../../src/script/examples';
+import { EXAMPLES, NEW_SCRIPT } from '../../src/script/examples';
 import { sanitizeScripts } from '../../src/script/persist';
 import { sanitizeLayout } from '../../src/store/layout';
 import { CANDLES, compile } from './fixtures';
 
 describe('example scripts', () => {
   it('ships fifteen indicators and four strategies', () => {
-    expect(EXAMPLES).toHaveLength(17);
+    expect(EXAMPLES).toHaveLength(16);
     expect(EXAMPLES.filter((ex) => compile(ex.source).isStrategy)).toHaveLength(4);
   });
 
-  for (const ex of [...PERSONAL, ...EXAMPLES, { name: 'New script', source: NEW_SCRIPT }]) {
+  for (const ex of [...EXAMPLES, { name: 'New script', source: NEW_SCRIPT }]) {
     it(`${ex.name} compiles, runs and draws something`, () => {
       const e = compile(ex.source);
       const r = e.run(CANDLES);
