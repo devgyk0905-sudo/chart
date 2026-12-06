@@ -6,7 +6,7 @@
  * mapped onto the chart's bars by time. Without lookahead a chart bar only sees requested
  * bars that had closed by the time the chart bar closed.
  */
-import { getTimeframe, resampleCandles, timeframeForMs, type TimeframeId } from '../data/timeframes';
+import { getTimeframe, isTimeframeId, resampleCandles, timeframeForMs, type TimeframeId } from '../data/timeframes';
 import { BudgetError, ScriptError, type Span } from './errors';
 import { Frame, Runtime, type Candle, type FrameLayout, type SymbolContext } from './runtime';
 import { Tuple } from './values';
@@ -51,7 +51,7 @@ export function parseRequestSymbol(text: string): Pick<SecurityRequest, 'symbol'
   return { source: null, symbol: t };
 }
 
-export const timeframeMessage = (text: string): string => `Timeframe "${text}" is not available; use 1, 3, 5, 15, 30, 60, 120, 180, 240, D, W, M, 3M, 6M or 12M`;
+export const timeframeMessage = (text: string): string => `Timeframe "${text}" is not available; use 1, 3, 5, 15, 30, 45, 60, 120, 180, 240, 360, 480, 720, D, W, M, 3M, 6M or 12M`;
 
 /** A request with the chart's symbol, source and timeframe filled in. */
 export interface ResolvedRequest {
@@ -113,6 +113,17 @@ const TIMEFRAME_NAMES: Record<string, TimeframeId> = {
   '3m': '3m',
   '30': '30m',
   '30m': '30m',
+  '45': '45m',
+  '45m': '45m',
+  '360': '6h',
+  '6h': '6h',
+  '6H': '6h',
+  '480': '8h',
+  '8h': '8h',
+  '8H': '8h',
+  '720': '12h',
+  '12h': '12h',
+  '12H': '12h',
   '120': '2h',
   '2h': '2h',
   '2H': '2h',
@@ -126,7 +137,11 @@ const TIMEFRAME_NAMES: Record<string, TimeframeId> = {
 
 /** Kandle timeframe for a script timeframe string ("60", "240", "D", "1W", "4h"...), or null. */
 export function requestTimeframe(text: string): TimeframeId | null {
-  return Object.prototype.hasOwnProperty.call(TIMEFRAME_NAMES, text.trim()) ? TIMEFRAME_NAMES[text.trim()] : null;
+  const t = text.trim();
+  if (Object.prototype.hasOwnProperty.call(TIMEFRAME_NAMES, t)) return TIMEFRAME_NAMES[t];
+  // Custom bar sizes go by their own id ("90m", "2D").
+  if (isTimeframeId(t) && getTimeframe(t)?.custom) return t;
+  return null;
 }
 
 /** The script notation of a Kandle timeframe: "1", "60", "D", "W"... */
@@ -143,7 +158,7 @@ export function periodOf(tf: TimeframeId): string {
     case '12M':
       return tf;
     default:
-      return String(getTimeframe(tf)!.ms / 60_000);
+      return getTimeframe(tf)?.custom ? tf : String(getTimeframe(tf)!.ms / 60_000);
   }
 }
 

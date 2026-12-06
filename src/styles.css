@@ -2854,3 +2854,36 @@ input.switch:checked::after {
     padding-top: calc(env(safe-area-inset-top) + 46px);
   }
 }
+
+/* Timeframe menu: custom intervals. */
+.tf-add {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 8px 10px;
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: transparent;
+  color: var(--accent);
+  text-align: left;
+  cursor: pointer;
+}
+.tf-add:hover {
+  background: var(--hover);
+}
+.tf-remove {
+  font-size: 15px;
+  line-height: 1;
+  margin-left: auto;
+}
+.tf-custom-row {
+  display: grid;
+  grid-template-columns: 60px 1fr;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.tf-custom-err {
+  color: var(--down);
+  min-height: 1em;
+}

@@ -4,7 +4,7 @@ export interface ScriptExample {
   source: string;
 }
 
-export const EXAMPLES: readonly ScriptExample[] = [
+const ALL: readonly ScriptExample[] = [
   {
     name: 'Dioni 근사판',
     source: `// Dioni 근사판 — 트레이딩뷰 "Dioni-V6 SD Edition"(소스 비공개)의 화면과 설정을 보고 비슷하게 만든 지표.
@@ -784,3 +784,10 @@ len = input.int(20, "Length", minval = 1)
 
 plot(ta.ema(close, len), "EMA", color.blue, 2)
 `;
+
+/**
+ * The owner's own scripts (Dioni approximation, Kzx). They are not examples: they are put once
+ * into 내 스크립트 (see seedPersonalScripts) and kept there.
+ */
+export const PERSONAL: readonly ScriptExample[] = ALL.filter((x) => x.name === 'Dioni 근사판' || x.name === 'Kzx | RSI + Div');
+export const EXAMPLES: readonly ScriptExample[] = ALL.filter((x) => !PERSONAL.includes(x));

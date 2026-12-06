@@ -27,6 +27,7 @@ import type { Theme } from '../store/layout';
 import { h, ICONS } from '../ui/dom';
 import { embedLayout, isolateStorage, type EmbedPane } from './state';
 import './embed.css';
+import { KO_LOCALE } from '../chart/locale';
 
 const CANDLE_PANE = 'candle_pane';
 
@@ -74,7 +75,7 @@ async function mountPane(cell: HTMLElement, spec: EmbedPane, hooks: PaneHooks): 
   const el = h('div', { class: 'chart' });
   const loading = h('div', { class: 'loading', hidden: true }, h('span', { class: 'spinner' }));
   cell.append(el, loading);
-  const chart = init(el, { locale: 'en-US', styles: hooks.theme });
+  const chart = init(el, { locale: KO_LOCALE, styles: hooks.theme });
   if (!chart) {
     hooks.note(`${spec.symbol} could not be drawn in this browser.`);
     return null;

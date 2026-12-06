@@ -171,7 +171,7 @@ export class ObjectTree {
             { class: `ot-row ot-indicator${ind.hidden ? ' is-hidden' : ''}` },
             h('span', { class: 'ot-icon', html: svg('<path d="M3 17l5-6 4 4 5-7 4 5"/>') }),
             h('span', { class: 'ot-name', title: `${ind.name} · 더블클릭: 설정`, ondblclick: () => this.host.indicatorSettings?.(ind.id) }, ind.name),
-            h('button', { class: 'ot-btn', title: '설정', 'aria-label': '설정', html: svg('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>'), onclick: () => this.host.indicatorSettings?.(ind.id) }),
+            h('button', { class: 'ot-btn', title: '설정', 'aria-label': '설정', html: svg('<path d="M10.33 4.32c.43-1.76 2.92-1.76 3.35 0a1.72 1.72 0 0 0 2.57 1.07c1.54-.94 3.31.83 2.37 2.37a1.72 1.72 0 0 0 1.06 2.57c1.76.43 1.76 2.92 0 3.35a1.72 1.72 0 0 0-1.07 2.57c.94 1.54-.83 3.31-2.37 2.37a1.72 1.72 0 0 0-2.57 1.06c-.43 1.76-2.92 1.76-3.35 0a1.72 1.72 0 0 0-2.57-1.07c-1.54.94-3.31-.83-2.37-2.37a1.72 1.72 0 0 0-1.06-2.57c-1.76-.43-1.76-2.92 0-3.35a1.72 1.72 0 0 0 1.07-2.57c-.94-1.54.83-3.31 2.37-2.37 1 .61 2.3.07 2.57-1.06z"/><circle cx="12" cy="12" r="3"/>'), onclick: () => this.host.indicatorSettings?.(ind.id) }),
             h('button', { class: 'ot-btn', title: ind.hidden ? '보이기' : '숨기기', 'aria-label': ind.hidden ? '보이기' : '숨기기', html: ind.hidden ? TREE_ICONS.eyeOff : TREE_ICONS.eye, onclick: () => { this.host.setIndicatorHidden?.(ind.id, !ind.hidden); this.refresh(); } }),
             h('button', { class: 'ot-btn', title: '지우기', 'aria-label': '지우기', html: TREE_ICONS.trash, onclick: () => { this.host.deleteIndicator?.(ind.id); this.refresh(); } }),
           ),
@@ -302,7 +302,7 @@ export class ObjectTree {
       },
       h('span', { class: 'ot-icon', html: tool?.icon ?? '' }),
       h('span', { class: 'ot-name', title: `${label}\nCtrl+클릭: 여러 개 고르기 · Shift+클릭: 범위 고르기`, onclick: (e: MouseEvent) => this.pick(item.id, e) }, label),
-      h('button', { class: 'ot-btn', title: '설정', 'aria-label': '설정', html: svg('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>'), onclick: () => this.host.edit(item.id) }),
+      h('button', { class: 'ot-btn', title: '설정', 'aria-label': '설정', html: svg('<path d="M10.33 4.32c.43-1.76 2.92-1.76 3.35 0a1.72 1.72 0 0 0 2.57 1.07c1.54-.94 3.31.83 2.37 2.37a1.72 1.72 0 0 0 1.06 2.57c1.76.43 1.76 2.92 0 3.35a1.72 1.72 0 0 0-1.07 2.57c.94 1.54-.83 3.31-2.37 2.37a1.72 1.72 0 0 0-2.57 1.06c-.43 1.76-2.92 1.76-3.35 0a1.72 1.72 0 0 0-2.57-1.07c-1.54.94-3.31-.83-2.37-2.37a1.72 1.72 0 0 0-1.06-2.57c-1.76-.43-1.76-2.92 0-3.35a1.72 1.72 0 0 0 1.07-2.57c-.94-1.54.83-3.31 2.37-2.37 1 .61 2.3.07 2.57-1.06z"/><circle cx="12" cy="12" r="3"/>'), onclick: () => this.host.edit(item.id) }),
       h('span', { class: 'ot-move' }, h('span', { class: 'ot-btn', html: TREE_ICONS.move }), move),
       h('button', {
         class: 'ot-btn',

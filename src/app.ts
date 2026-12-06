@@ -6,7 +6,7 @@ import { DRAWING_TOOLS, defaultFibExtLevels, defaultFibLevels, defaultFibLog, sa
 import { defaultStyle, resolveStyle, saveDefaultStyle, type DrawingStyle } from './chart/drawingStyle';
 import { editDrawingStyle, loadTemplates, saveTemplates } from './ui/styleEditor';
 import { DrawbarGroups, FavoritesBar } from './ui/drawbarGroups';
-import { EXAMPLES, NEW_SCRIPT } from './script/examples';
+import { EXAMPLES, NEW_SCRIPT, PERSONAL } from './script/examples';
 import { SelectionBar } from './ui/selectionBar';
 import { canvasStyles, loadCanvas, saveCanvas, type CanvasSettings } from './chart/canvasSettings';
 import { openChartSettings } from './ui/canvasDialog';
@@ -15,6 +15,7 @@ import { CHART_TYPE_LABELS, nextChartType, parseChartStyleChange, type ChartStyl
 import { applyChartType, applyPriceScale, registerChartTypes } from './chart/chartStyleRender';
 import { SOURCES, cachedSymbols, getSource, loadSymbols } from './data/sources';
 import { starButton } from './ui/indicatorFavs';
+import { rememberName } from './symbolNames';
 import { createSyncButton, openSyncDialog, syncStatusText } from './sync';
 import { hasNotes, onNotesChange, openMemo, setChartSnapshot } from './notes';
 import { NOTES_ICON, NotesPanel } from './ui/notesPanel';
@@ -48,6 +49,7 @@ import { createUpdateBanner } from './update';
 import { CompareController, type CompareReport } from './compare/controller';
 import { createComparePanel, type ComparePanel } from './compare/panel';
 import { MAX_COMPARE, type CompareSymbol } from './compare/series';
+import { KO_LOCALE } from './chart/locale';
 
 const CLIPBOARD_KEY = 'scandle.drawing-clipboard';
 const DRAWINGS_GROUP = 'drawings';
@@ -285,6 +287,7 @@ export class App {
     this.layout = this.store.loadLayout();
     if (!shared) {
       this.applyPersonalDefaults();
+      this.seedPersonalScripts();
       this.moveUsDrawingsToKis();
     }
     this.symbolSearch = createSymbolSearch({
@@ -342,7 +345,7 @@ export class App {
     this.render();
     this.applyTheme(this.layout.theme, false);
 
-    const chart = init(this.el.chart, { locale: 'en-US', styles: this.layout.theme });
+    const chart = init(this.el.chart, { locale: KO_LOCALE, styles: this.layout.theme });
     if (!chart) throw new Error('Chart failed to initialise');
     this.chart = chart;
     (window as any).__chart = chart;
@@ -784,7 +787,7 @@ export class App {
         ...(sel
           ? [
               act(ind.hidden ? '보이기' : '숨기기', ind.hidden ? ICON_EYE_OFF : ICON_EYE, () => this.setIndicatorHidden(ind.id, !ind.hidden)),
-              act('설정', icon('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>'), () => this.indicatorPanel.open()),
+              act('설정', icon('<path d="M10.33 4.32c.43-1.76 2.92-1.76 3.35 0a1.72 1.72 0 0 0 2.57 1.07c1.54-.94 3.31.83 2.37 2.37a1.72 1.72 0 0 0 1.06 2.57c1.76.43 1.76 2.92 0 3.35a1.72 1.72 0 0 0-1.07 2.57c.94 1.54-.83 3.31-2.37 2.37a1.72 1.72 0 0 0-2.57 1.06c-.43 1.76-2.92 1.76-3.35 0a1.72 1.72 0 0 0-2.57-1.07c-1.54.94-3.31-.83-2.37-2.37a1.72 1.72 0 0 0-1.06-2.57c-1.76-.43-1.76-2.92 0-3.35a1.72 1.72 0 0 0 1.07-2.57c-.94-1.54.83-3.31 2.37-2.37 1 .61 2.3.07 2.57-1.06z"/><circle cx="12" cy="12" r="3"/>'), () => this.indicatorPanel.open()),
               ...(isScript ? [act('소스 코드', icon('<path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/>'), () => this.onIndicatorButton(ind.id, 'ind-source'))] : []),
               act('지우기', ICONS.trash, () => {
                 if (!window.confirm(`"${ind.name}" 지표를 지울까요?`)) return;
@@ -1012,6 +1015,7 @@ export class App {
   }
 
   private updateHeader(): void {
+    if (this.meta) rememberName(this.layout.source, this.meta.symbol, this.meta.name);
     const source = getSource(this.layout.source);
     this.el.symbolBtn.replaceChildren(
       h('span', { html: ICONS.search, class: 'symbol-icon' }),
@@ -2073,7 +2077,7 @@ export class App {
       class: 'scale-gear',
       title: '스케일·차트 설정',
       'aria-label': '스케일·차트 설정',
-      html: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>',
+      html: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M10.33 4.32c.43-1.76 2.92-1.76 3.35 0a1.72 1.72 0 0 0 2.57 1.07c1.54-.94 3.31.83 2.37 2.37a1.72 1.72 0 0 0 1.06 2.57c1.76.43 1.76 2.92 0 3.35a1.72 1.72 0 0 0-1.07 2.57c.94 1.54-.83 3.31-2.37 2.37a1.72 1.72 0 0 0-2.57 1.06c-.43 1.76-2.92 1.76-3.35 0a1.72 1.72 0 0 0-2.57-1.07c-1.54.94-3.31-.83-2.37-2.37a1.72 1.72 0 0 0-1.06-2.57c-1.76-.43-1.76-2.92 0-3.35a1.72 1.72 0 0 0 1.07-2.57c-.94-1.54.83-3.31 2.37-2.37 1 .61 2.3.07 2.57-1.06z"/><circle cx="12" cy="12" r="3"/></svg>',
       onclick: (e: Event) => {
         e.stopPropagation();
         if (this.scaleMenu) {
@@ -2865,6 +2869,19 @@ export class App {
       this.storage.setItem(FLAG, '1');
     } catch {
       /* storage blocked: nothing to move */
+    }
+  }
+
+  /** Puts the owner's own scripts (Dioni, Kzx) into 내 스크립트 once; they are not examples. */
+  private seedPersonalScripts(): void {
+    const FLAG = 'scandle.personal.lib.v1';
+    try {
+      if (this.storage.getItem(FLAG) === '1') return;
+      const have = new Set(libraryScripts().map((x) => x.title));
+      for (const x of PERSONAL) if (!have.has(x.name)) saveToLibrary(x.name, x.source);
+      this.storage.setItem(FLAG, '1');
+    } catch {
+      /* storage unavailable */
     }
   }
 

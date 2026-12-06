@@ -14,6 +14,7 @@ import { createChartStyleControl, type ChartStyleControl } from '../ui/chartStyl
 import { h, ICONS } from '../ui/dom';
 import type { ActiveIndicator } from '../ui/indicatorPanel';
 import type { PaneConfig } from './config';
+import { KO_LOCALE } from '../chart/locale';
 
 const CANDLE_PANE = 'candle_pane';
 
@@ -157,7 +158,7 @@ export class SecondaryPane implements PaneHandle {
 
   /** Creates the chart once the element is in the document. */
   async mount(): Promise<void> {
-    const chart = init(this.chartEl, { locale: 'en-US', styles: this.deps.theme() });
+    const chart = init(this.chartEl, { locale: KO_LOCALE, styles: this.deps.theme() });
     if (!chart) throw new Error(`Chart ${this.index} failed to initialise`);
     this.chartRef = chart;
     this.applyTheme(this.deps.theme());

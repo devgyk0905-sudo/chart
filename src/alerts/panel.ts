@@ -3,8 +3,11 @@ import { CSV_SOURCE_ID } from '../data/csv';
 import type { ActiveIndicator } from '../ui/indicatorPanel';
 import { h } from '../ui/dom';
 import { createModal } from '../ui/modal';
+import { withName } from '../symbolNames';
 import { describeAlert, drawingLabel, LINE_OVERLAYS, type AlertEngine } from './engine';
 import { notificationPermission } from './notify';
+
+const SOURCE_NAMES: Record<string, string> = { binance: 'Binance', bybit: 'Bybit', kis: '한국투자증권', twelvedata: 'Twelve Data', coinbase: 'Coinbase', okx: 'OKX', kraken: 'Kraken', alpaca: 'Alpaca', polygon: 'Polygon', csv: 'CSV' };
 
 export const BELL_ICON =
   '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>';
@@ -220,18 +223,18 @@ export function createAlertsPanel(options: AlertsPanelOptions) {
       ...(alerts.length === 0
         ? [h('div', { class: 'empty' }, '아직 알림이 없습니다.')]
         : alerts.map((a) => {
-            const status = a.active ? 'active' : a.triggeredAt ? 'triggered' : 'paused';
+            const status = a.active ? '켜짐' : a.triggeredAt ? '울림' : '일시정지';
             return h(
               'div',
               { class: `al-item al-${status}` },
               h(
                 'div',
                 { class: 'al-main' },
-                h('div', { class: 'al-desc' }, a.message ? `${a.message}` : describeAlert(a)),
+                h('div', { class: 'al-desc' }, a.message ? `${withName(a.source, a.symbol)} · ${a.message}` : describeAlert(a).replace(a.symbol, withName(a.source, a.symbol))),
                 h(
                   'div',
                   { class: 'muted small' },
-                  `${a.source} · ${a.frequency === 'every' ? 'every time' : 'once'} · ${status}`,
+                  `${SOURCE_NAMES[a.source] ?? a.source} · ${a.frequency === 'every' ? '매번' : '한 번만'} · ${status}`,
                   a.triggerCount ? ` · fired ${a.triggerCount}x, last ${new Date(a.triggeredAt!).toLocaleString()}` : '',
                 ),
               ),
@@ -244,7 +247,7 @@ export function createAlertsPanel(options: AlertsPanelOptions) {
                 },
                 a.active ? '일시정지' : '다시 켜기',
               ),
-              h('button', { class: 'btn small btn-ghost', title: '알림 지우기', 'aria-label': '알림 지우기', onclick: () => options.engine.remove(a.id) }, 'Delete'),
+              h('button', { class: 'btn small btn-ghost', title: '알림 지우기', 'aria-label': '알림 지우기', onclick: () => options.engine.remove(a.id) }, '지우기'),
             );
           })),
     );

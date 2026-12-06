@@ -73,6 +73,18 @@ function redisConfig(): { url: string; token: string } | null {
   return url && token ? { url: url.replace(/\/$/, ''), token } : null;
 }
 
+/** The synced name of a symbol (삼성전자 for kis:005930), if the app has seen it. */
+function symbolName(raw: unknown, key: string): string | undefined {
+  try {
+    const item = typeof raw === 'string' ? (JSON.parse(raw) as { v?: unknown }) : null;
+    const map = typeof item?.v === 'string' ? (JSON.parse(item.v) as Record<string, unknown>) : (item?.v as Record<string, unknown> | undefined);
+    const n = map?.[key];
+    return typeof n === 'string' ? n : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function redis(commands: unknown[][]): Promise<unknown[]> {
   const cfg = redisConfig()!;
   const res = await fetch(`${cfg.url}/pipeline`, {
@@ -208,7 +220,7 @@ function krMarketOpen(now: number): boolean {
 }
 
 async function check(ctx: Omit<Ctx, 'twelveKey'>): Promise<{ checked: number; fired: number; errors: string[] }> {
-  const [raw, stateFlat, tdRaw] = await redis([['HGET', HASH, ALERTS_KEY], ['HGETALL', SERVER_STATE], ['HGET', HASH, 'kandle:apikey:twelvedata']]);
+  const [raw, stateFlat, tdRaw, namesRaw] = await redis([['HGET', HASH, ALERTS_KEY], ['HGETALL', SERVER_STATE], ['HGET', HASH, 'kandle:apikey:twelvedata'], ['HGET', HASH, 'scandle.symnames']]);
   let twelveKey: string | null = null;
   try {
     const item = JSON.parse(String(tdRaw ?? 'null')) as { v?: string | null } | null;
@@ -268,7 +280,8 @@ async function check(ctx: Omit<Ctx, 'twelveKey'>): Promise<{ checked: number; fi
         if (hit && !tooSoon) {
           const what = a.kind === 'drawing' ? '선' : '가격';
           const where = ({ bybit: 'Bybit', binance: 'Binance', kis: '한국투자증권', twelvedata: 'Twelve Data' } as Record<string, string>)[source] ?? source;
-          await telegram(`🔔 s.candle 알림\n${symbol} (${where}) ${what} ${fmt(level)} ${COND[a.condition]}\n현재가 ${fmt(bars.last)}${a.message ? `\n메모: ${a.message}` : ''}`);
+          const name = symbolName(namesRaw, `${source}:${symbol}`);
+          await telegram(`🔔 s.candle 알림\n${name ? `${name} ` : ''}${symbol} (${where}) ${what} ${fmt(level)} ${COND[a.condition]}\n현재가 ${fmt(bars.last)}${a.message ? `\n메모: ${a.message}` : ''}`);
           fired++;
           next.firedAt = now;
           if (a.frequency === 'once') next.done = true;

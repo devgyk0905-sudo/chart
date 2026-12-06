@@ -1,4 +1,5 @@
-import { TIMEFRAMES, isTimeframeId, type TimeframeId } from '../data/timeframes';
+import { CUSTOM_UNITS, TIMEFRAMES, addCustomTimeframe, isTimeframeId, removeCustomTimeframe, type CustomUnit, type TimeframeId } from '../data/timeframes';
+import { createModal } from './modal';
 import { h } from './dom';
 
 const FAV_KEY = 'scandle.tf.favorites';
@@ -90,11 +91,37 @@ export function openTimeframeMenu(opts: {
             },
           },
           h('span', {}, tf.label),
+          ...(tf.custom
+            ? [h('button', {
+                class: 'tf-star tf-remove',
+                title: '커스텀 기간 지우기',
+                'aria-label': `${tf.label} 지우기`,
+                onclick: (e: Event) => {
+                  e.stopPropagation();
+                  removeCustomTimeframe(tf.id);
+                  favs.delete(tf.id);
+                  const ids = TIMEFRAMES.map((t) => t.id).filter((id) => favs.has(id));
+                  saveFavorites(ids);
+                  opts.favoritesChanged(ids);
+                  close();
+                },
+              }, '×')]
+            : []),
           star,
         ),
       );
     }
   }
+  menu.append(
+    h('button', {
+      class: 'tf-add',
+      type: 'button',
+      onclick: () => {
+        close();
+        openCustomDialog((id) => opts.pick(id));
+      },
+    }, '+ 커스텀 기간 넣기'),
+  );
   document.body.append(menu);
   const r = opts.anchor.getBoundingClientRect();
   menu.style.left = `${Math.max(4, Math.min(r.left, window.innerWidth - menu.offsetWidth - 4))}px`;
@@ -104,4 +131,43 @@ export function openTimeframeMenu(opts: {
     document.addEventListener('keydown', onKey, true);
   }, 0);
   return close;
+}
+
+/** TradingView's 커스텀 인터벌 넣기: a unit and a number; the new size is picked right away. */
+function openCustomDialog(pick: (id: TimeframeId) => void): void {
+  const modal = createModal('커스텀 기간 넣기', { className: 'modal-small tf-custom' });
+  const unit = h('select', { class: 'text-input' }, ...CUSTOM_UNITS.map(([v, t]) => h('option', { value: v, selected: v === 'm' }, t))) as HTMLSelectElement;
+  const n = h('input', { class: 'text-input', type: 'number', min: '1', step: '1', inputmode: 'numeric', placeholder: '예: 45' }) as HTMLInputElement;
+  const err = h('p', { class: 'small tf-custom-err' });
+  const add = h('button', { class: 'btn btn-primary', type: 'button', disabled: true }, '넣기') as HTMLButtonElement;
+  const done = () => {
+    modal.close();
+    modal.root.remove();
+  };
+  n.addEventListener('input', () => {
+    add.disabled = n.value.trim() === '';
+    err.textContent = '';
+  });
+  const submit = () => {
+    const r = addCustomTimeframe(unit.value as CustomUnit, Number(n.value));
+    if ('error' in r) {
+      err.textContent = r.error;
+      return;
+    }
+    done();
+    pick(r.id);
+  };
+  add.addEventListener('click', submit);
+  n.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !add.disabled) submit();
+  });
+  modal.body.append(
+    h('label', { class: 'tf-custom-row' }, h('span', {}, '단위'), unit),
+    h('label', { class: 'tf-custom-row' }, h('span', {}, '간격'), n),
+    h('p', { class: 'muted small' }, '분·시간은 1분·5분·15분·1시간·4시간 봉을, 날은 일봉, 주는 주봉, 달은 월봉을 묶어 만듭니다. 시간·날 봉의 시작 시각은 UTC 기준입니다.'),
+    err,
+    h('div', { class: 'modal-actions' }, h('button', { class: 'btn', type: 'button', onclick: done }, '취소'), add),
+  );
+  modal.open();
+  requestAnimationFrame(() => n.focus());
 }

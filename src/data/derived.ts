@@ -20,7 +20,7 @@ export function withDerived<T extends DataSource>(source: T): T {
   const fetchCandles = source.fetchCandles.bind(source);
   const subscribe = source.subscribe.bind(source);
   const timeframesFor = source.timeframesFor?.bind(source);
-  const timeframes = withDerivedIds(source.timeframes);
+  const own = [...source.timeframes];
 
   const derivedCandles = async (symbol: string, tf: DerivedTimeframeId, options: FetchCandlesOptions = {}): Promise<Candle[]> => {
     const { from, factor } = DERIVED[tf];
@@ -30,8 +30,9 @@ export function withDerived<T extends DataSource>(source: T): T {
     return bars.length > 1 && base.length > 0 && bucketStart(tf, base[0].time) !== base[0].time ? bars.slice(1) : bars;
   };
 
+  // Read each time: custom bar sizes can be added while the app runs.
+  Object.defineProperty(source, 'timeframes', { get: () => withDerivedIds(own), configurable: true, enumerable: true });
   return Object.assign(source, {
-    timeframes,
     ...(timeframesFor ? { timeframesFor: (symbol: string) => withDerivedIds(timeframesFor(symbol)) } : {}),
     fetchCandles: (symbol: string, timeframe: TimeframeId, options?: FetchCandlesOptions) =>
       isDerived(timeframe) ? derivedCandles(symbol, timeframe, options) : fetchCandles(symbol, timeframe, options),
