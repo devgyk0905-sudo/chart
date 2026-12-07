@@ -337,6 +337,28 @@ export default async function handler(req: any, res: any): Promise<void> {
       res.status(200).json(await schedule(host, pass));
       return;
     }
+    if (fn === 'fired') {
+      // The app fired an alert: send it now unless the server already did (once) or did lately (every).
+      const body = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body ?? {}) as { id?: unknown; text?: unknown; every?: unknown };
+      const id = typeof body.id === 'string' ? body.id : '';
+      const text = typeof body.text === 'string' ? body.text.slice(0, 1000) : '';
+      if (!id || !text) {
+        res.status(400).json({ error: 'id and text are required' });
+        return;
+      }
+      const [raw] = await redis([['HGET', SERVER_STATE, id]]);
+      const seen = (typeof raw === 'string' ? JSON.parse(raw) : {}) as Seen;
+      const now = Date.now();
+      if (seen.done || (seen.firedAt !== undefined && now - seen.firedAt < REPEAT_GAP)) {
+        res.status(200).json({ ok: true, sent: false });
+        return;
+      }
+      await telegram(text);
+      const next: Seen = { ...seen, firedAt: now, ...(body.every ? {} : { done: true }) };
+      await redis([['HSET', SERVER_STATE, id, JSON.stringify(next)]]);
+      res.status(200).json({ ok: true, sent: true });
+      return;
+    }
     if (fn === 'test') {
       await telegram('✅ s.candle 텔레그램 알림이 연결되었습니다.');
       res.status(200).json({ ok: true });

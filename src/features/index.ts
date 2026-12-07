@@ -10,6 +10,8 @@ import { AlertEngine, type Alert, type AlertKind, type TickContext } from '../al
 import { ensureNotificationPermission, playAlertSound, showSystemNotification, unlockAudioOnGesture } from '../alerts/notify';
 import { BELL_ICON, createAlertsPanel } from '../alerts/panel';
 import { installAlertLines } from '../alerts/lines';
+import { withName } from '../symbolNames';
+import { syncPasscode } from '../sync';
 import { APP } from '../config';
 import { SOURCES, getSource, loadSymbols } from '../data/sources';
 import { TIMEFRAMES, type TimeframeId } from '../data/timeframes';
@@ -191,6 +193,18 @@ export function createFeatures(deps: FeatureDeps): Features {
       deps.app.toast(`알림: ${text}`);
       showSystemNotification(`${APP.name} 알림`, text);
       playAlertSound();
+      // The server turns a fired alert into a Telegram message right away. Without this a
+      // one-time alert that fires here first is switched off (and synced) before the server's
+      // 5-minute check sees it, so Telegram would never get it.
+      const a = f.alert;
+      if (a.kind === 'price' || a.kind === 'drawing') {
+        const msg = `🔔 s.candle 알림\n${f.text.replace(a.symbol, withName(a.source, a.symbol))}\n현재가 ${Number(f.value.toPrecision(8))}${a.message ? `\n메모: ${a.message}` : ''}`;
+        void fetch('/api/alerts?fn=fired', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-scandle-passcode': syncPasscode() ?? '' },
+          body: JSON.stringify({ id: a.id, text: msg, every: a.frequency === 'every' }),
+        }).catch(() => undefined);
+      }
     }
   };
 
