@@ -3,7 +3,7 @@ import { csvStore } from '../data/csv';
 import { keyStore } from '../data/keys';
 import type { KrakenSource } from '../data/kraken';
 import { SOURCES, cachedSymbols, hasKey } from '../data/sources';
-import { binanceTickerFeed, bybitTickerFeed, coinbaseTickerFeed, krakenTickerFeed, okxTickerFeed, type TickerFeed } from '../data/tickers';
+import { binanceTickerFeed, bitstampTickerFeed, bybitTickerFeed, coinbaseTickerFeed, krakenTickerFeed, okxTickerFeed, type TickerFeed } from '../data/tickers';
 import type { SymbolMeta } from '../data/types';
 import type { PaneHandle } from '../layout/pane';
 import type { KeyValueStorage } from '../store/layout';
@@ -27,6 +27,7 @@ export function tickerFeeds(): Record<string, TickerFeed> {
     coinbase: coinbaseTickerFeed(),
     bybit: bybitTickerFeed(),
     okx: okxTickerFeed(),
+    bitstamp: bitstampTickerFeed(),
     ...(kraken ? { kraken: krakenTickerFeed((symbol) => kraken.wsSymbolFor(symbol)) } : {}),
   };
 }

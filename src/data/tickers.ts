@@ -407,3 +407,50 @@ export function krakenTickerFeed(wsSymbol: (symbol: string) => Promise<string>, 
     },
   };
 }
+
+/**
+ * Bitstamp: trades from `live_trades_<pair>`, and GET /api/v2/ticker/<pair>/ for the price 24
+ * hours ago (`open_24`). Trades only count once that reference is known.
+ */
+export function bitstampTickerFeed(options: TickerFeedOptions = {}): TickerFeed {
+  const fetchFn = options.fetch ?? defaultFetch;
+  const reference = new Map<string, number>();
+  return {
+    watch(symbols, onTicker, onStatus) {
+      const list = symbols.filter((s) => /^[A-Z0-9]{2,20}$/.test(s));
+      return runStream(
+        {
+          url: 'wss://ws.bitstamp.net',
+          subscribe: (ws) => {
+            for (const s of list) ws.send(JSON.stringify({ event: 'bts:subscribe', data: { channel: `live_trades_${s.toLowerCase()}` } }));
+          },
+          parse: (message) => {
+            const m = message as { event?: string; channel?: string; data?: { price?: unknown; microtimestamp?: unknown } } | null;
+            if (!m || m.event !== 'trade' || typeof m.channel !== 'string' || !m.data) return [];
+            const symbol = m.channel.replace('live_trades_', '').toUpperCase();
+            const ref = reference.get(symbol);
+            if (ref === undefined) return [];
+            const t = ticker(symbol, m.data.price, ref, Number(m.data.microtimestamp) / 1000);
+            return t ? [t] : [];
+          },
+          snapshot: async (missing) => {
+            const out: Ticker[] = [];
+            for (const s of missing) {
+              const j = (await getJson(fetchFn, `https://www.bitstamp.net/api/v2/ticker/${s.toLowerCase()}/`).catch(() => null)) as Record<string, unknown> | null;
+              if (!j) continue;
+              const ref = Number(j.open_24 ?? j.open);
+              if (Number.isFinite(ref)) reference.set(s, ref);
+              const t = ticker(s, j.last, ref, Number(j.timestamp) * 1000);
+              if (t) out.push(t);
+            }
+            return out;
+          },
+        },
+        list,
+        options,
+        onTicker,
+        onStatus,
+      );
+    },
+  };
+}
