@@ -203,8 +203,15 @@ export function createTopbarFit(options: TopbarFitOptions): TopbarFit {
   const fit = () => {
     frame = 0;
     if (!bar.isConnected) return;
-    apply(planTopbar(measure()));
+    const plan = planTopbar(measure());
+    // Phones: only the watchlist stays on the bar; everything else lives in the More menu.
+    if (window.matchMedia('(max-width: 640px)').matches) {
+      plan.overflow = items.map((x) => x.id).filter((id) => id !== 'watchlist');
+      plan.compactTimeframes = true;
+    }
+    apply(plan);
   };
+  window.matchMedia('(max-width: 640px)').addEventListener('change', () => schedule());
 
   const schedule = () => {
     if (!frame) frame = requestAnimationFrame(fit);

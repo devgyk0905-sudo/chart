@@ -256,7 +256,7 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
   root.append(widthHandle);
   const button = h(
     'button',
-    { class: 'tb-btn', title: '관심종목 (Alt+W)', 'aria-pressed': String(controller.open), onclick: () => controller.setOpen(!controller.open) },
+    { class: 'tb-btn wl-toggle', title: '관심종목 (Alt+W)', 'aria-pressed': String(controller.open), onclick: () => controller.setOpen(!controller.open) },
     h('span', { html: LIST_ICON }),
     h('span', { class: 'tb-label' }, '관심종목'),
   );

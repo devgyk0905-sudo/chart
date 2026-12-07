@@ -2846,12 +2846,12 @@ input.switch:checked::after {
    page. The app starts below that band, painted like the top bar so it reads as part of it. */
 @media (display-mode: standalone) {
   .phone .app {
-    padding-top: calc(env(safe-area-inset-top) + 46px);
+    padding-top: calc(env(safe-area-inset-top) + 22px);
     background: var(--panel);
   }
   .phone .wl-panel,
   .phone .modal-backdrop {
-    padding-top: calc(env(safe-area-inset-top) + 46px);
+    padding-top: calc(env(safe-area-inset-top) + 22px);
   }
 }
 
@@ -2905,4 +2905,47 @@ input.switch:checked::after {
   font-family: 'sc-icons';
   src: url('/fonts/sc-icons.woff2') format('woff2');
   font-display: block;
+}
+
+/* Phones: name and price heading at the chart's top left (TradingView style). */
+.pl-head {
+  padding: 2px 8px 4px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  pointer-events: none;
+}
+.pl-head-name {
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pl-head-name b {
+  font-weight: 600;
+}
+.pl-head-price {
+  font-family: var(--mono);
+  font-size: 13px;
+}
+.pl-head-last {
+  font-size: 16px;
+  font-weight: 600;
+}
+.pl-head-price.up {
+  color: var(--up);
+}
+.pl-head-price.down {
+  color: var(--down);
+}
+/* Phones: the heading shows the price, so the bar keeps room for the watchlist button and its name. */
+.phone .topbar #price,
+.phone .topbar .price {
+  display: none;
+}
+.phone .topbar .wl-toggle .tb-label {
+  display: inline !important;
+}
+.phone .topbar .wl-toggle {
+  gap: 6px;
+  padding: 0 10px;
 }

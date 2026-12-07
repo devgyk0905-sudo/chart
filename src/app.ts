@@ -780,6 +780,7 @@ export class App {
     }
     const list = this.indicatorList();
     const folded = localStorage.getItem('scandle.phoneLegend.folded') === '1';
+    this.phoneHead ??= h('div', { class: 'pl-head' });
     const sig = JSON.stringify([list, folded, this.phoneLegendSel]);
     if (!force && sig === this.phoneLegendSig) return;
     this.phoneLegendSig = sig;
@@ -821,9 +822,46 @@ export class App {
         this.renderPhoneLegend();
       },
     });
-    if (list.length === 0) this.phoneLegend.replaceChildren();
-    else this.phoneLegend.replaceChildren(...rows, foldBtn);
+    if (list.length === 0) this.phoneLegend.replaceChildren(this.phoneHead);
+    else this.phoneLegend.replaceChildren(this.phoneHead, ...rows, foldBtn);
+    this.paintPhoneHead();
     this.paintPhoneLegendValues();
+  }
+
+  /**
+   * Phones: TradingView's heading at the chart's top left — name, code and timeframe, then the
+   * price with its change from the previous bar's close.
+   */
+  private phoneHead: HTMLElement | null = null;
+  private paintPhoneHead(): void {
+    const el = this.phoneHead;
+    if (!el || !document.documentElement.classList.contains('phone')) return;
+    const data = this.chart.getDataList();
+    const last = data[data.length - 1];
+    const prev = data[data.length - 2];
+    const precision = this.meta?.pricePrecision ?? 2;
+    const code = this.meta?.symbol ?? this.layout.symbol;
+    const name = this.meta?.name && this.meta.name !== code ? this.meta.name : this.meta ? displayName(this.meta) : code;
+    const tf = getTimeframe(this.layout.timeframe)?.label ?? '';
+    const parts: HTMLElement[] = [
+      h('div', { class: 'pl-head-name' }, h('b', {}, name), h('span', { class: 'muted' }, ` ${name === code ? '' : `${code} · `}${tf}`)),
+    ];
+    if (last) {
+      const base = prev?.close ?? last.open;
+      const diff = last.close - base;
+      const pct = base ? (diff / base) * 100 : 0;
+      const cls = diff >= 0 ? 'up' : 'down';
+      const sign = diff >= 0 ? '+' : '';
+      parts.push(
+        h(
+          'div',
+          { class: `pl-head-price ${cls}` },
+          h('span', { class: 'pl-head-last' }, last.close.toLocaleString(undefined, { minimumFractionDigits: precision, maximumFractionDigits: precision })),
+          h('span', {}, ` ${sign}${diff.toLocaleString(undefined, { minimumFractionDigits: precision, maximumFractionDigits: precision })} (${sign}${pct.toFixed(2)}%)`),
+        ),
+      );
+    }
+    el.replaceChildren(...parts);
   }
 
   /** Keeps the crosshair's price box just below the name list. */
@@ -2496,6 +2534,7 @@ export class App {
   }
 
   private updatePrice(candle: Candle): void {
+    this.paintPhoneHead();
     const precision = this.meta?.pricePrecision ?? 2;
     const prev = this.lastPrice;
     this.lastPrice = candle.close;
