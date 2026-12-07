@@ -2358,6 +2358,15 @@ export class App {
       'wheel',
       (e) => {
         const z = zone(e.clientX, e.clientY);
+        // Ctrl+wheel on the chart scales prices around the pointer (instead of the browser's page zoom).
+        if (z === 'body' && (e.ctrlKey || e.metaKey)) {
+          e.preventDefault();
+          e.stopPropagation();
+          const start = this.priceRange();
+          const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+          if (start) this.setPriceRange(start, Math.exp(Math.max(-300, Math.min(300, dy)) * 0.00077), e.clientY);
+          return;
+        }
         if (z === 'price') {
           e.preventDefault();
           e.stopPropagation();
