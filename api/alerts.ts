@@ -19,7 +19,9 @@
  * hours). Indicator alerts stay browser-only.
  */
 
-import { OVERSEAS } from './kis';
+// Overseas index and rate codes the KIS relay serves (api/kis.ts). Kept here: importing the other
+// function file ('./kis' without an extension) fails under ESM on Vercel and takes this one down.
+const OVERSEAS = new Set(['COMP', 'NDX', 'SPX', '.DJI', 'USDKRW']);
 
 export const maxDuration = 30;
 
@@ -171,7 +173,7 @@ async function recentBars(source: string, symbol: string, since: number, ctx: Ct
     // Korean stocks have minute bars through the KIS relay; indexes and US tickers only daily ones,
     // whose last close is the current price.
     const stock = /^[0-9][0-9A-Z]{5}$/.test(symbol);
-    const type = stock ? 'stock' : /^[0-9]{4}$/.test(symbol) ? 'index' : symbol in OVERSEAS ? 'overseas' : 'us';
+    const type = stock ? 'stock' : /^[0-9]{4}$/.test(symbol) ? 'index' : OVERSEAS.has(symbol) ? 'overseas' : 'us';
     const res = await fetch(`https://${ctx.host}/api/kis?fn=candles&code=${encodeURIComponent(symbol)}&type=${type}&tf=${stock ? '1m' : '1D'}&limit=${stock ? Math.min(minutes, 30) : 2}`, {
       headers: { 'x-scandle-passcode': ctx.passcode },
     });
