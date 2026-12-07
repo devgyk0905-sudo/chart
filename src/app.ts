@@ -179,6 +179,7 @@ export class App {
       this.selBar.refresh();
     },
     remove: (id) => this.chart.removeOverlay({ id }),
+    arrange: (id, how) => this.arrangeDrawings(this.group.has(id) && this.group.size > 1 ? [...this.group] : [id], how),
     templates: (name) => Object.keys(loadTemplates(name)),
     applyTemplate: (id, k) => {
       const o = this.chart.getOverlays({ id })[0];
@@ -205,10 +206,10 @@ export class App {
   private drawingFuture: string[] = [];
   private lastDrawingSnap: string | null = null;
   private readonly objectTree = new ObjectTree({
+    // Front first, as in TradingView's object tree.
     items: () =>
-      this.chart
-        .getOverlays({ groupId: DRAWINGS_GROUP })
-        .filter((o) => o.currentStep === -1)
+      this.orderedDrawings()
+        .reverse()
         .map((o) => {
           const ext = (o.extendData ?? {}) as DrawingExt;
           return { id: o.id, name: o.name, hidden: !!ext.hidden, folder: ext.folder, text: ext.text };
@@ -221,6 +222,8 @@ export class App {
     },
     setHidden: (id, hidden) => this.patchDrawing(id, { hidden: hidden || undefined }),
     setFolder: (id, folder) => this.patchDrawing(id, { folder }),
+    placeAbove: (ids, targetId) => this.placeDrawingsAbove(ids, targetId),
+    arrange: (ids, how) => this.arrangeDrawings(ids, how),
     remove: (ids) => {
       for (const id of ids) this.chart.removeOverlay({ id });
     },
@@ -1235,6 +1238,8 @@ export class App {
 
   private overlayHandlers() {
     return {
+      // Keep the chosen drawing order even under the pointer (the engine would lift a hovered one).
+      fixedZLevel: true,
       onDrawEnd: (e: OverlayEvent<unknown>) => {
         void this.finishDrawing(e.overlay);
       },
@@ -1400,9 +1405,11 @@ export class App {
   startTool(overlayName: string): void {
     this.cancelTool();
     const initial = this.initialExt(overlayName);
+    const top = Math.max(0, ...this.chart.getOverlays({ groupId: DRAWINGS_GROUP }).map((o) => o.zLevel ?? 0).filter((z) => z < 1e6));
     const id = this.chart.createOverlay({
       name: overlayName,
       groupId: DRAWINGS_GROUP,
+      zLevel: top + 1,
       mode: this.magnetMode,
       ...(initial ? { extendData: initial } : {}),
       ...this.overlayHandlers(),
@@ -1638,10 +1645,61 @@ export class App {
     setTimeout(() => document.addEventListener('pointerdown', close, true));
   }
 
-  private serializeDrawings(): DrawingRecord[] {
+  /** Finished drawings, back to front (zLevel, then creation order). */
+  private orderedDrawings() {
     return this.chart
       .getOverlays({ groupId: DRAWINGS_GROUP })
       .filter((o) => o.currentStep === -1)
+      .map((o, i) => ({ o, i }))
+      .sort((a, b) => (a.o.zLevel ?? 0) - (b.o.zLevel ?? 0) || a.i - b.i)
+      .map((x) => x.o);
+  }
+
+  /** Puts drawings in this back-to-front order and saves it. */
+  private setDrawingOrder(ids: string[]): void {
+    ids.forEach((id, i) => this.chart.overrideOverlay({ id, zLevel: i + 1 } as never));
+    this.saveDrawings();
+  }
+
+  /**
+   * TradingView's 맨 앞으로 / 앞으로 / 뒤로 / 맨 뒤로 for the given drawings (several move together,
+   * keeping their own order).
+   */
+  arrangeDrawings(ids: string[], how: 'front' | 'forward' | 'backward' | 'back'): void {
+    const order = this.orderedDrawings().map((o) => o.id);
+    const moving = new Set(ids.filter((id) => order.includes(id)));
+    if (moving.size === 0) return;
+    let next: string[];
+    if (how === 'front' || how === 'back') {
+      const rest = order.filter((id) => !moving.has(id));
+      const picked = order.filter((id) => moving.has(id));
+      next = how === 'front' ? [...rest, ...picked] : [...picked, ...rest];
+    } else {
+      next = [...order];
+      const step = how === 'forward' ? 1 : -1;
+      const idx = next.map((id, i) => (moving.has(id) ? i : -1)).filter((i) => i >= 0);
+      for (const i of step > 0 ? idx.reverse() : idx) {
+        const j = i + step;
+        if (j < 0 || j >= next.length || moving.has(next[j])) continue;
+        [next[i], next[j]] = [next[j], next[i]];
+      }
+    }
+    this.setDrawingOrder(next);
+  }
+
+  /** Object tree drag: puts `ids` just in front of `targetId` (the row they were dropped on). */
+  private placeDrawingsAbove(ids: string[], targetId: string): void {
+    const moving = new Set(ids);
+    const rest = this.orderedDrawings().map((o) => o.id).filter((id) => !moving.has(id));
+    const at = rest.indexOf(targetId);
+    if (at < 0) return;
+    const picked = this.orderedDrawings().map((o) => o.id).filter((id) => moving.has(id));
+    rest.splice(at + 1, 0, ...picked);
+    this.setDrawingOrder(rest);
+  }
+
+  private serializeDrawings(): DrawingRecord[] {
+    return this.orderedDrawings()
       .map((o) => {
         const record: DrawingRecord = {
           name: o.name,
@@ -1687,10 +1745,7 @@ export class App {
     // All drawings come from storage, so a chart whose prices failed to load can still be copied.
     let drawings = selectedOnly ? this.serializeDrawings() : this.store.loadDrawings(this.layout.source, this.layout.symbol);
     if (selectedOnly) {
-      const ids = this.chart
-        .getOverlays({ groupId: DRAWINGS_GROUP })
-        .filter((o) => o.currentStep === -1)
-        .map((o) => o.id);
+      const ids = this.orderedDrawings().map((o) => o.id);
       const i = ids.indexOf(this.selectedDrawing ?? '');
       drawings = i >= 0 ? [drawings[i]] : [];
     }
@@ -2034,9 +2089,11 @@ export class App {
     }
     const handlers = this.overlayHandlers();
     this.chart.createOverlay(
-      records.map((r) => ({
+      records.map((r, i) => ({
         name: r.name,
         groupId: DRAWINGS_GROUP,
+        // Saved back to front: the list order is the drawing order.
+        zLevel: i + 1,
         points: r.points,
         extendData:
           r.text || r.hidden || r.folder || r.levels || r.style || r.hideOn || r.locked || r.fibLog
@@ -2732,6 +2789,13 @@ export class App {
         this.undoDrawing();
         return;
       }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.code === 'BracketRight' || e.code === 'BracketLeft') && this.selectedDrawing) {
+        e.preventDefault();
+        const up = e.code === 'BracketRight';
+        const id = this.selectedDrawing;
+        this.arrangeDrawings(this.group.has(id) && this.group.size > 1 ? [...this.group] : [id], up ? (e.shiftKey ? 'front' : 'forward') : e.shiftKey ? 'back' : 'backward');
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && !e.altKey && ((e.shiftKey && e.code === 'KeyZ') || (!e.shiftKey && e.code === 'KeyY'))) {
         e.preventDefault();
         this.redoDrawing();
@@ -2783,6 +2847,7 @@ export class App {
       ['Delete / Backspace', '선택한 드로잉 지우기'],
       ['Ctrl+Z', '드로잉 실행 취소'],
       ['Ctrl+Y · Ctrl+Shift+Z', '드로잉 다시 실행'],
+      ['Ctrl+] · Ctrl+[', '선택한 드로잉 앞으로 · 뒤로 (Shift: 맨 앞·맨 뒤)'],
       ['메모 더블클릭', '메모 글 고치기'],
       ['Esc', '그리기 취소 또는 창 닫기'],
       ['Alt+L', '밝게/어둡게'],

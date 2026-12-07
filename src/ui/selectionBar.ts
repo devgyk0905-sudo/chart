@@ -12,6 +12,8 @@ export interface SelectionHost {
   remove(id: string): void;
   /** Saved style templates for this kind of drawing (names). */
   templates?(name: string): string[];
+  /** 맨 앞으로 / 앞으로 / 뒤로 / 맨 뒤로. */
+  arrange?(id: string, how: 'front' | 'forward' | 'backward' | 'back'): void;
   applyTemplate?(id: string, template: string): void;
   saveTemplate?(id: string): void;
 }
@@ -24,6 +26,7 @@ const ICON = {
   lock: ic('<rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
   unlock: ic('<rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/>'),
   trash: ic('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
+  order: ic('<rect x="8" y="3" width="13" height="13" rx="1.5"/><path d="M16 21H4.5A1.5 1.5 0 0 1 3 19.5V8"/>'),
   template: ic('<path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z"/>'),
 };
 const DASH_ICON: Record<LineDash, string> = {
@@ -111,6 +114,16 @@ export class SelectionBar {
       const dash = st.dash ?? 'solid';
       parts.push(h('button', { class: 'sel-btn', title: `선 종류: ${DASH_LABEL[dash]} (누를 때마다 바뀜)`, 'aria-label': `선 종류 ${DASH_LABEL[dash]}`, html: DASH_ICON[dash], onclick: () => this.host.setStyle(id, { dash: DASH_NEXT[dash] }) }));
     }
+    if (this.host.arrange) {
+      const orderBtn: HTMLElement = h('button', {
+        class: 'sel-btn',
+        title: '순서 (맨 앞으로·앞으로·뒤로·맨 뒤로)',
+        'aria-label': '순서',
+        html: ICON.order,
+        onclick: () => (this.palette ? this.closePalette() : this.openOrder(orderBtn, id)),
+      });
+      parts.push(orderBtn);
+    }
     if (this.host.templates) {
       const tplBtn: HTMLElement = h('button', {
         class: 'sel-btn',
@@ -135,6 +148,22 @@ export class SelectionBar {
     this.el.replaceChildren(...parts);
     // A style change re-renders the bar; keep an open palette (its opacity slider) in place.
     if (this.palette) this.el.append(this.palette);
+  }
+
+  private openOrder(anchor: HTMLElement, id: string): void {
+    this.closePalette();
+    const item = (label: string, keys: string, how: 'front' | 'forward' | 'backward' | 'back') =>
+      h('button', { class: 'sel-tpl sel-order', onclick: () => { this.closePalette(); this.host.arrange?.(id, how); } }, h('span', {}, label), h('span', { class: 'muted small' }, keys));
+    this.palette = h(
+      'div',
+      { class: 'sel-palette sel-templates' },
+      item('맨 앞으로', 'Ctrl+Shift+]', 'front'),
+      item('앞으로', 'Ctrl+]', 'forward'),
+      item('뒤로', 'Ctrl+[', 'backward'),
+      item('맨 뒤로', 'Ctrl+Shift+[', 'back'),
+    );
+    this.el.append(this.palette);
+    this.palette.style.left = `${anchor.offsetLeft}px`;
   }
 
   private openTemplates(anchor: HTMLElement, id: string, name: string): void {

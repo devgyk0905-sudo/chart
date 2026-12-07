@@ -17,6 +17,9 @@ export interface ObjectTreeHost {
   setFolders(folders: DrawingFolder[]): void;
   setHidden(id: string, hidden: boolean): void;
   setFolder(id: string, folder: string | undefined): void;
+  /** Drag in the list: puts the dragged drawings just in front of the row they were dropped on. */
+  placeAbove?(ids: string[], targetId: string): void;
+  arrange?(ids: string[], how: 'front' | 'forward' | 'backward' | 'back'): void;
   remove(ids: string[]): void;
   select(id: string): void;
   exportAll(): void;
@@ -293,6 +296,39 @@ export class ObjectTree {
           e.dataTransfer?.setDragImage(img, 12, 14);
           setTimeout(() => img.remove());
           for (const id of ids) this.list.querySelector(`.ot-item[data-id="${CSS.escape(id)}"]`)?.classList.add('ot-dragging');
+        },
+        ondragover: (e: DragEvent) => {
+          if (!this.dragId || this.dragIds().includes(item.id)) return;
+          e.preventDefault();
+          e.stopPropagation();
+          // Upper half: in front of this row; lower half: behind it.
+          const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+          const above = e.clientY < r.top + r.height / 2;
+          (e.currentTarget as HTMLElement).classList.toggle('drop-above', above);
+          (e.currentTarget as HTMLElement).classList.toggle('drop-below', !above);
+        },
+        ondragleave: (e: DragEvent) => {
+          const el = e.currentTarget as HTMLElement;
+          if (!el.contains(e.relatedTarget as Node)) el.classList.remove('drop-above', 'drop-below');
+        },
+        ondrop: (e: DragEvent) => {
+          if (!this.dragId) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const el = e.currentTarget as HTMLElement;
+          const above = el.classList.contains('drop-above');
+          el.classList.remove('drop-above', 'drop-below');
+          const ids = this.dragIds();
+          for (const id of ids) this.host.setFolder(id, item.folder);
+          // The list shows the front first: dropping on a row's upper half puts the drawings in
+          // front of it; the lower half, just behind it (in front of the next row down).
+          const rows = [...this.list.querySelectorAll<HTMLElement>('.ot-item')].map((r) => r.dataset.id ?? '').filter((id) => !ids.includes(id));
+          const below = rows[rows.indexOf(item.id) + 1];
+          if (above) this.host.placeAbove?.(ids, item.id);
+          else if (below) this.host.placeAbove?.(ids, below);
+          else this.host.arrange?.(ids, 'back');
+          this.dragId = null;
+          this.refresh();
         },
         ondragend: () => {
           this.dragId = null;
