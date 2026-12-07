@@ -2,7 +2,8 @@
  * Wave ratios and rule checks for an Elliott drawing, by point.
  * Ratios, as the matching Fibonacci tool reads them: 2 vs 1 and 4 vs 3 (retracement), 3 from wave
  * 1's start against 1 (retracement drawn 1 → 0), 5 vs 1 (extension 0 → 1 → 4); B vs A, C vs A;
- * triangle legs against the one before; X and Y against W; in W-X-Y-X-Z the second X and Z against Y.
+ * triangle legs against the one before; Y against W and, in W-X-Y-X-Z, Z against Y (X is not measured).
+ * `v` is prices, or log prices when the Fibonacci tools measure in log.
  * Rules (impulse only): wave 2 never goes past the start of wave 1, wave 3 is never the shortest
  * of 1, 3 and 5, and wave 4 never enters wave 1's price range.
  */
@@ -18,8 +19,8 @@ export function waveNotes(name: string, v: number[]): { ratios: Array<string | u
     elliottImpulse: [[2, 2, 1], [4, 4, 3], [5, 5, 1]],
     elliottCorrection: [[2, 2, 1], [3, 3, 1]],
     elliottTriangle: [[2, 2, 1], [3, 3, 2], [4, 4, 3], [5, 5, 4]],
-    elliottDoubleCombo: [[2, 2, 1], [3, 3, 1]],
-    elliottTripleCombo: [[2, 2, 1], [3, 3, 1], [4, 4, 3], [5, 5, 3]],
+    elliottDoubleCombo: [[3, 3, 1]],
+    elliottTripleCombo: [[3, 3, 1], [5, 5, 3]],
   };
   for (const [at, a, b] of plan[name] ?? []) put(at, a, b);
   // Wave 3 as a Fibonacci retracement drawn from 1 back to 0 reads it: from wave 1's start, not

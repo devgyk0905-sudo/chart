@@ -659,7 +659,10 @@ function elliottWave(name: string, labels: readonly string[]) {
       if (coordinates.length < 2) return [];
       const st = resolveStyle(name, overlay.extendData);
       const color = st.color ?? ACCENT;
-      const values = overlay.points.slice(0, coordinates.length).map((p) => p.value ?? NaN);
+      // Measured as the Fibonacci tools measure: in log prices when 피보나치 로그 is on (the default
+      // the user set for new Fibonacci drawings), else in prices.
+      const prices = overlay.points.slice(0, coordinates.length).map((p) => p.value ?? NaN);
+      const values = defaultFibLog() && prices.every((p) => p > 0) ? prices.map(Math.log) : prices;
       const notes = waveNotes(name, values);
       const figures: OverlayFigure[] = [
         {

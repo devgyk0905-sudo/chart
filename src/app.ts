@@ -2654,7 +2654,8 @@ export class App {
    * taken off for one frame while the picture is made.
    */
   private async chartPicture(): Promise<string> {
-    const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#0f1115';
+    // The canvas colour the user sees (a saved dark canvas stays dark in light mode), else the page's.
+    const bg = this.el.chart.style.background || getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#0f1115';
     const styles = this.chart.getStyles() as unknown as { indicator: { tooltip: { features: unknown[] } } };
     // A copy: the engine merges new styles into the same objects.
     const features = JSON.parse(JSON.stringify(styles.indicator.tooltip.features)) as unknown[];

@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { waveNotes } from '../src/chart/elliott';
 
 describe('waveNotes', () => {
-  it('measures the second X and Z of W-X-Y-X-Z against Y', () => {
-    // W +100, X −50, Y +120, X −60 (0.5 of Y), Z +150 (1.25 of Y)
+  it('measures Y against W and Z against Y, not the X waves', () => {
+    // W +100, X −50, Y +120, X −60, Z +150 (1.25 of Y)
     const { ratios } = waveNotes('elliottTripleCombo', [0, 100, 50, 170, 110, 260]);
+    expect(ratios[2]).toBeUndefined();
     expect(ratios[3]).toBe('1.200');
-    expect(ratios[4]).toBe('0.500');
+    expect(ratios[4]).toBeUndefined();
     expect(ratios[5]).toBe('1.250');
   });
 
