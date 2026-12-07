@@ -1,3 +1,4 @@
+import { autoScroll, flip, lift } from './dragFx';
 import { DRAWING_TOOLS } from '../chart/overlays';
 import type { DrawingFolder } from '../store/layout';
 import { h, ICONS } from './dom';
@@ -9,6 +10,7 @@ export interface TreeItem {
   hidden: boolean;
   folder?: string;
   text?: string;
+  locked?: boolean;
 }
 
 export interface ObjectTreeHost {
@@ -17,6 +19,9 @@ export interface ObjectTreeHost {
   setFolders(folders: DrawingFolder[]): void;
   setHidden(id: string, hidden: boolean): void;
   setFolder(id: string, folder: string | undefined): void;
+  setLocked?(id: string, locked: boolean): void;
+  /** List drag: the drawings shown, newest first, in their new order (hidden ones keep their place). */
+  reorder?(idsNewestFirst: string[]): void;
   remove(ids: string[]): void;
   select(id: string): void;
   exportAll(): void;
@@ -48,7 +53,12 @@ export const TREE_ICONS = {
   folderPlus: svg('<path d="M3 6h6l2 2h10v11H3z"/><path d="M12 11v5M9.5 13.5h5"/>'),
   move: svg('<path d="M3 6h6l2 2h10v11H3z"/><path d="M9 14h6M13 12l2 2-2 2"/>'),
   chevron: svg('<path d="m9 6 6 6-6 6"/>', 14),
+  lock: svg('<rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
+  unlock: svg('<rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/>'),
 };
+
+const GRIP_ICON =
+  '<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></svg>';
 
 function newId(): string {
   return `f${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -223,7 +233,7 @@ export class ObjectTree {
   private folderRow(f: DrawingFolder, count: number): HTMLElement {
     const row = h(
       'div',
-      { class: `ot-row ot-folder${f.hidden ? ' is-hidden' : ''}` },
+      { class: `ot-row ot-folder${f.hidden ? ' is-hidden' : ''}`, dataset: { folder: f.id } },
       h('button', {
         class: `ot-chevron${f.collapsed ? '' : ' open'}`,
         'aria-label': f.collapsed ? '펼치기' : '접기',
@@ -255,6 +265,20 @@ export class ObjectTree {
         html: f.hidden ? TREE_ICONS.eyeOff : TREE_ICONS.eye,
         onclick: () => this.updateFolder(f.id, { hidden: !f.hidden }),
       }),
+      (() => {
+        const kids = this.host.items().filter((i) => i.folder === f.id);
+        const allLocked = kids.length > 0 && kids.every((i) => i.locked);
+        return h('button', {
+          class: `ot-btn ot-lock${allLocked ? ' on' : ''}`,
+          title: allLocked ? '폴더 안 드로잉 잠금 풀기' : '폴더 안 드로잉 모두 잠그기',
+          'aria-label': allLocked ? '잠금 풀기' : '잠그기',
+          html: allLocked ? TREE_ICONS.lock : TREE_ICONS.unlock,
+          onclick: () => {
+            for (const i of kids) this.host.setLocked?.(i.id, !allLocked);
+            this.refresh();
+          },
+        });
+      })(),
       h('button', { class: 'ot-btn', title: '폴더 삭제', 'aria-label': '폴더 삭제', html: TREE_ICONS.trash, onclick: () => this.deleteFolder(f) }),
     );
     row.addEventListener('dragover', (e) => {
@@ -319,10 +343,25 @@ export class ObjectTree {
           this.list.classList.remove('drop-root');
         },
       },
+      (() => {
+        const grip = h('span', { class: 'ot-grip', title: '끌어서 순서 바꾸기', html: GRIP_ICON, draggable: 'false' });
+        grip.addEventListener('pointerdown', (e) => this.startReorder(e, row));
+        return grip;
+      })(),
       h('span', { class: 'ot-icon', html: tool?.icon ?? '' }),
       h('span', { class: 'ot-name', title: `${label}\nCtrl+클릭: 여러 개 고르기 · Shift+클릭: 범위 고르기`, onclick: (e: MouseEvent) => this.pick(item.id, e) }, label),
       h('button', { class: 'ot-btn', title: '설정', 'aria-label': '설정', html: svg('<path d="M10.33 4.32c.43-1.76 2.92-1.76 3.35 0a1.72 1.72 0 0 0 2.57 1.07c1.54-.94 3.31.83 2.37 2.37a1.72 1.72 0 0 0 1.06 2.57c1.76.43 1.76 2.92 0 3.35a1.72 1.72 0 0 0-1.07 2.57c.94 1.54-.83 3.31-2.37 2.37a1.72 1.72 0 0 0-2.57 1.06c-.43 1.76-2.92 1.76-3.35 0a1.72 1.72 0 0 0-2.57-1.07c-1.54.94-3.31-.83-2.37-2.37a1.72 1.72 0 0 0-1.06-2.57c-1.76-.43-1.76-2.92 0-3.35a1.72 1.72 0 0 0 1.07-2.57c-.94-1.54.83-3.31 2.37-2.37 1 .61 2.3.07 2.57-1.06z"/><circle cx="12" cy="12" r="3"/>'), onclick: () => this.host.edit(item.id) }),
       h('span', { class: 'ot-move' }, h('span', { class: 'ot-btn', html: TREE_ICONS.move }), move),
+      h('button', {
+        class: `ot-btn ot-lock${item.locked ? ' on' : ''}`,
+        title: item.locked ? '잠금 풀기' : '잠그기',
+        'aria-label': item.locked ? '잠금 풀기' : '잠그기',
+        html: item.locked ? TREE_ICONS.lock : TREE_ICONS.unlock,
+        onclick: () => {
+          this.host.setLocked?.(item.id, !item.locked);
+          this.refresh();
+        },
+      }),
       h('button', {
         class: 'ot-btn',
         title: item.hidden ? '보이기' : '숨기기',
@@ -345,6 +384,98 @@ export class ObjectTree {
       }),
     );
     return row;
+  }
+
+  /**
+   * Grip drag (as in the watchlist): the row slides through the list. Dropped among a folder's
+   * drawings it joins that folder; among the loose ones (or on no folder) it leaves its folder.
+   */
+  private startReorder(e: PointerEvent, row: HTMLElement): void {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const list = this.list;
+    const order = [...list.children];
+    const lifted = lift([row], e);
+    const auto = autoScroll((list.closest('.ot-panel') as HTMLElement | null)?.querySelector('.ot-list') as HTMLElement ?? list);
+    const rows = () => [...list.children].filter((r) => r !== row && (r.classList.contains('ot-item') || r.classList.contains('ot-folder'))) as HTMLElement[];
+    const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
+      lifted.move(ev);
+      auto.update(ev.clientY);
+      const target = rows().find((r) => {
+        const box = r.getBoundingClientRect();
+        return ev.clientY >= box.top && ev.clientY <= box.bottom;
+      });
+      if (!target) return;
+      const box = target.getBoundingClientRect();
+      // Above a folder row: before it; below its middle: its first drawing.
+      const anchor = ev.clientY < box.top + box.height / 2 ? target : target.nextSibling;
+      if (anchor === row || anchor === row.nextSibling) return;
+      flip(list, () => list.insertBefore(row, anchor), new Set([row]));
+      // Show where it now belongs.
+      row.classList.toggle('nested', this.folderAt(row) !== undefined);
+    };
+    const end = (ev: PointerEvent | null) => {
+      if (ev && ev.pointerId !== e.pointerId) return;
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', end);
+      document.removeEventListener('pointercancel', end);
+      document.removeEventListener('keydown', esc, true);
+      auto.stop();
+      if (ev === null) {
+        flip(list, () => list.append(...order), new Set([row]));
+        lifted.settle();
+        setTimeout(() => this.refresh(), 200);
+        return;
+      }
+      lifted.settle();
+      const id = row.dataset.id ?? '';
+      const folder = this.folderAt(row);
+      const ids = [...list.querySelectorAll<HTMLElement>('.ot-item')].map((r) => r.dataset.id ?? '').filter(Boolean);
+      setTimeout(() => {
+        const item = this.host.items().find((i) => i.id === id);
+        if (item && item.folder !== folder) this.host.setFolder(id, folder);
+        this.host.reorder?.(ids);
+        this.refresh();
+      }, 190);
+    };
+    const esc = (ev: KeyboardEvent) => {
+      if (ev.key !== 'Escape') return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      end(null);
+    };
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', end);
+    document.addEventListener('pointercancel', end);
+    document.addEventListener('keydown', esc, true);
+  }
+
+  /** The folder a row sits in by position: the folder above it, unless loose drawings come between. */
+  private folderAt(row: HTMLElement): string | undefined {
+    const folders = this.host.folders();
+    // Right under a folder's own row: into that folder.
+    const prevRow = row.previousElementSibling as HTMLElement | null;
+    if (prevRow?.classList.contains('ot-folder')) {
+      const f = folders.find((x) => x.id === prevRow.dataset.folder);
+      return f && !f.collapsed ? f.id : undefined;
+    }
+    // Loose drawings are listed after every folder: a row below a loose one is loose.
+    const next = row.nextElementSibling as HTMLElement | null;
+    if (next?.classList.contains('ot-item') && !next.classList.contains('nested')) return undefined;
+    for (let r = row.previousElementSibling as HTMLElement | null; r; r = r.previousElementSibling as HTMLElement | null) {
+      if (r.classList.contains('ot-folder')) {
+        const f = folders.find((x) => x.id === r!.dataset.folder);
+        return f && !f.collapsed ? f.id : undefined;
+      }
+      if (r.classList.contains('ot-item')) {
+        if (!r.classList.contains('nested')) return undefined;
+        const prev = this.host.items().find((i) => i.id === r!.dataset.id);
+        return prev?.folder;
+      }
+    }
+    return undefined;
   }
 
   private updateFolder(id: string, patch: Partial<DrawingFolder>): void {

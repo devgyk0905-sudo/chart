@@ -2975,3 +2975,29 @@ input.switch:checked::after {
   justify-content: space-between;
   gap: 16px;
 }
+
+/* Object tree: grip to reorder (as in the watchlist), lock */
+.ot-grip {
+  display: flex;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+  opacity: 0;
+  margin-right: -2px;
+}
+.ot-item:hover .ot-grip {
+  opacity: 0.8;
+}
+.phone .ot-grip {
+  opacity: 0.6;
+}
+.ot-lock:not(.on) {
+  opacity: 0;
+}
+.ot-row:hover .ot-lock,
+.phone .ot-lock {
+  opacity: 1;
+}
+.ot-lock.on {
+  color: var(--accent);
+}

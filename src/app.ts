@@ -174,10 +174,7 @@ export class App {
     toggleLock: (id) => {
       const o = this.chart.getOverlays({ id })[0];
       if (!o) return;
-      const locked = !(o.extendData as DrawingExt | undefined)?.locked;
-      this.patchDrawing(id, { locked: locked || undefined });
-      this.chart.overrideOverlay({ id, lock: locked || this.allLocked });
-      this.selBar.refresh();
+      this.setDrawingLocked(id, !(o.extendData as DrawingExt | undefined)?.locked);
     },
     remove: (id) => this.chart.removeOverlay({ id }),
     arrange: (id, how) => this.arrangeDrawings(this.group.has(id) && this.group.size > 1 ? [...this.group] : [id], how),
@@ -211,7 +208,7 @@ export class App {
     items: () =>
       this.createdDrawings().map((o) => {
           const ext = (o.extendData ?? {}) as DrawingExt;
-          return { id: o.id, name: o.name, hidden: !!ext.hidden, folder: ext.folder, text: ext.text };
+          return { id: o.id, name: o.name, hidden: !!ext.hidden, folder: ext.folder, text: ext.text, locked: !!ext.locked };
         }),
     folders: () => this.folders,
     setFolders: (folders) => {
@@ -221,6 +218,8 @@ export class App {
     },
     setHidden: (id, hidden) => this.patchDrawing(id, { hidden: hidden || undefined }),
     setFolder: (id, folder) => this.patchDrawing(id, { folder }),
+    setLocked: (id, locked) => this.setDrawingLocked(id, locked),
+    reorder: (ids) => this.reorderDrawingList(ids),
     remove: (ids) => {
       for (const id of ids) this.chart.removeOverlay({ id });
     },
@@ -1718,6 +1717,29 @@ export class App {
   private nextDrawingSeq = 0;
   private noteCreated(id: unknown): void {
     if (typeof id === 'string' && !this.drawingSeq.has(id)) this.drawingSeq.set(id, this.nextDrawingSeq++);
+  }
+
+  private setDrawingLocked(id: string, locked: boolean): void {
+    if (!this.chart.getOverlays({ id })[0]) return;
+    this.patchDrawing(id, { locked: locked || undefined });
+    this.chart.overrideOverlay({ id, lock: locked || this.allLocked });
+    this.selBar.refresh();
+    this.objectTree.refresh();
+  }
+
+  /**
+   * Object tree drag: the list order (newest first) of the drawings shown. Drawings not shown (in
+   * a collapsed folder) keep their places; the drawing order on the chart does not change.
+   */
+  private reorderDrawingList(idsNewestFirst: string[]): void {
+    const all = this.createdDrawings().map((o) => o.id);
+    const shown = new Set(idsNewestFirst.filter((id) => all.includes(id)));
+    const queue = [...idsNewestFirst].filter((id) => shown.has(id)).reverse();
+    const next = all.map((id) => (shown.has(id) ? queue.shift()! : id));
+    this.drawingSeq.clear();
+    this.nextDrawingSeq = 0;
+    for (const id of next) this.noteCreated(id);
+    this.saveDrawings();
   }
 
   /** Finished drawings, oldest first. */
