@@ -728,6 +728,55 @@ export function setSelectedOverlay(id: string | null): void {
   selectedOverlayId = id;
 }
 
+/** Modifier keys held during a drag (kept by the app from keyboard and pointer events). */
+export const dragKeys = { shift: false, ctrl: false, alt: false };
+
+/** Shift held: a move keeps to the axis it goes along most (TradingView's straight drag). */
+export function lockAxis(dx: number, dy: number): [number, number] {
+  if (!dragKeys.shift) return [dx, dy];
+  return Math.abs(dx) >= Math.abs(dy) ? [dx, 0] : [0, dy];
+}
+
+/** How close (px) a channel line has to come to another channel's line to snap onto it. */
+const CHANNEL_SNAP_PX = 10;
+
+/**
+ * Lines of the other parallel channels with the same slope, as offsets at x = `x0`: a moved or
+ * widened channel snaps onto them, so a copy can sit exactly on the original's upper or lower line.
+ */
+function parallelLines(e: ChannelEvent, slope: number, x0: number): number[] {
+  const others = e.chart.getOverlays?.({ name: 'parallelStraightLine' }) ?? [];
+  const out: number[] = [];
+  for (const o of others) {
+    if (o.id === e.overlay.id || o.visible === false) continue;
+    const [a, b, c] = toPixels(e.chart, o.points);
+    if (!a || !b || !c || a.x === b.x) continue;
+    const s2 = (b.y - a.y) / (b.x - a.x);
+    if (Math.abs(s2 - slope) > 0.005 + 0.01 * Math.abs(slope)) continue;
+    const y = lineYAt(a, b, x0);
+    out.push(y, y + (c.y - lineYAt(a, b, c.x)));
+  }
+  return out;
+}
+
+/** The vertical shift that puts one of `ys` (our lines at x0) onto a nearby parallel line, or 0. */
+function snapShift(e: ChannelEvent, a: Coordinate, b: Coordinate, ys: number[]): number {
+  if (dragKeys.alt || a.x === b.x) return 0;
+  const lines = parallelLines(e, (b.y - a.y) / (b.x - a.x), a.x);
+  let best = 0;
+  let bestDist = CHANNEL_SNAP_PX + 1;
+  for (const y of ys) {
+    for (const l of lines) {
+      const d = l - y;
+      if (Math.abs(d) < bestDist) {
+        bestDist = Math.abs(d);
+        best = d;
+      }
+    }
+  }
+  return bestDist <= CHANNEL_SNAP_PX ? best : 0;
+}
+
 const channelDrag = new Map<string, { a: Coordinate; b: Coordinate; dy: number; key: string; m0: Coordinate }>();
 
 function lineYAt(a: Coordinate, b: Coordinate, x: number): number {
@@ -780,6 +829,7 @@ type ChannelEvent = {
     convertToPixel: (p: never, f: never) => unknown;
     convertFromPixel: (p: Coordinate[], f: { paneId: string }) => unknown;
     overrideOverlay: (o: { id: string; points: never }) => unknown;
+    getOverlays?: (f: { name: string }) => Array<{ id: string; visible?: boolean; points: ReadonlyArray<unknown> }>;
   };
   overlay: { id: string; points: ReadonlyArray<unknown> };
   figure?: unknown;
@@ -807,10 +857,13 @@ export function channelMoving(e: ChannelEvent): boolean {
     case 'move': {
       // Moved on screen, not by price: on a log scale the engine's own move (the same price change
       // for every point) would change the channel's slope and width.
-      const dx = m.x - start.m0.x;
-      const dyMove = m.y - start.m0.y;
+      const [dx, dyMove] = lockAxis(m.x - start.m0.x, m.y - start.m0.y);
       a = { x: a.x + dx, y: a.y + dyMove };
       b = { x: b.x + dx, y: b.y + dyMove };
+      // Snaps onto another channel's line unless the move is held to the time axis.
+      const snap = dragKeys.shift && dyMove === 0 ? 0 : snapShift(e, a, b, [a.y, a.y + dy]);
+      a = { x: a.x, y: a.y + snap };
+      b = { x: b.x, y: b.y + snap };
       break;
     }
     case 'ch_a0':
@@ -831,10 +884,15 @@ export function channelMoving(e: ChannelEvent): boolean {
       a = { x: a.x, y: a.y + d };
       b = { x: b.x, y: b.y + d };
       dy -= d;
+      const snap = snapShift(e, a, b, [a.y]);
+      a = { x: a.x, y: a.y + snap };
+      b = { x: b.x, y: b.y + snap };
+      dy -= snap;
       break;
     }
     case 'ch_bm':
       dy = m.y - (a.y + b.y) / 2;
+      dy += snapShift(e, a, b, [a.y + dy]);
       break;
   }
   const pts = e.chart.convertFromPixel([a, b, { x: a.x, y: a.y + dy }], {

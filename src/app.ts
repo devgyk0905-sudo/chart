@@ -2,12 +2,13 @@ import { init, type Chart, type DeepPartial, type Overlay, type OverlayEvent, ty
 import { APP } from './config';
 import { createDataLoader } from './chart/loader';
 import { getIndicatorDef, registerCustomIndicators } from './chart/indicators';
-import { DRAWING_TOOLS, defaultFibExtLevels, defaultFibLevels, defaultFibLog, saveDefaultFibLog, registerCustomOverlays, saveDefaultFibExtLevels, saveDefaultFibLevels, saveDefaultFibSlots, slotsOf, defaultFibSlots, type FibSlot, setSelectedOverlay, channelMoveStart, channelMoving, rectMoveStart, rectMoving, rectMoveEnd, isRectHandleDrag } from './chart/overlays';
+import { DRAWING_TOOLS, defaultFibExtLevels, defaultFibLevels, defaultFibLog, saveDefaultFibLog, registerCustomOverlays, saveDefaultFibExtLevels, saveDefaultFibLevels, saveDefaultFibSlots, slotsOf, defaultFibSlots, type FibSlot, setSelectedOverlay, channelMoveStart, channelMoving, rectMoveStart, rectMoving, rectMoveEnd, isRectHandleDrag, dragKeys, lockAxis } from './chart/overlays';
 import { defaultStyle, resolveStyle, saveDefaultStyle, type DrawingStyle } from './chart/drawingStyle';
 import { editDrawingStyle, loadTemplates, saveTemplates } from './ui/styleEditor';
 import { DrawbarGroups, FavoritesBar } from './ui/drawbarGroups';
 import { EXAMPLES, NEW_SCRIPT } from './script/examples';
 import { SelectionBar } from './ui/selectionBar';
+import { priceDragPx } from './chart/dragSpeed';
 import { canvasStyles, hasSavedCanvas, loadCanvas, saveCanvas, type CanvasSettings } from './chart/canvasSettings';
 import { openChartSettings } from './ui/canvasDialog';
 import { ObjectTree, TREE_ICONS } from './ui/objectTree';
@@ -119,9 +120,6 @@ export function chartStyles(theme: Theme): DeepPartial<Styles> {
 function shortcutLabel(code: string): string {
   return `Alt+${code.replace(/^Key|^Digit/, '')}`;
 }
-
-/** Price-axis drag: pixels dragged for the visible price range to grow (or shrink) by e times. */
-const PRICE_DRAG_PX = 600;
 
 export class App {
   private readonly store: LayoutStore;
@@ -1244,6 +1242,7 @@ export class App {
         void this.finishDrawing(e.overlay);
       },
       onPressedMoveStart: (e: OverlayEvent<unknown>) => {
+        if (dragKeys.ctrl) this.copyBeforeDrag(e);
         if (e.overlay.name === 'parallelStraightLine') channelMoveStart(e as never);
         else if (e.overlay.name === 'rectangle' && rectMoveStart(e as never)) this.screenMove = null;
         else this.startScreenMove(e);
@@ -1348,11 +1347,40 @@ export class App {
   private screenMoving(e: OverlayEvent<unknown>): void {
     const m = this.screenMove;
     if (!m || m.id !== e.overlay.id || typeof e.x !== 'number' || typeof e.y !== 'number') return;
-    const dx = e.x - m.m0.x;
-    const dy = e.y - m.m0.y;
+    const [dx, dy] = lockAxis(e.x - m.m0.x, e.y - m.m0.y);
     const pts = this.chart.convertFromPixel(m.px.map((p) => ({ x: p.x + dx, y: p.y + dy })), { paneId: CANDLE_PANE });
     const list = (Array.isArray(pts) ? pts : [pts]) as Array<{ timestamp?: number; value?: number }>;
     if (list.every((p) => typeof p.timestamp === 'number' && typeof p.value === 'number')) this.chart.overrideOverlay({ id: e.overlay.id, points: list as never });
+  }
+
+  /**
+   * Ctrl+drag by the body (TradingView): a copy stays where the drawing was and the dragged one
+   * becomes the new drawing (newest in the list, in front).
+   */
+  private copyBeforeDrag(e: OverlayEvent<unknown>): void {
+    const o = e.overlay;
+    const key = (e.figure as { key?: string } | undefined)?.key ?? '';
+    if (o.lock || o.currentStep !== -1 || o.groupId !== DRAWINGS_GROUP || key.includes('point') || key.startsWith('ch_') || key.startsWith('rc_')) return;
+    const ext = JSON.parse(JSON.stringify(o.extendData ?? null)) as DrawingExt | null;
+    const top = Math.max(0, ...this.chart.getOverlays({ groupId: DRAWINGS_GROUP }).map((x) => x.zLevel ?? 0).filter((z) => z < 1e6));
+    const id = this.chart.createOverlay({
+      name: o.name,
+      groupId: DRAWINGS_GROUP,
+      zLevel: o.zLevel,
+      points: o.points.map((p) => ({ ...p })),
+      ...(ext ? { extendData: ext } : {}),
+      visible: o.visible,
+      mode: this.magnetMode,
+      ...this.overlayHandlers(),
+    });
+    if (typeof id !== 'string') return;
+    // The copy left behind takes the original's place in the list; the dragged one is the new one.
+    const seq = this.drawingSeq.get(o.id);
+    this.drawingSeq.delete(o.id);
+    if (seq !== undefined) this.drawingSeq.set(id, seq);
+    this.noteCreated(id);
+    this.noteCreated(o.id);
+    this.chart.overrideOverlay({ id: o.id, zLevel: top + 1 } as never);
   }
 
   private startGroupMove(e: OverlayEvent<unknown>): void {
@@ -2290,6 +2318,14 @@ export class App {
    */
   private installFreePan(): void {
     const el = this.el.chart;
+    // Modifier keys for drawing drags (Ctrl: copy, Shift: one axis, Alt: no channel snapping).
+    const keys = (e: KeyboardEvent | MouseEvent) => {
+      dragKeys.shift = e.shiftKey;
+      dragKeys.ctrl = e.ctrlKey || e.metaKey;
+      dragKeys.alt = e.altKey;
+    };
+    for (const ev of ['keydown', 'keyup', 'pointerdown', 'pointermove'] as const) window.addEventListener(ev, keys as EventListener, true);
+    window.addEventListener('blur', () => Object.assign(dragKeys, { shift: false, ctrl: false, alt: false }));
     el.addEventListener(
       'pointerdown',
       (e) => {
@@ -2352,7 +2388,7 @@ export class App {
         const move = (ev: MouseEvent) => {
           const box = rectOf(CANDLE_PANE, 'main');
           // Down: more prices on screen (squeezed); up: fewer (stretched).
-          this.setPriceRange(start, Math.exp((ev.clientY - y0) / PRICE_DRAG_PX), box ? box.top + box.height / 2 : y0);
+          this.setPriceRange(start, Math.exp((ev.clientY - y0) / priceDragPx()), box ? box.top + box.height / 2 : y0);
         };
         const up = () => {
           window.removeEventListener('mousemove', move, true);
@@ -2396,7 +2432,7 @@ export class App {
         const t = e.touches[0];
         if (axisDrag.mode === 'price') {
           // Down: more prices on screen (squeezed); up: fewer (stretched).
-          axisDrag.factor = Math.exp((t.clientY - axisDrag.y0) / PRICE_DRAG_PX);
+          axisDrag.factor = Math.exp((t.clientY - axisDrag.y0) / priceDragPx());
           const box = rectOf(CANDLE_PANE, 'main');
           this.setPriceRange(axisDrag.start, axisDrag.factor, box ? box.top + box.height / 2 : axisDrag.anchorY);
         } else {

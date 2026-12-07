@@ -1,3 +1,4 @@
+import { DEFAULT_DRAG_SPEED, loadDragSpeed, saveDragSpeed } from '../chart/dragSpeed';
 import { DEFAULT_CANVAS, type CanvasSettings } from '../chart/canvasSettings';
 import type { PriceScale } from '../chart/chartStyle';
 import { h } from './dom';
@@ -63,11 +64,13 @@ const row = (label: string | HTMLElement, ...controls: HTMLElement[]) =>
 export function openChartSettings(current: CanvasSettings, scale: PriceScale): Promise<ChartSettingsResult | null> {
   let s: CanvasSettings = structuredClone(current);
   let sc = scale;
+  let speed = loadDragSpeed();
   return new Promise((resolve) => {
     let settled = false;
     const finish = (r: ChartSettingsResult | null) => {
       if (settled) return;
       settled = true;
+      if (r) saveDragSpeed(speed);
       modal.close();
       modal.root.remove();
       resolve(r);
@@ -113,7 +116,19 @@ export function openChartSettings(current: CanvasSettings, scale: PriceScale): P
       ];
       const sel = h('select', { class: 'text-input cs-select' }, ...modes.map(([v, t]) => h('option', { value: v, selected: sc === v }, t))) as HTMLSelectElement;
       sel.addEventListener('change', () => (sc = sel.value as PriceScale));
-      return [h('div', { class: 'cs-sec' }, '프라이스 스케일'), row('스케일 모드', sel), row(check('스케일 왼쪽에 두기', s.scaleLeft, (v) => (s.scaleLeft = v))), h('span')];
+      const range = h('input', { type: 'range', min: 1, max: 10, step: 1, value: String(speed), class: 'cs-alpha', title: '가격축을 끌 때 확대·축소되는 빠르기' }) as HTMLInputElement;
+      const out = h('span', { class: 'se-range-val' }, String(speed));
+      range.addEventListener('input', () => {
+        speed = Number(range.value);
+        out.textContent = String(speed);
+      });
+      return [
+        h('div', { class: 'cs-sec' }, '프라이스 스케일'),
+        row('스케일 모드', sel),
+        row(check('스케일 왼쪽에 두기', s.scaleLeft, (v) => (s.scaleLeft = v))),
+        row('축 드래그 속도', h('span', { class: 'cs-color' }, h('span', { class: 'muted small' }, '느리게'), range, h('span', { class: 'muted small' }, '빠르게'), out)),
+        h('span'),
+      ];
     };
 
     const tabs: Array<[string, string, () => HTMLElement[]]> = [
@@ -138,6 +153,7 @@ export function openChartSettings(current: CanvasSettings, scale: PriceScale): P
             class: 'btn cs-reset',
             onclick: () => {
               s = structuredClone(DEFAULT_CANVAS);
+              speed = DEFAULT_DRAG_SPEED;
               show((nav.querySelector('.on') as HTMLElement | null)?.dataset.tab ?? 'canvas');
             },
           },
