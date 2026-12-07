@@ -120,6 +120,9 @@ function shortcutLabel(code: string): string {
   return `Alt+${code.replace(/^Key|^Digit/, '')}`;
 }
 
+/** Price-axis drag: pixels dragged for the visible price range to grow (or shrink) by e times. */
+const PRICE_DRAG_PX = 600;
+
 export class App {
   private readonly store: LayoutStore;
   private layout: Layout;
@@ -2323,6 +2326,33 @@ export class App {
       { capture: true, passive: false },
     );
 
+    // Mouse drag on the price axis. The engine's own scaling divides the pointer's page y by where
+    // the drag started, so it jumps near the top of the page; this scales by the distance dragged.
+    el.addEventListener(
+      'mousedown',
+      (e) => {
+        if (e.button !== 0 || zone(e.clientX, e.clientY) !== 'price') return;
+        const start = this.priceRange();
+        if (!start) return;
+        e.preventDefault();
+        e.stopPropagation();
+        this.lockPrice();
+        const y0 = e.clientY;
+        const move = (ev: MouseEvent) => {
+          const box = rectOf(CANDLE_PANE, 'main');
+          // Down: more prices on screen (squeezed); up: fewer (stretched).
+          this.setPriceRange(start, Math.exp((ev.clientY - y0) / PRICE_DRAG_PX), box ? box.top + box.height / 2 : y0);
+        };
+        const up = () => {
+          window.removeEventListener('mousemove', move, true);
+          window.removeEventListener('mouseup', up, true);
+        };
+        window.addEventListener('mousemove', move, true);
+        window.addEventListener('mouseup', up, true);
+      },
+      { capture: true },
+    );
+
     // Touch, as in TradingView's app: two fingers on the chart zoom time only; one finger dragged
     // on the price axis scales prices, on the time axis scales time. One finger on the chart pans.
     let pinch: { mode: 'price' | 'time'; dist0: number; last: number; start: Record<string, number>; anchorY: number; anchorX: number; factor: number } | null = null;
@@ -2355,7 +2385,7 @@ export class App {
         const t = e.touches[0];
         if (axisDrag.mode === 'price') {
           // Down: more prices on screen (squeezed); up: fewer (stretched).
-          axisDrag.factor = Math.exp((t.clientY - axisDrag.y0) / 160);
+          axisDrag.factor = Math.exp((t.clientY - axisDrag.y0) / PRICE_DRAG_PX);
           const box = rectOf(CANDLE_PANE, 'main');
           this.setPriceRange(axisDrag.start, axisDrag.factor, box ? box.top + box.height / 2 : axisDrag.anchorY);
         } else {
