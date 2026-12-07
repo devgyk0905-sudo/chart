@@ -8,7 +8,7 @@ import { ACTIVE_ONLY_KEY, LINES_KEY } from './lines';
 import { describeAlert, drawingLabel, LINE_OVERLAYS, type AlertEngine } from './engine';
 import { notificationPermission } from './notify';
 
-const SOURCE_NAMES: Record<string, string> = { binance: 'Binance', bybit: 'Bybit', kis: '한국투자증권', twelvedata: 'Twelve Data', coinbase: 'Coinbase', okx: 'OKX', kraken: 'Kraken', alpaca: 'Alpaca', polygon: 'Polygon', csv: 'CSV' };
+const SOURCE_NAMES: Record<string, string> = { binance: 'Binance', bybit: 'Bybit', kis: '한국투자증권', twelvedata: 'Twelve Data', coinbase: 'Coinbase', okx: 'OKX', kraken: 'Kraken', bitstamp: 'Bitstamp', alpaca: 'Alpaca', polygon: 'Polygon', csv: 'CSV' };
 
 export const BELL_ICON =
   '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>';

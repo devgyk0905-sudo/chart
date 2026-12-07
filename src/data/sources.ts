@@ -8,6 +8,7 @@ import { CoinbaseSource } from './coinbase';
 import { CsvSource } from './csv';
 import { keyStore } from './keys';
 import { KrakenSource } from './kraken';
+import { BitstampSource } from './bitstamp';
 import { OkxSource } from './okx';
 import { PolygonSource } from './polygon';
 import { TwelveDataSource } from './twelvedata';
@@ -25,6 +26,7 @@ export const SOURCES: readonly DataSource[] = [
   withBackfill(withDerived(new BybitSource()), csvSource),
   withBackfill(withDerived(new OkxSource()), csvSource),
   withBackfill(withDerived(new KrakenSource()), csvSource),
+  withBackfill(withDerived(new BitstampSource()), csvSource),
   withBackfill(withDerived(new KisSource()), csvSource),
   withBackfill(withDerived(new TwelveDataSource()), csvSource),
   withBackfill(withDerived(new AlpacaSource()), csvSource),

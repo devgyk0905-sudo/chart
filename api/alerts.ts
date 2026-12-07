@@ -162,6 +162,11 @@ async function recentBars(source: string, symbol: string, since: number, ctx: Ct
     if (!res.ok) throw new Error(`Binance ${res.status}`);
     const json = (await res.json()) as unknown[][];
     rows = json.map((k): [number, number, number, number] => [Number(k[0]), Number(k[2]), Number(k[3]), Number(k[4])]);
+  } else if (source === 'bitstamp') {
+    const res = await fetch(`https://www.bitstamp.net/api/v2/ohlc/${symbol.toLowerCase()}/?step=60&limit=${minutes}`);
+    if (!res.ok) throw new Error(`Bitstamp ${res.status}`);
+    const json = (await res.json()) as { data?: { ohlc?: Array<Record<string, string>> } };
+    rows = (json.data?.ohlc ?? []).map((k): [number, number, number, number] => [Number(k.timestamp) * 1000, Number(k.high), Number(k.low), Number(k.close)]);
   } else if (source === 'bybit') {
     const perp = symbol.endsWith('.P');
     const sym = perp ? symbol.slice(0, -2) : symbol;
@@ -251,7 +256,7 @@ async function check(ctx: Omit<Ctx, 'twelveKey'>): Promise<{ checked: number; fi
   // Stocks are asked about only while their market is open (prices do not move otherwise, and
   // Twelve Data's free plan allows 800 requests a day); currencies and metals (with a "/") always.
   const due = (a: Alert) =>
-    a.source === 'binance' || a.source === 'bybit' || (a.source === 'kis' && krMarketOpen(now)) || (a.source === 'twelvedata' && (a.symbol.includes('/') || usMarketOpen(now)));
+    a.source === 'binance' || a.source === 'bybit' || a.source === 'bitstamp' || (a.source === 'kis' && krMarketOpen(now)) || (a.source === 'twelvedata' && (a.symbol.includes('/') || usMarketOpen(now)));
   const watch = alerts.filter((a) => a.active && (a.kind === 'price' || a.kind === 'drawing') && due(a));
   const bySymbol = new Map<string, Alert[]>();
   for (const a of watch) bySymbol.set(`${a.source}:${a.symbol}`, [...(bySymbol.get(`${a.source}:${a.symbol}`) ?? []), a]);
@@ -281,7 +286,7 @@ async function check(ctx: Omit<Ctx, 'twelveKey'>): Promise<{ checked: number; fi
         const tooSoon = a.frequency === 'every' && s.firedAt !== undefined && now - s.firedAt < REPEAT_GAP;
         if (hit && !tooSoon) {
           const what = a.kind === 'drawing' ? '선' : '가격';
-          const where = ({ bybit: 'Bybit', binance: 'Binance', kis: '한국투자증권', twelvedata: 'Twelve Data' } as Record<string, string>)[source] ?? source;
+          const where = ({ bybit: 'Bybit', binance: 'Binance', bitstamp: 'Bitstamp', kis: '한국투자증권', twelvedata: 'Twelve Data' } as Record<string, string>)[source] ?? source;
           const name = symbolName(namesRaw, `${source}:${symbol}`);
           await telegram(`🔔 s.candle 알림\n${name ? `${name} ` : ''}${symbol} (${where}) ${what} ${fmt(level)} ${COND[a.condition]}\n현재가 ${fmt(bars.last)}${a.message ? `\n메모: ${a.message}` : ''}`);
           fired++;
