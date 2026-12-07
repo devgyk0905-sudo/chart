@@ -203,7 +203,13 @@ export function createFeatures(deps: FeatureDeps): Features {
           method: 'POST',
           headers: { 'content-type': 'application/json', 'x-scandle-passcode': syncPasscode() ?? '' },
           body: JSON.stringify({ id: a.id, text: msg, every: a.frequency === 'every' }),
-        }).catch(() => undefined);
+        })
+          .then(async (r) => {
+            const j = (await r.json().catch(() => null)) as { sent?: boolean; error?: string } | null;
+            if (!r.ok) deps.app.toast(`텔레그램 전송 실패: ${j?.error ?? r.status}`);
+            else if (j?.sent) deps.app.toast('텔레그램으로 보냈습니다');
+          })
+          .catch((e) => deps.app.toast(`텔레그램 전송 실패: ${e instanceof Error ? e.message : String(e)}`));
       }
     }
   };
