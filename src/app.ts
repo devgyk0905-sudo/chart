@@ -209,11 +209,9 @@ export class App {
   private drawingFuture: string[] = [];
   private lastDrawingSnap: string | null = null;
   private readonly objectTree = new ObjectTree({
-    // Front first, as in TradingView's object tree.
+    // Creation order; the tree lists them newest first. Drawing order is set from the selection bar.
     items: () =>
-      this.orderedDrawings()
-        .reverse()
-        .map((o) => {
+      this.createdDrawings().map((o) => {
           const ext = (o.extendData ?? {}) as DrawingExt;
           return { id: o.id, name: o.name, hidden: !!ext.hidden, folder: ext.folder, text: ext.text };
         }),
@@ -225,8 +223,6 @@ export class App {
     },
     setHidden: (id, hidden) => this.patchDrawing(id, { hidden: hidden || undefined }),
     setFolder: (id, folder) => this.patchDrawing(id, { folder }),
-    placeAbove: (ids, targetId) => this.placeDrawingsAbove(ids, targetId),
-    arrange: (ids, how) => this.arrangeDrawings(ids, how),
     remove: (ids) => {
       for (const id of ids) this.chart.removeOverlay({ id });
     },
@@ -357,6 +353,7 @@ export class App {
     if (!chart) throw new Error('Chart failed to initialise');
     this.chart = chart;
     (window as any).__chart = chart;
+    (window as any).__app = this;
     this.chart.setStyles(chartStyles(this.layout.theme));
     this.applyCanvas();
     // Canvas settings that come down from the cloud after start (or change in another tab).
@@ -1421,6 +1418,7 @@ export class App {
       this.toast(`${overlayName} 드로잉 도구를 쓸 수 없습니다`, 'error');
       return;
     }
+    this.noteCreated(id);
     this.pendingDrawing = id;
     this.activeTool = overlayName;
     this.patchIndicatorSnap();
@@ -1648,6 +1646,24 @@ export class App {
     setTimeout(() => document.addEventListener('pointerdown', close, true));
   }
 
+  /** Creation order of drawings (the engine keeps them sorted by drawing order instead). */
+  private drawingSeq = new Map<string, number>();
+  private nextDrawingSeq = 0;
+  private noteCreated(id: unknown): void {
+    if (typeof id === 'string' && !this.drawingSeq.has(id)) this.drawingSeq.set(id, this.nextDrawingSeq++);
+  }
+
+  /** Finished drawings, oldest first. */
+  private createdDrawings() {
+    const seq = (id: string) => this.drawingSeq.get(id) ?? Number.MAX_SAFE_INTEGER;
+    return this.chart
+      .getOverlays({ groupId: DRAWINGS_GROUP })
+      .filter((o) => o.currentStep === -1)
+      .map((o, i) => ({ o, i }))
+      .sort((a, b) => seq(a.o.id) - seq(b.o.id) || a.i - b.i)
+      .map((x) => x.o);
+  }
+
   /** Finished drawings, back to front (zLevel, then creation order). */
   private orderedDrawings() {
     return this.chart
@@ -1690,20 +1706,10 @@ export class App {
     this.setDrawingOrder(next);
   }
 
-  /** Object tree drag: puts `ids` just in front of `targetId` (the row they were dropped on). */
-  private placeDrawingsAbove(ids: string[], targetId: string): void {
-    const moving = new Set(ids);
-    const rest = this.orderedDrawings().map((o) => o.id).filter((id) => !moving.has(id));
-    const at = rest.indexOf(targetId);
-    if (at < 0) return;
-    const picked = this.orderedDrawings().map((o) => o.id).filter((id) => moving.has(id));
-    rest.splice(at + 1, 0, ...picked);
-    this.setDrawingOrder(rest);
-  }
-
+  /** In creation order (oldest first); `z` keeps the drawing order where it differs. */
   private serializeDrawings(): DrawingRecord[] {
-    return this.orderedDrawings()
-      .map((o) => {
+    const rank = new Map(this.orderedDrawings().map((o, i) => [o.id, i + 1]));
+    return this.createdDrawings().map((o, i) => {
         const record: DrawingRecord = {
           name: o.name,
           points: o.points
@@ -1719,6 +1725,8 @@ export class App {
         if (ext.hideOn && ext.hideOn.length > 0) record.hideOn = ext.hideOn;
         if (ext.locked) record.locked = true;
         if (ext.fibLog) record.fibLog = true;
+        const z = rank.get(o.id);
+        if (z !== undefined && z !== i + 1) record.z = z;
         return record;
       });
   }
@@ -1748,7 +1756,7 @@ export class App {
     // All drawings come from storage, so a chart whose prices failed to load can still be copied.
     let drawings = selectedOnly ? this.serializeDrawings() : this.store.loadDrawings(this.layout.source, this.layout.symbol);
     if (selectedOnly) {
-      const ids = this.orderedDrawings().map((o) => o.id);
+      const ids = this.createdDrawings().map((o) => o.id);
       const i = ids.indexOf(this.selectedDrawing ?? '');
       drawings = i >= 0 ? [drawings[i]] : [];
     }
@@ -1842,7 +1850,9 @@ export class App {
     const folders = [...this.folders];
     for (const f of clip.folders) if (!folders.some((x) => x.id === f.id)) folders.push(f);
     this.store.saveFolders(this.layout.source, this.layout.symbol, folders);
-    const next = [...current, ...clip.drawings];
+    // Pasted drawings go in front of what is there.
+    const base = Math.max(current.length, ...current.map((r) => r.z ?? 0));
+    const next = [...current, ...clip.drawings.map((d, k) => ({ ...d, z: base + k + 1 }))];
     if (this.lastDrawingSnap !== null) this.drawingHistory.push(this.lastDrawingSnap);
     this.drawingFuture = [];
     this.lastDrawingSnap = JSON.stringify(next);
@@ -2091,12 +2101,11 @@ export class App {
       return;
     }
     const handlers = this.overlayHandlers();
-    this.chart.createOverlay(
+    const created = this.chart.createOverlay(
       records.map((r, i) => ({
         name: r.name,
         groupId: DRAWINGS_GROUP,
-        // Saved back to front: the list order is the drawing order.
-        zLevel: i + 1,
+        zLevel: r.z ?? i + 1,
         points: r.points,
         extendData:
           r.text || r.hidden || r.folder || r.levels || r.style || r.hideOn || r.locked || r.fibLog
@@ -2107,7 +2116,9 @@ export class App {
         mode: this.magnetMode,
         ...handlers,
       })),
-    );  this.objectTree.refresh();
+    );
+    if (Array.isArray(created)) created.forEach((id) => this.noteCreated(id));
+    this.objectTree.refresh();
   }
 
   // ---------------------------------------------------------------- theme, price, status
@@ -2922,13 +2933,16 @@ export class App {
       removeIndicator: (id: string) => this.removeIndicator(id),
       listIndicators: () => this.indicators.map((i) => ({ ...i })),
       draw: (name: string, points: Array<{ timestamp: number; value: number }>, text?: string) => {
+        const top = Math.max(0, ...this.chart.getOverlays({ groupId: DRAWINGS_GROUP }).map((o) => o.zLevel ?? 0).filter((z) => z < 1e6));
         const id = this.chart.createOverlay({
           name,
           groupId: DRAWINGS_GROUP,
+          zLevel: top + 1,
           points,
           extendData: text ? { text } : undefined,
           ...this.overlayHandlers(),
         });
+        this.noteCreated(id);
         this.saveDrawings();
         return id;
       },

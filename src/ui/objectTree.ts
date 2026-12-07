@@ -17,9 +17,6 @@ export interface ObjectTreeHost {
   setFolders(folders: DrawingFolder[]): void;
   setHidden(id: string, hidden: boolean): void;
   setFolder(id: string, folder: string | undefined): void;
-  /** Drag in the list: puts the dragged drawings just in front of the row they were dropped on. */
-  placeAbove?(ids: string[], targetId: string): void;
-  arrange?(ids: string[], how: 'front' | 'forward' | 'backward' | 'back'): void;
   remove(ids: string[]): void;
   select(id: string): void;
   exportAll(): void;
@@ -82,7 +79,7 @@ export class ObjectTree {
         'header',
         { class: 'ot-head' },
         h('span', { class: 'ot-title' }, '오브젝트 트리'),
-        h('button', { class: 'ot-btn', title: '새 폴더', 'aria-label': '새 폴더', html: TREE_ICONS.folderPlus, onclick: () => void this.addFolder() }),
+        h('button', { class: 'ot-btn', title: '새 폴더 (고른 드로잉이 있으면 그 폴더로 묶기)', 'aria-label': '새 폴더', html: TREE_ICONS.folderPlus, onclick: () => void this.addFolder([...this.group]) }),
         h('button', { class: 'ot-btn', title: '백업 파일로 내보내기 (모든 종목)', 'aria-label': '백업 내보내기', html: svg('<path d="M12 4v11M7 10l5 5 5-5"/><path d="M4 19h16"/>'), onclick: () => this.host.exportAll() }),
         h('button', { class: 'ot-btn', title: '백업 파일 불러오기', 'aria-label': '백업 불러오기', html: svg('<path d="M12 15V4M7 9l5-5 5 5"/><path d="M4 19h16"/>'), onclick: () => this.host.importAll() }),
         h('button', { class: 'ot-btn', title: '이 종목 드로잉 모두 복사 (다른 종목에서 붙여넣기)', 'aria-label': '드로잉 모두 복사', html: svg('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>'), onclick: () => this.host.copyAll() }),
@@ -271,7 +268,7 @@ export class ObjectTree {
         'aria-label': '폴더로 이동',
         onchange: (e: Event) => {
           const v = (e.target as HTMLSelectElement).value;
-          if (v === '__new') void this.addFolder(item.id);
+          if (v === '__new') void this.addFolder(this.group.has(item.id) ? [...this.group] : [item.id]);
           else this.host.setFolder(item.id, v || undefined);
           this.refresh();
         },
@@ -296,39 +293,6 @@ export class ObjectTree {
           e.dataTransfer?.setDragImage(img, 12, 14);
           setTimeout(() => img.remove());
           for (const id of ids) this.list.querySelector(`.ot-item[data-id="${CSS.escape(id)}"]`)?.classList.add('ot-dragging');
-        },
-        ondragover: (e: DragEvent) => {
-          if (!this.dragId || this.dragIds().includes(item.id)) return;
-          e.preventDefault();
-          e.stopPropagation();
-          // Upper half: in front of this row; lower half: behind it.
-          const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-          const above = e.clientY < r.top + r.height / 2;
-          (e.currentTarget as HTMLElement).classList.toggle('drop-above', above);
-          (e.currentTarget as HTMLElement).classList.toggle('drop-below', !above);
-        },
-        ondragleave: (e: DragEvent) => {
-          const el = e.currentTarget as HTMLElement;
-          if (!el.contains(e.relatedTarget as Node)) el.classList.remove('drop-above', 'drop-below');
-        },
-        ondrop: (e: DragEvent) => {
-          if (!this.dragId) return;
-          e.preventDefault();
-          e.stopPropagation();
-          const el = e.currentTarget as HTMLElement;
-          const above = el.classList.contains('drop-above');
-          el.classList.remove('drop-above', 'drop-below');
-          const ids = this.dragIds();
-          for (const id of ids) this.host.setFolder(id, item.folder);
-          // The list shows the front first: dropping on a row's upper half puts the drawings in
-          // front of it; the lower half, just behind it (in front of the next row down).
-          const rows = [...this.list.querySelectorAll<HTMLElement>('.ot-item')].map((r) => r.dataset.id ?? '').filter((id) => !ids.includes(id));
-          const below = rows[rows.indexOf(item.id) + 1];
-          if (above) this.host.placeAbove?.(ids, item.id);
-          else if (below) this.host.placeAbove?.(ids, below);
-          else this.host.arrange?.(ids, 'back');
-          this.dragId = null;
-          this.refresh();
         },
         ondragend: () => {
           this.dragId = null;
@@ -369,7 +333,8 @@ export class ObjectTree {
     this.refresh();
   }
 
-  private async addFolder(moveId?: string): Promise<void> {
+  /** A new folder; the given drawings (the picked ones, from the header button) go into it. */
+  private async addFolder(moveIds: string[] = []): Promise<void> {
     const folders = this.host.folders();
     const name = await promptText('새 폴더 이름', `Group ${folders.length + 1}`);
     if (!name) {
@@ -378,7 +343,7 @@ export class ObjectTree {
     }
     const folder: DrawingFolder = { id: newId(), name: name.trim() || `Group ${folders.length + 1}` };
     this.host.setFolders([...folders, folder]);
-    if (moveId) this.host.setFolder(moveId, folder.id);
+    for (const id of moveIds) this.host.setFolder(id, folder.id);
     this.refresh();
   }
 

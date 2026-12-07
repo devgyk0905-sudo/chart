@@ -37,6 +37,11 @@ export interface DrawingRecord {
   locked?: boolean;
   /** Fibonacci levels spaced by ratio (log scale) instead of by price. */
   fibLog?: boolean;
+  /**
+   * Drawing order (larger = in front). The list itself is in creation order; without this a
+   * drawing's place in it is its order.
+   */
+  z?: number;
 }
 
 /** A folder in the object tree, per symbol. */
@@ -166,6 +171,7 @@ export function sanitizeDrawings(raw: unknown): DrawingRecord[] {
     }
     if (r.locked === true) record.locked = true;
     if (r.fibLog === true) record.fibLog = true;
+    if (typeof r.z === 'number' && Number.isFinite(r.z)) record.z = r.z;
     out.push(record);
   }
   return out;
