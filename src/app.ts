@@ -342,6 +342,9 @@ export class App {
     registerCustomOverlays();
     registerChartTypes();
     this.render();
+    // Phones and computers keep their own light/dark choice (the layout itself is shared).
+    const ownTheme = localStorage.getItem(this.themeKey());
+    if (ownTheme === 'light' || ownTheme === 'dark') this.layout = { ...this.layout, theme: ownTheme };
     this.applyTheme(this.layout.theme, false);
 
     const chart = init(this.el.chart, { locale: KO_LOCALE, styles: this.layout.theme });
@@ -861,6 +864,11 @@ export class App {
         ),
       );
     }
+    // Same colour and size as the price axis labels, so it follows the canvas settings.
+    const tick = (this.chart.getStyles() as unknown as { yAxis: { tickText: { color: string; size: number } } }).yAxis.tickText;
+    const box = this.phoneLegend ?? el;
+    box.style.setProperty('--pl-head-color', tick.color);
+    box.style.setProperty('--pl-head-size', `${tick.size}px`);
     el.replaceChildren(...parts);
   }
 
@@ -2048,6 +2056,10 @@ export class App {
     this.applyTheme(this.layout.theme === 'dark' ? 'light' : 'dark', true);
   }
 
+  private themeKey(): string {
+    return window.matchMedia('(max-width: 640px)').matches ? 'scandle.theme.phone' : 'scandle.theme.desktop';
+  }
+
   private applyTheme(theme: Theme, persist: boolean): void {
     document.documentElement.dataset.theme = theme;
     this.el.themeBtn.innerHTML = theme === 'dark' ? ICONS.sun : ICONS.moon;
@@ -2058,6 +2070,7 @@ export class App {
       applyChartType(this.chart, this.chartStyle().type);
     }
     if (persist) {
+      localStorage.setItem(this.themeKey(), theme);
       this.layout = { ...this.layout, theme };
       this.persistLayout();
     }

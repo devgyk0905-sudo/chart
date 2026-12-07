@@ -2910,8 +2910,8 @@ input.switch:checked::after {
 /* Phones: name and price heading at the chart's top left (TradingView style). */
 .pl-head {
   padding: 2px 8px 4px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  background: transparent;
+  color: var(--pl-head-color, var(--text));
   pointer-events: none;
 }
 .pl-head-name {
@@ -2923,12 +2923,16 @@ input.switch:checked::after {
 .pl-head-name b {
   font-weight: 600;
 }
-.pl-head-price {
+.pl-head-name .muted {
+  color: inherit;
+  opacity: 0.7;
+}
+.pl-head-price,
+.pl-head-last {
   font-family: var(--mono);
-  font-size: 13px;
+  font-size: var(--pl-head-size, 12px);
 }
 .pl-head-last {
-  font-size: 16px;
   font-weight: 600;
 }
 .pl-head-price.up {
@@ -2948,4 +2952,15 @@ input.switch:checked::after {
 .phone .topbar .wl-toggle {
   gap: 6px;
   padding: 0 10px;
+}
+
+/* Phones: the indicator names follow the canvas too (no light boxes over a dark canvas). */
+.pl-row:not(.sel) {
+  background: transparent;
+  color: var(--pl-head-color, var(--text));
+}
+.pl-fold {
+  background: transparent;
+  color: var(--pl-head-color, var(--muted));
+  border-color: color-mix(in srgb, var(--pl-head-color, #888) 40%, transparent);
 }
