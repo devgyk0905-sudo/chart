@@ -1242,7 +1242,8 @@ export class App {
         void this.finishDrawing(e.overlay);
       },
       onPressedMoveStart: (e: OverlayEvent<unknown>) => {
-        if (dragKeys.ctrl) this.copyBeforeDrag(e);
+        // Ctrl: copy once the drawing actually moves (a Ctrl+click only picks it).
+        this.pendingCopy = dragKeys.ctrl ? { e: { ...e, overlay: { ...e.overlay, points: e.overlay.points.map((p) => ({ ...p })) } } as OverlayEvent<unknown>, x: e.x ?? 0, y: e.y ?? 0 } : null;
         if (e.overlay.name === 'parallelStraightLine') channelMoveStart(e as never);
         else if (e.overlay.name === 'rectangle' && rectMoveStart(e as never)) this.screenMove = null;
         else this.startScreenMove(e);
@@ -1250,6 +1251,11 @@ export class App {
         return false;
       },
       onPressedMoving: (e: OverlayEvent<unknown>) => {
+        const pc = this.pendingCopy;
+        if (pc && Math.hypot((e.x ?? 0) - pc.x, (e.y ?? 0) - pc.y) > 3) {
+          this.pendingCopy = null;
+          this.copyBeforeDrag(pc.e);
+        }
         if (e.overlay.name === 'parallelStraightLine') channelMoving(e as never);
         else if (isRectHandleDrag(e.overlay.id)) rectMoving(e as never);
         else this.screenMoving(e);
@@ -1257,6 +1263,7 @@ export class App {
         return false;
       },
       onPressedMoveEnd: (e: OverlayEvent<unknown>) => {
+        this.pendingCopy = null;
         rectMoveEnd(e.overlay.id);
         this.groupMove = null;
         this.screenMove = null;
@@ -1272,15 +1279,34 @@ export class App {
         // The engine fires this before it drops the overlay from its list.
         setTimeout(() => this.saveDrawings(), 0);
       },
+      onClick: (e: OverlayEvent<unknown>) => {
+        // Ctrl+click picks several drawings (as Ctrl+click in the object tree); a plain click on a
+        // drawing outside the picked ones starts over.
+        const id = e.overlay.id;
+        if (dragKeys.ctrl) {
+          const next = new Set(this.group);
+          if (next.size === 0 && this.lastSelectedDrawing && this.lastSelectedDrawing !== id) next.add(this.lastSelectedDrawing);
+          if (next.has(id) && next.size > 1) next.delete(id);
+          else next.add(id);
+          this.setDrawingGroup([...next]);
+        } else if (!this.group.has(id)) this.setDrawingGroup([]);
+        return false;
+      },
       onSelected: (e: OverlayEvent<unknown>) => {
         setSelectedOverlay(e.overlay.id);
         this.selectedDrawing = e.overlay.id;
+        this.objectTree.setSelected(e.overlay.id);
         this.updateDrawbar();
       },
       onDeselected: (e: OverlayEvent<unknown>) => {
         if (this.selectedDrawing === e.overlay.id) {
           this.selectedDrawing = null;
           setSelectedOverlay(null);
+          this.objectTree.setSelected(null);
+          // A plain click on empty chart lets go of the picked drawings too.
+          setTimeout(() => {
+            if (!this.selectedDrawing && !dragKeys.ctrl && this.group.size > 0) this.setDrawingGroup([]);
+          }, 0);
         }
         this.updateDrawbar();
       },
@@ -1322,6 +1348,8 @@ export class App {
 
   /** Drawings picked together in the object tree (Ctrl/Shift+click); dragging one moves them all. */
   private group = new Set<string>();
+  private lastSelectedDrawing: string | null = null;
+  private pendingCopy: { e: OverlayEvent<unknown>; x: number; y: number } | null = null;
   private groupMove: { lead: { x: number; y: number }; others: Array<{ id: string; px: Array<{ x: number; y: number }> }> } | null = null;
 
   private toPixels(points: ReadonlyArray<unknown>): Array<{ x: number; y: number }> {
@@ -1547,7 +1575,18 @@ export class App {
 
 
   deleteSelected(): void {
-    if (this.selectedDrawing) this.chart.removeOverlay({ id: this.selectedDrawing });
+    const id = this.selectedDrawing;
+    if (!id) return;
+    // Several picked together (Ctrl+click on the chart or in the list) go together.
+    const ids = this.group.has(id) && this.group.size > 1 ? [...this.group] : [id];
+    for (const x of ids) this.chart.removeOverlay({ id: x });
+    this.setDrawingGroup([]);
+  }
+
+  /** The drawings picked together, shown in the object tree too. */
+  private setDrawingGroup(ids: string[]): void {
+    this.group = new Set(ids);
+    this.objectTree.showGroup(ids);
   }
 
   clearDrawings(): void {
@@ -2329,6 +2368,8 @@ export class App {
     el.addEventListener(
       'pointerdown',
       (e) => {
+        // What was selected before this press (Ctrl+click adds the new drawing to it).
+        this.lastSelectedDrawing = this.selectedDrawing;
         this.lockPrice();
         if (e.button === 0) this.startLogPan(e);
       },

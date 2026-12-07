@@ -121,6 +121,25 @@ export class ObjectTree {
 
   private group = new Set<string>();
   private lastPicked: string | null = null;
+  /** The drawing selected on the chart, highlighted in the list. */
+  private selectedId: string | null = null;
+
+  /** Drawings picked together on the chart (Ctrl+click): the same rows are picked here. */
+  showGroup(ids: string[]): void {
+    this.group = new Set(ids);
+    this.refresh();
+  }
+
+  /** Chart selection changed: highlight that drawing's row and bring it into view. */
+  setSelected(id: string | null): void {
+    this.selectedId = id;
+    if (id) this.lastPicked = id;
+    for (const row of this.list.querySelectorAll<HTMLElement>('.ot-item')) {
+      const on = row.dataset.id === id;
+      row.classList.toggle('selected', on);
+      if (on && this.open) row.scrollIntoView({ block: 'nearest' });
+    }
+  }
 
   /** Click: select one. Ctrl/⌘+click: add or remove. Shift+click: everything between. */
   private pick(id: string, e: MouseEvent): void {
@@ -280,7 +299,7 @@ export class ObjectTree {
     const row = h(
       'div',
       {
-        class: `ot-row ot-item${nested ? ' nested' : ''}${item.hidden || folderHidden ? ' is-hidden' : ''}${this.group.has(item.id) ? ' grouped' : ''}`,
+        class: `ot-row ot-item${nested ? ' nested' : ''}${item.hidden || folderHidden ? ' is-hidden' : ''}${this.group.has(item.id) ? ' grouped' : ''}${this.selectedId === item.id ? ' selected' : ''}`,
         draggable: 'true',
         dataset: { id: item.id },
         ondragstart: (e: DragEvent) => {

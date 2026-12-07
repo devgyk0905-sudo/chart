@@ -2062,6 +2062,11 @@ kbd {
 .ot-item.grouped {
   background: color-mix(in srgb, var(--accent) 22%, transparent);
 }
+/* The drawing selected on the chart */
+.ot-item.selected {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
 .ot-groupbar {
   display: flex;
   align-items: center;
