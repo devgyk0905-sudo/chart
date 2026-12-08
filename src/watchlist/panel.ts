@@ -358,7 +358,94 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
   let cells = new Map<string, RowCells>();
   let listKey = '';
 
+  /**
+   * Long press on a row (phones; right-click on a computer): a small floating menu on the row with
+   * 깃발 on/off, its colour, and 삭제. The press does not also open the symbol.
+   */
+  let swallowClick = false;
+  const openActions = (item: WatchItem, row: HTMLElement) => {
+    document.querySelector('.wl-actions')?.remove();
+    const key = itemKey(item);
+    const flagged = !!readFlags()[key];
+    const repaint = () => {
+      listKey = '';
+      cardsKey = '';
+      refresh();
+    };
+    const close = () => {
+      menu.classList.add('closing');
+      setTimeout(() => menu.remove(), 120);
+      document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('keydown', esc, true);
+      row.classList.remove('wl-pressed');
+    };
+    const menu = h(
+      'div',
+      { class: 'wl-actions', role: 'menu' },
+      h('button', { class: 'wl-act', type: 'button', role: 'menuitem', onclick: () => { setFlag(key, flagged ? null : FLAG_COLORS[0]); close(); repaint(); } },
+        h('span', { class: `wl-act-flag${flagged ? ' on' : ''}` }), flagged ? '깃발 떼기' : '깃발 달기'),
+      h('div', { class: 'wl-act-colors' },
+        ...FLAG_COLORS.map((c) => h('button', { class: 'wl-flag-pick', type: 'button', style: `background:${c}`, 'aria-label': `깃발 색 ${c}`, onclick: () => { setFlag(key, c); close(); repaint(); } })),
+      ),
+      h('button', { class: 'wl-act danger', type: 'button', role: 'menuitem', onclick: () => { close(); controller.remove(item); } }, '관심종목에서 삭제'),
+    );
+    document.body.append(menu);
+    row.classList.add('wl-pressed');
+    // Under the row, or above it when there is no room below.
+    const r = row.getBoundingClientRect();
+    const m = menu.getBoundingClientRect();
+    const left = Math.max(8, Math.min(window.innerWidth - m.width - 8, r.left + 12));
+    const below = r.bottom + 4 + m.height < window.innerHeight - 8;
+    menu.style.left = `${left}px`;
+    menu.style.top = `${below ? r.bottom + 4 : Math.max(8, r.top - m.height - 4)}px`;
+    menu.style.transformOrigin = below ? 'top left' : 'bottom left';
+    const outside = (ev: Event) => {
+      if (!menu.contains(ev.target as Node)) close();
+    };
+    const esc = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') close();
+    };
+    setTimeout(() => document.addEventListener('pointerdown', outside, true));
+    document.addEventListener('keydown', esc, true);
+  };
+  const attachLongPress = (row: HTMLElement, item: WatchItem) => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let x0 = 0;
+    let y0 = 0;
+    const cancel = () => {
+      if (timer) clearTimeout(timer);
+      timer = null;
+    };
+    row.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' || (e.target as HTMLElement).closest('.wl-grip, .wl-x, .wl-flag')) return;
+      x0 = e.clientX;
+      y0 = e.clientY;
+      cancel();
+      timer = setTimeout(() => {
+        timer = null;
+        swallowClick = true;
+        navigator.vibrate?.(10);
+        openActions(item, row);
+      }, 480);
+    });
+    row.addEventListener('pointermove', (e) => {
+      if (timer && Math.hypot(e.clientX - x0, e.clientY - y0) > 8) cancel();
+    });
+    row.addEventListener('pointerup', cancel);
+    row.addEventListener('pointercancel', cancel);
+    row.addEventListener('contextmenu', (e) => {
+      if ((e.target as HTMLElement).closest('.wl-flag')) return;
+      e.preventDefault();
+      // A touch long press has already opened it.
+      if (!swallowClick && !row.classList.contains('wl-pressed')) openActions(item, row);
+    });
+  };
+
   const loadRow = (item: WatchItem) => {
+    if (swallowClick) {
+      swallowClick = false;
+      return;
+    }
     options.load(item);
     // The panel covers the charts on narrow screens; get it out of the way.
     if (window.matchMedia?.(NARROW).matches) controller.setOpen(false);
@@ -416,6 +503,7 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
       }),
     );
     grip.addEventListener('pointerdown', (e) => startDrag(e, row, index));
+    attachLongPress(row, item);
     attachMemoTip(row, item.source, item.symbol);
     row.prepend(flagButton(item));
     return { row, last, pct, abs, price: null };
@@ -729,6 +817,7 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
           h('div', { class: 'wl-c-chg' }, pct, abs),
         );
         cardCells.set(itemKey(item), { card, last, pct, abs });
+        attachLongPress(card, item);
         return card;
       });
       cardsEl.replaceChildren(

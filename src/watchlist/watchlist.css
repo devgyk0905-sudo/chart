@@ -901,3 +901,93 @@
 .wl-section.stuck {
   box-shadow: 0 1px 0 var(--border), 0 4px 8px -6px rgba(0, 0, 0, 0.5);
 }
+
+/* Long press (right-click) on a row: 깃발 on/off and colour, 삭제 */
+.wl-row,
+.wl-card {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.wl-row.wl-pressed,
+.wl-card.wl-pressed {
+  background: var(--hover);
+  transform: scale(0.985);
+  transition: transform 0.12s, background 0.12s;
+}
+.wl-actions {
+  position: fixed;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  animation: wl-act-in 0.16s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.wl-actions.closing {
+  animation: wl-act-out 0.12s ease-in both;
+}
+@keyframes wl-act-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+@keyframes wl-act-out {
+  to {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+.wl-act {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.wl-act:hover,
+.wl-act:active {
+  background: var(--hover);
+}
+.wl-act.danger {
+  color: var(--down);
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 8px 8px;
+  margin-top: 4px;
+}
+.wl-act-flag {
+  width: 10px;
+  height: 14px;
+  background: var(--muted);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 75%, 0 100%);
+}
+.wl-act-flag.on {
+  background: #f23645;
+}
+.wl-act-colors {
+  display: flex;
+  gap: 8px;
+  padding: 4px 10px 8px;
+}
+.wl-act-colors .wl-flag-pick {
+  width: 24px;
+  height: 24px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wl-actions,
+  .wl-actions.closing {
+    animation: none;
+  }
+}
