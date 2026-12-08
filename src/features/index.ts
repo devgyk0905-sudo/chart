@@ -342,11 +342,15 @@ export function createFeatures(deps: FeatureDeps): Features {
       });
       switching.onContext(() => watchlist.panel.refresh());
       const rail = deps.root.querySelector('.side-rail');
+      const workspace = deps.root.querySelector('.workspace');
       if (rail) {
-        rail.before(watchlist.panel.root);
+        // Beside the rail in the workspace. On phones the rail sits inside the drawing toolbar,
+        // which folds away (width 0, see-through): the panel must not go in there with it.
+        if (rail.parentElement === workspace) rail.before(watchlist.panel.root);
+        else workspace?.append(watchlist.panel.root);
         rail.prepend(watchlist.panel.drawbarButton);
       } else {
-        deps.root.querySelector('.workspace')?.append(watchlist.panel.root);
+        workspace?.append(watchlist.panel.root);
         deps.root.querySelector('.drawbar')?.append(watchlist.panel.drawbarButton);
       }
       // One side panel at a time, as in TradingView.
