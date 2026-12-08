@@ -63,6 +63,9 @@ const IMPORT_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none"
  * Click puts the red flag on or takes it off; right-click picks another colour.
  */
 const FLAG_KEY = 'scandle.wl.flags';
+const VIEW_KEY = 'scandle.wl.view';
+const VIEW_LIST_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>';
+const VIEW_CARDS_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>';
 const FLAG_COLORS = ['#f23645', '#ff9800', '#ffeb3b', '#089981', '#2962ff', '#9c27b0'];
 function readFlags(): Record<string, string> {
   try {
@@ -197,6 +200,28 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
   };
   // Phones: remove buttons, grips, flags to set and the file buttons only show while editing.
   const editBtn = h('button', { class: 'wl-edit', type: 'button', 'aria-pressed': 'false' }, '편집');
+  // 목록 ↔ 카드: the cards gather the flagged symbols with their price and change.
+  let cardsView = localStorage.getItem(VIEW_KEY) === 'cards';
+  const viewBtn = h('button', { class: 'icon-btn tiny wl-view' });
+  const cardsEl = h('div', { class: 'wl-cards' });
+  const paintViewBtn = () => {
+    viewBtn.innerHTML = cardsView ? VIEW_LIST_ICON : VIEW_CARDS_ICON;
+    viewBtn.title = cardsView ? '목록으로 보기' : '리본 단 종목만 카드로 모아 보기';
+    viewBtn.setAttribute('aria-label', viewBtn.title);
+    viewBtn.classList.toggle('active', cardsView);
+  };
+  paintViewBtn();
+  viewBtn.addEventListener('click', () => {
+    cardsView = !cardsView;
+    try {
+      localStorage.setItem(VIEW_KEY, cardsView ? 'cards' : 'list');
+    } catch {
+      /* storage unavailable */
+    }
+    paintViewBtn();
+    cardsKey = '';
+    refresh();
+  });
   editBtn.addEventListener('click', () => {
     const on = !root.classList.contains('wl-editing');
     root.classList.toggle('wl-editing', on);
@@ -215,11 +240,12 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
       h('button', { class: 'icon-btn tiny', title: '추가할 종목 검색', 'aria-label': '추가할 종목 검색', html: ICONS.search, onclick: () => options.search() }),
       h('button', { class: 'icon-btn tiny', title: '관심종목 파일로 내보내기 (기록·백업)', 'aria-label': '관심종목 내보내기', html: EXPORT_ICON, onclick: () => exportList() }),
       h('button', { class: 'icon-btn tiny', title: '관심종목 파일 불러오기 (지금 목록을 바꿉니다)', 'aria-label': '관심종목 불러오기', html: IMPORT_ICON, onclick: () => importList() }),
+      viewBtn,
       editBtn,
       h('button', { class: 'icon-btn tiny', title: '관심종목 숨기기 (Alt+W)', 'aria-label': '관심종목 숨기기', html: ICONS.close, onclick: () => controller.setOpen(false) }),
     ),
     h('div', { class: 'wl-cols muted' }, h('span', {}, '심볼'), h('span', {}, '현재가'), h('span', { title: '목록 아래 설명 참고' }, '변동')),
-    h('div', { class: 'wl-scroll' }, list, empty, notes),
+    h('div', { class: 'wl-scroll' }, list, empty, notes, cardsEl),
     splitter,
     bottom,
   );
@@ -617,8 +643,62 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
     }, 200);
   };
 
+  /** Card view: the flagged symbols, in list order. */
+  let cardsKey = '';
+  let cardCells = new Map<string, { card: HTMLElement; last: HTMLElement; pct: HTMLElement; abs: HTMLElement }>();
+  const flaggedItems = () => {
+    const flags = readFlags();
+    return controller.items().filter((i) => flags[itemKey(i)]);
+  };
+  const renderCards = () => {
+    const items = flaggedItems();
+    const key = items.map(itemKey).join('|');
+    if (key !== cardsKey) {
+      cardsKey = key;
+      cardCells = new Map();
+      const cards = items.map((item) => {
+        const last = h('span', { class: 'wl-c-last' });
+        const pct = h('span', { class: 'wl-c-pct' });
+        const abs = h('span', { class: 'wl-c-abs' });
+        const label = options.label?.(item);
+        const card = h(
+          'button',
+          { class: 'wl-card', type: 'button', title: `${item.symbol} 차트 열기`, onclick: () => loadRow(item) },
+          h('div', { class: 'wl-c-sym' }, label?.name ?? item.symbol),
+          h('div', { class: 'wl-c-src muted' }, label?.sub ?? options.sourceName(item.source)),
+          last,
+          h('div', { class: 'wl-c-chg' }, pct, abs),
+        );
+        cardCells.set(itemKey(item), { card, last, pct, abs });
+        return card;
+      });
+      cardsEl.replaceChildren(
+        ...(cards.length
+          ? cards
+          : [h('p', { class: 'wl-empty muted' }, '리본을 단 종목이 없습니다. 목록 보기에서 종목 왼쪽의 리본을 눌러 표시하면 여기에 모입니다.')]),
+      );
+    }
+    const current = options.current();
+    for (const item of items) {
+      const c = cardCells.get(itemKey(item));
+      if (!c) continue;
+      const q = controller.quote(item);
+      const precision = options.precision(item);
+      const change = q.price !== null && q.reference !== null ? computeChange(q.price, q.reference) : null;
+      const dir = direction(change?.change ?? null);
+      c.card.classList.toggle('wl-active', item.source === current.source && item.symbol === current.symbol);
+      c.last.textContent = q.price === null ? '...' : formatPrice(q.price, precision);
+      c.pct.textContent = formatPercent(change?.percent ?? null);
+      c.pct.className = `wl-c-pct ${dir}`;
+      c.abs.textContent = formatChange(change?.change ?? null, precision);
+      c.abs.className = `wl-c-abs ${dir}`;
+    }
+  };
+
   const refresh = () => {
     root.hidden = !controller.open;
+    root.classList.toggle('wl-cards-view', cardsView);
+    if (controller.open && cardsView) renderCards();
     button.classList.toggle('active', controller.open);
     button.setAttribute('aria-pressed', String(controller.open));
     drawbarButton.classList.toggle('active', controller.open);

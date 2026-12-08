@@ -742,3 +742,95 @@
   padding-bottom: env(safe-area-inset-bottom);
   box-sizing: border-box;
 }
+
+/* 목록 ↔ 카드: flagged symbols as cards with a small trend line */
+.wl-cards {
+  display: none;
+}
+.wl-cards-view .wl-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 8px;
+  padding: 8px;
+}
+.wl-cards-view .wl-list,
+.wl-cards-view .wl-notes,
+.wl-cards-view .wl-scroll > .wl-empty,
+.wl-cards-view .wl-cols {
+  display: none !important;
+}
+.wl-cards .wl-empty {
+  grid-column: 1 / -1;
+}
+.wl-view.active {
+  color: var(--accent);
+}
+.wl-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  animation: wl-card-in 0.18s ease-out both;
+}
+.wl-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
+}
+.wl-card.wl-active {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+@keyframes wl-card-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wl-card {
+    animation: none;
+  }
+}
+.wl-c-sym {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wl-c-src {
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wl-c-last {
+  margin-top: 6px;
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.wl-c-chg {
+  display: flex;
+  gap: 8px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.wl-c-pct.up,
+.wl-c-abs.up {
+  color: var(--up);
+}
+.wl-c-pct.down,
+.wl-c-abs.down {
+  color: var(--down);
+}
+.phone .wl-cards-view .wl-cards {
+  grid-template-columns: 1fr 1fr;
+}
