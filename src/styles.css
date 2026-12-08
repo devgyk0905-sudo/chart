@@ -3001,3 +3001,10 @@ input.switch:checked::after {
 .ot-lock.on {
   color: var(--accent);
 }
+
+/* Handles of every drawing picked together (drawn over the candle pane, never takes clicks) */
+.group-marks {
+  position: absolute;
+  pointer-events: none;
+  z-index: 2;
+}

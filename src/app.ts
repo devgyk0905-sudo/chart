@@ -9,6 +9,7 @@ import { DrawbarGroups, FavoritesBar } from './ui/drawbarGroups';
 import { EXAMPLES, NEW_SCRIPT } from './script/examples';
 import { SelectionBar } from './ui/selectionBar';
 import { priceDragPx } from './chart/dragSpeed';
+import { GroupMarks } from './chart/groupMarks';
 import { canvasStyles, hasSavedCanvas, loadCanvas, saveCanvas, type CanvasSettings } from './chart/canvasSettings';
 import { openChartSettings } from './ui/canvasDialog';
 import { ObjectTree, TREE_ICONS } from './ui/objectTree';
@@ -235,6 +236,7 @@ export class App {
     indicatorSettings: () => this.indicatorPanel.open(),
     setGroup: (ids) => {
       this.group = new Set(ids);
+      this.groupMarks?.update();
     },
     select: (id) => this.focusDrawing(id),
   });
@@ -351,6 +353,7 @@ export class App {
     this.chart = chart;
     (window as any).__chart = chart;
     (window as any).__app = this;
+    this.groupMarks = new GroupMarks(chart, this.el.chart, CANDLE_PANE, () => this.group, () => this.selectedDrawing);
     this.chart.setStyles(chartStyles(this.layout.theme));
     this.applyCanvas();
     // Canvas settings that come down from the cloud after start (or change in another tab).
@@ -1348,6 +1351,7 @@ export class App {
   /** Drawings picked together in the object tree (Ctrl/Shift+click); dragging one moves them all. */
   private group = new Set<string>();
   private lastSelectedDrawing: string | null = null;
+  private groupMarks: GroupMarks | null = null;
   private pendingCopy: { e: OverlayEvent<unknown>; x: number; y: number } | null = null;
   private groupMove: { lead: { x: number; y: number }; others: Array<{ id: string; px: Array<{ x: number; y: number }> }> } | null = null;
 
@@ -1586,6 +1590,7 @@ export class App {
   private setDrawingGroup(ids: string[]): void {
     this.group = new Set(ids);
     this.objectTree.showGroup(ids);
+    this.groupMarks?.update();
   }
 
   clearDrawings(): void {
