@@ -762,8 +762,63 @@
 .wl-cards .wl-empty {
   grid-column: 1 / -1;
 }
-.wl-view.active {
-  color: var(--accent);
+.wl-seg {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+}
+.wl-seg::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 26px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.wl-seg.cards::before {
+  transform: translateX(26px);
+}
+.wl-seg-btn {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.22s;
+}
+.wl-seg-btn svg {
+  width: 14px;
+  height: 14px;
+}
+.wl-seg-btn.on {
+  color: #fff;
+}
+/* Rows without a ribbon fold away before the cards come in */
+.wl-row.wl-fold-out,
+.wl-section.wl-fold-out {
+  opacity: 0;
+  transform: scale(0.98);
+  transition: opacity 0.15s ease-in, transform 0.15s ease-in;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wl-seg::before,
+  .wl-row.wl-fold-out {
+    transition: none;
+  }
 }
 .wl-card {
   display: flex;
@@ -833,4 +888,16 @@
 }
 .phone .wl-cards-view .wl-cards {
   grid-template-columns: 1fr 1fr;
+}
+
+/* Section headers stay at the top while their rows scroll (reference #8) */
+.wl-section {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--panel);
+  transition: box-shadow 0.15s;
+}
+.wl-section.stuck {
+  box-shadow: 0 1px 0 var(--border), 0 4px 8px -6px rgba(0, 0, 0, 0.5);
 }

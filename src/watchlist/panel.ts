@@ -202,26 +202,76 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
   const editBtn = h('button', { class: 'wl-edit', type: 'button', 'aria-pressed': 'false' }, '편집');
   // 목록 ↔ 카드: the cards gather the flagged symbols with their price and change.
   let cardsView = localStorage.getItem(VIEW_KEY) === 'cards';
-  const viewBtn = h('button', { class: 'icon-btn tiny wl-view' });
+  // A two-way switch (전체 목록 | 리본 모아보기) whose highlight slides between the two.
+  const segList = h('button', { type: 'button', class: 'wl-seg-btn', title: '전체 목록', 'aria-label': '전체 목록', html: VIEW_LIST_ICON });
+  const segCards = h('button', { type: 'button', class: 'wl-seg-btn', title: '리본 단 종목 모아보기', 'aria-label': '리본 단 종목 모아보기', html: VIEW_CARDS_ICON });
+  const viewBtn = h('div', { class: 'wl-seg', role: 'group', 'aria-label': '보기' }, segList, segCards);
   const cardsEl = h('div', { class: 'wl-cards' });
-  const paintViewBtn = () => {
-    viewBtn.innerHTML = cardsView ? VIEW_LIST_ICON : VIEW_CARDS_ICON;
-    viewBtn.title = cardsView ? '목록으로 보기' : '리본 단 종목만 카드로 모아 보기';
-    viewBtn.setAttribute('aria-label', viewBtn.title);
-    viewBtn.classList.toggle('active', cardsView);
+  const paintViewBtn = (on = cardsView) => {
+    viewBtn.classList.toggle('cards', on);
+    segList.classList.toggle('on', !on);
+    segCards.classList.toggle('on', on);
+    segList.setAttribute('aria-pressed', String(!on));
+    segCards.setAttribute('aria-pressed', String(on));
   };
   paintViewBtn();
-  viewBtn.addEventListener('click', () => {
-    cardsView = !cardsView;
-    try {
-      localStorage.setItem(VIEW_KEY, cardsView ? 'cards' : 'list');
-    } catch {
-      /* storage unavailable */
+  const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  /**
+   * Switches the view with motion: the rows without a ribbon fold away, and each ribbon row slides
+   * and reshapes into its card (and back), as in the list ↔ grid switch of the reference video.
+   */
+  const switchView = (next: boolean) => {
+    if (next === cardsView) return;
+    const flags = readFlags();
+    const from = new Map<string, DOMRect>();
+    if (!cardsView) {
+      for (const row of list.querySelectorAll<HTMLElement>('.wl-row')) if (row.dataset.key && flags[row.dataset.key]) from.set(row.dataset.key, row.getBoundingClientRect());
+    } else {
+      for (const [key, c] of cardCells) from.set(key, c.card.getBoundingClientRect());
     }
-    paintViewBtn();
-    cardsKey = '';
-    refresh();
-  });
+    const apply = () => {
+      cardsView = next;
+      try {
+        localStorage.setItem(VIEW_KEY, cardsView ? 'cards' : 'list');
+      } catch {
+        /* storage unavailable */
+      }
+      list.querySelectorAll('.wl-fold-out').forEach((el) => el.classList.remove('wl-fold-out'));
+      cardsKey = '';
+      refresh();
+      if (reduceMotion()) return;
+      const targets: Array<[string, HTMLElement]> = cardsView
+        ? [...cardCells].map(([k, c]) => [k, c.card])
+        : [...list.querySelectorAll<HTMLElement>('.wl-row, .wl-section')].map((el) => [el.dataset.key ?? '', el]);
+      for (const [key, el] of targets) {
+        const a = from.get(key);
+        if (!a) {
+          // Rows coming back (no ribbon) and section headers fade in.
+          if (!cardsView) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
+          continue;
+        }
+        const b = el.getBoundingClientRect();
+        if (!b.width || !b.height) continue;
+        el.style.animation = 'none';
+        el.animate(
+          [
+            { transformOrigin: '0 0', transform: `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${a.width / b.width}, ${a.height / b.height})` },
+            { transformOrigin: '0 0', transform: 'none' },
+          ],
+          { duration: 300, easing: 'cubic-bezier(.2,.8,.2,1)' },
+        );
+      }
+    };
+    paintViewBtn(next);
+    // Into the cards: the other rows fold away first.
+    const others = !cardsView && !reduceMotion() ? [...list.querySelectorAll<HTMLElement>('.wl-row, .wl-section')].filter((r) => !(r.dataset.key && flags[r.dataset.key])) : [];
+    if (others.length) {
+      for (const r of others) r.classList.add('wl-fold-out');
+      setTimeout(apply, 150);
+    } else apply();
+  };
+  segList.addEventListener('click', () => switchView(false));
+  segCards.addEventListener('click', () => switchView(true));
   editBtn.addEventListener('click', () => {
     const on = !root.classList.contains('wl-editing');
     root.classList.toggle('wl-editing', on);
@@ -249,6 +299,15 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
     splitter,
     bottom,
   );
+  // Sticky section headers (reference #8): the header of the section being scrolled through stays
+  // at the top; a shadow shows while it sits over rows.
+  const scroller = root.querySelector('.wl-scroll') as HTMLElement;
+  const markStuck = () => {
+    const top = scroller.getBoundingClientRect().top;
+    for (const sec of list.querySelectorAll<HTMLElement>('.wl-section')) sec.classList.toggle('stuck', scroller.scrollTop > 0 && Math.abs(sec.getBoundingClientRect().top - top) < 1);
+  };
+  scroller.addEventListener('scroll', markStuck, { passive: true });
+
   // The panel's width: drag its left edge; double-click puts it back.
   const WIDTH_KEY = 'scandle.wl.width';
   const setWidth = (px: number | null) => {
@@ -663,7 +722,7 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
         const label = options.label?.(item);
         const card = h(
           'button',
-          { class: 'wl-card', type: 'button', title: `${item.symbol} 차트 열기`, onclick: () => loadRow(item) },
+          { class: 'wl-card', type: 'button', title: `${item.symbol} 차트 열기`, dataset: { key: itemKey(item) }, onclick: () => loadRow(item) },
           h('div', { class: 'wl-c-sym' }, label?.name ?? item.symbol),
           h('div', { class: 'wl-c-src muted' }, label?.sub ?? options.sourceName(item.source)),
           last,
