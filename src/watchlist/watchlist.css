@@ -30,8 +30,12 @@
 }
 
 .wl-title {
-  flex: 1;
+  flex: 1 0 auto;
+  min-width: 0;
   font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .wl-cols,
@@ -990,4 +994,13 @@
   .wl-actions.closing {
     animation: none;
   }
+}
+
+/* Computers: a narrower switch so the title keeps its room in a 280px column */
+html:not(.phone) .wl-seg-btn,
+html:not(.phone) .wl-seg::before {
+  width: 22px;
+}
+html:not(.phone) .wl-seg.cards::before {
+  transform: translateX(22px);
 }

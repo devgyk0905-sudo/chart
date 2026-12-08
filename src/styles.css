@@ -3008,3 +3008,14 @@ input.switch:checked::after {
   pointer-events: none;
   z-index: 2;
 }
+
+/* Symbol search: '최근' tab rows have a remove button */
+.result-remove {
+  margin-left: 4px;
+  opacity: 0.6;
+}
+.result:hover .result-remove,
+.result.active .result-remove,
+.phone .result-remove {
+  opacity: 1;
+}

@@ -1,6 +1,6 @@
 import { h, ICONS } from './dom';
 import { createModal } from './modal';
-import { displayName, searchSymbols } from '../data/search';
+import { displayName, matchesAllWords, queryWords, searchSymbols } from '../data/search';
 import { SOURCES, getSource, hasKey, loadSymbols, sourceMarkets } from '../data/sources';
 import { errorMessage } from '../data/http';
 import { keyStore } from '../data/keys';
@@ -18,6 +18,35 @@ export interface SymbolSearchOptions {
   title?: string;
 }
 
+/** The '최근' tab: symbols opened from this dialog, newest first (synced with the other settings). */
+const RECENT = '__recent';
+const RECENT_KEY = 'scandle.search.recent';
+const RECENT_MAX = 30;
+interface RecentEntry {
+  source: string;
+  meta: SymbolMeta;
+}
+function readRecent(): RecentEntry[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]') as unknown;
+    return Array.isArray(raw) ? raw.filter((e): e is RecentEntry => !!e && typeof e.source === 'string' && !!e.meta && typeof e.meta.symbol === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+function writeRecent(list: RecentEntry[]): void {
+  try {
+    if (list.length) localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, RECENT_MAX)));
+    else localStorage.removeItem(RECENT_KEY);
+  } catch {
+    /* storage full */
+  }
+}
+function rememberRecent(source: string, meta: SymbolMeta): void {
+  const rest = readRecent().filter((e) => !(e.source === source && e.meta.symbol === meta.symbol));
+  writeRecent([{ source, meta }, ...rest]);
+}
+
 /** Waits this long after the last keystroke before asking a provider's search API. */
 const REMOTE_DEBOUNCE_MS = 450;
 
@@ -26,6 +55,8 @@ export function createSymbolSearch(options: SymbolSearchOptions) {
   let sourceId = options.currentSource();
   let symbols: SymbolMeta[] = [];
   let results: SymbolMeta[] = [];
+  /** On the '최근' tab, the source of each result. */
+  let resultSources: string[] = [];
   let active = 0;
   let remoteTimer: ReturnType<typeof setTimeout> | null = null;
   let remoteSeq = 0;
@@ -49,17 +80,33 @@ export function createSymbolSearch(options: SymbolSearchOptions) {
       { class: 'search-sources' },
       h('span', { class: 'muted' }, '거래소'),
       tabs,
-      h('button', { class: 'btn small btn-ghost', type: 'button', onclick: () => openDataSources(sourceId) }, '데이터 소스'),
+      h('button', { class: 'btn small btn-ghost', type: 'button', onclick: () => openDataSources(sourceId === RECENT ? options.currentSource() : sourceId) }, '데이터 소스'),
       h('button', { class: 'btn small btn-ghost', type: 'button', title: 'CSV 파일로 내 OHLCV 데이터 불러오기', onclick: () => (modal.close(), openCsvImport()) }, 'CSV 가져오기'),
     ),
     list,
     status,
   );
 
-  const source = (): DataSource => getSource(sourceId);
+  const source = (): DataSource => getSource(sourceId === RECENT ? options.currentSource() : sourceId);
 
   const renderTabs = () => {
     tabs.replaceChildren(
+      h(
+        'button',
+        {
+          class: `seg-btn${sourceId === RECENT ? ' active' : ''}`,
+          role: 'tab',
+          title: '이 창에서 열어 본 종목',
+          'aria-selected': String(sourceId === RECENT),
+          onclick: () => {
+            sourceId = RECENT;
+            renderTabs();
+            render();
+            input.focus();
+          },
+        },
+        '최근',
+      ),
       ...SOURCES.map((s) =>
         h(
           'button',
@@ -82,8 +129,9 @@ export function createSymbolSearch(options: SymbolSearchOptions) {
     );
   };
 
-  const showResults = (items: SymbolMeta[]) => {
+  const showResults = (items: SymbolMeta[], sources: string[] = []) => {
     results = items;
+    resultSources = sources;
     active = Math.min(active, Math.max(0, results.length - 1));
     const fallbackMarket = sourceMarkets(source()).length === 1 ? sourceMarkets(source())[0] : undefined;
     list.replaceChildren(
@@ -115,8 +163,23 @@ export function createSymbolSearch(options: SymbolSearchOptions) {
           h(
             'span',
             { class: 'result-side' },
-            s.exchange ? h('span', { class: 'result-exchange muted' }, s.exchange) : null,
-            sourceId === CSV_SOURCE_ID ? csvBadge() : market ? marketBadge(market) : null,
+            sourceId === RECENT ? h('span', { class: 'result-exchange muted' }, getSource(sources[i] ?? '').name) : s.exchange ? h('span', { class: 'result-exchange muted' }, s.exchange) : null,
+            sourceId === CSV_SOURCE_ID || sources[i] === CSV_SOURCE_ID ? csvBadge() : market ? marketBadge(market) : null,
+            sourceId === RECENT
+              ? h('button', {
+                  class: 'icon-btn tiny result-remove',
+                  type: 'button',
+                  title: '기록에서 지우기',
+                  'aria-label': `${s.symbol} 기록에서 지우기`,
+                  html: ICONS.close,
+                  onmousedown: (e: MouseEvent) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    writeRecent(readRecent().filter((x) => !(x.source === sources[i] && x.meta.symbol === s.symbol)));
+                    render();
+                  },
+                })
+              : null,
           ),
         );
       }),
@@ -151,6 +214,16 @@ export function createSymbolSearch(options: SymbolSearchOptions) {
 
   /** Sources with a search API are asked as the user types; the rest filter their full list. */
   const render = () => {
+    if (sourceId === RECENT) {
+      const words = queryWords(input.value);
+      const recent = readRecent().filter((e) => words.length === 0 || matchesAllWords(e.meta, words));
+      showResults(
+        recent.map((e) => e.meta),
+        recent.map((e) => e.source),
+      );
+      status.textContent = recent.length ? '' : input.value.trim() ? '맞는 기록이 없습니다' : '아직 열어 본 종목이 없습니다. 거래소 탭에서 찾아 열면 여기에 남습니다.';
+      return;
+    }
     const s = source();
     if (s.auth && !hasKey(s)) {
       showResults([]);
@@ -194,6 +267,10 @@ export function createSymbolSearch(options: SymbolSearchOptions) {
   };
 
   const loadList = async () => {
+    if (sourceId === RECENT) {
+      render();
+      return;
+    }
     const s = source();
     symbols = [];
     remoteSeq += 1;
@@ -218,8 +295,11 @@ export function createSymbolSearch(options: SymbolSearchOptions) {
   const pick = (index: number) => {
     const meta = results[index];
     if (!meta) return;
+    const from = sourceId === RECENT ? resultSources[index] : sourceId;
+    if (!from) return;
     modal.close();
-    options.onPick(sourceId, meta);
+    rememberRecent(from, meta);
+    options.onPick(from, meta);
   };
 
   csvStore().onChange(() => {
@@ -255,8 +335,10 @@ export function createSymbolSearch(options: SymbolSearchOptions) {
   return {
     open(initialQuery = '') {
       const current = options.currentSource();
-      const sourceChanged = current !== sourceId || symbols.length === 0 || current === CSV_SOURCE_ID;
-      sourceId = current;
+      // Opened with nothing typed: the recent symbols first, when there are any.
+      const next = !initialQuery && readRecent().length ? RECENT : current;
+      const sourceChanged = next !== sourceId || symbols.length === 0 || current === CSV_SOURCE_ID;
+      sourceId = next;
       input.value = initialQuery;
       active = 0;
       renderTabs();
