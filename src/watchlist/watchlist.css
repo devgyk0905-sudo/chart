@@ -1004,3 +1004,21 @@ html:not(.phone) .wl-seg::before {
 html:not(.phone) .wl-seg.cards::before {
   transform: translateX(22px);
 }
+
+/* 모아보기: one heading per flag colour; each card carries its colour on the left edge */
+.wl-cards-head {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 2px 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.wl-cards-head:first-child {
+  padding-top: 0;
+}
+.wl-card {
+  border-left: 3px solid var(--flag, var(--border));
+}

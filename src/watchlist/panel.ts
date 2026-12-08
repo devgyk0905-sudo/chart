@@ -67,6 +67,7 @@ const VIEW_KEY = 'scandle.wl.view';
 const VIEW_LIST_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>';
 const VIEW_CARDS_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>';
 const FLAG_COLORS = ['#f23645', '#ff9800', '#ffeb3b', '#089981', '#2962ff', '#9c27b0'];
+const FLAG_NAMES = ['빨강', '주황', '노랑', '초록', '파랑', '보라'];
 function readFlags(): Record<string, string> {
   try {
     return JSON.parse(localStorage.getItem(FLAG_KEY) ?? '{}') as Record<string, string>;
@@ -798,8 +799,17 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
     return controller.items().filter((i) => flags[itemKey(i)]);
   };
   const renderCards = () => {
-    const items = flaggedItems();
-    const key = items.map(itemKey).join('|');
+    // Grouped by flag colour, in the palette's order (빨강 first); list order inside a group.
+    const flags = readFlags();
+    const rank = (c: string) => {
+      const i = FLAG_COLORS.indexOf(c);
+      return i < 0 ? FLAG_COLORS.length : i;
+    };
+    const items = flaggedItems()
+      .map((item, i) => ({ item, i, color: flags[itemKey(item)] }))
+      .sort((a, b) => rank(a.color) - rank(b.color) || a.i - b.i)
+      .map((x) => x.item);
+    const key = items.map((i) => `${itemKey(i)}=${flags[itemKey(i)]}`).join('|');
     if (key !== cardsKey) {
       cardsKey = key;
       cardCells = new Map();
@@ -816,13 +826,26 @@ export function createWatchlistPanel(options: WatchlistPanelOptions) {
           last,
           h('div', { class: 'wl-c-chg' }, pct, abs),
         );
+        card.style.setProperty('--flag', flags[itemKey(item)]);
         cardCells.set(itemKey(item), { card, last, pct, abs });
         attachLongPress(card, item);
         return card;
       });
+      // A heading before each colour's cards.
+      const withHeads: HTMLElement[] = [];
+      items.forEach((item, i) => {
+        const c = flags[itemKey(item)];
+        if (i === 0 || flags[itemKey(items[i - 1])] !== c) {
+          const n = items.filter((x) => flags[itemKey(x)] === c).length;
+          withHeads.push(
+            h('div', { class: 'wl-cards-head' }, h('span', { class: 'wl-act-flag on', style: `background:${c}` }), h('span', {}, FLAG_NAMES[rank(c)] ?? '깃발'), h('span', { class: 'muted' }, String(n))),
+          );
+        }
+        withHeads.push(cards[i]);
+      });
       cardsEl.replaceChildren(
         ...(cards.length
-          ? cards
+          ? withHeads
           : [h('p', { class: 'wl-empty muted' }, '리본을 단 종목이 없습니다. 목록 보기에서 종목 왼쪽의 리본을 눌러 표시하면 여기에 모입니다.')]),
       );
     }
