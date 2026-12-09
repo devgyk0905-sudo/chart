@@ -12,6 +12,8 @@ import { BitstampSource } from './bitstamp';
 import { OkxSource } from './okx';
 import { PolygonSource } from './polygon';
 import { TwelveDataSource } from './twelvedata';
+import { FormulaSource } from './formula';
+import { TIMEFRAMES } from './timeframes';
 import type { DataSource, MarketType, SymbolMeta } from './types';
 import type { KeyValueStorage } from '../store/layout';
 import { APP } from '../config';
@@ -32,6 +34,8 @@ export const SOURCES: readonly DataSource[] = [
   withBackfill(withDerived(new AlpacaSource()), csvSource),
   withBackfill(withDerived(new PolygonSource()), csvSource),
   CSV,
+  // 수식 차트: other sources' symbols combined (resolved lazily: it refers back to this list).
+  new FormulaSource((id) => SOURCES.find((x) => x.id === id), () => TIMEFRAMES.map((t) => t.id)),
 ];
 
 /** Markets a source covers; sources that do not say are crypto exchanges. */

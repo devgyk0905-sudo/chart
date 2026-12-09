@@ -8,6 +8,7 @@ import type { DataSource, SymbolMeta } from '../data/types';
 import type { KeyValueStorage } from '../store/layout';
 import { marketBadge, openDataSources } from './dataSources';
 import { CSV_SOURCE_ID, csvStore } from '../data/csv';
+import { FormulaSource, looksLikeFormula } from '../data/formula';
 import { csvBadge, openCsvImport } from './csvImport';
 
 export interface SymbolSearchOptions {
@@ -163,7 +164,7 @@ export function createSymbolSearch(options: SymbolSearchOptions) {
           h(
             'span',
             { class: 'result-side' },
-            sourceId === RECENT ? h('span', { class: 'result-exchange muted' }, getSource(sources[i] ?? '').name) : s.exchange ? h('span', { class: 'result-exchange muted' }, s.exchange) : null,
+            sources[i] ? h('span', { class: 'result-exchange muted' }, getSource(sources[i]).name) : s.exchange ? h('span', { class: 'result-exchange muted' }, s.exchange) : null,
             sourceId === CSV_SOURCE_ID || sources[i] === CSV_SOURCE_ID ? csvBadge() : market ? marketBadge(market) : null,
             sourceId === RECENT
               ? h('button', {
@@ -225,6 +226,34 @@ export function createSymbolSearch(options: SymbolSearchOptions) {
       return;
     }
     const s = source();
+    // A formula (BTCUSDT/ETHUSDT) typed on any tab: one 수식 차트 result, its symbols read in that tab's source.
+    const formula = getSource('formula') as FormulaSource;
+    const isFormulaTab = s.id === 'formula';
+    if (isFormulaTab || looksLikeFormula(input.value)) {
+      if (!input.value.trim()) {
+        showResults([]);
+        status.textContent = '예: BTCUSDT/ETHUSDT · binance:BTCUSDT-bybit:BTCUSDT.P · (005930+000660)/2 — 거래소를 안 쓰면 보고 있는 차트의 거래소로 읽습니다';
+        return;
+      }
+      if (remoteTimer) clearTimeout(remoteTimer);
+      const seq = ++remoteSeq;
+      const query = input.value;
+      const fallback = isFormulaTab ? (options.currentSource() === 'formula' ? 'binance' : options.currentSource()) : s.id;
+      status.textContent = '수식 확인 중...';
+      remoteTimer = setTimeout(async () => {
+        try {
+          const found = await formula.search(query, fallback);
+          if (seq !== remoteSeq) return;
+          showResults(found, found.map(() => 'formula'));
+          status.textContent = '';
+        } catch (error) {
+          if (seq !== remoteSeq) return;
+          showResults([]);
+          status.textContent = errorMessage(error);
+        }
+      }, REMOTE_DEBOUNCE_MS);
+      return;
+    }
     if (s.auth && !hasKey(s)) {
       showResults([]);
       needKeyMessage(s);
@@ -295,7 +324,7 @@ export function createSymbolSearch(options: SymbolSearchOptions) {
   const pick = (index: number) => {
     const meta = results[index];
     if (!meta) return;
-    const from = sourceId === RECENT ? resultSources[index] : sourceId;
+    const from = resultSources[index] ?? sourceId;
     if (!from) return;
     modal.close();
     rememberRecent(from, meta);
