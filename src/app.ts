@@ -13,7 +13,8 @@ import { GroupMarks } from './chart/groupMarks';
 import { canvasStyles, hasSavedCanvas, loadCanvas, saveCanvas, type CanvasSettings } from './chart/canvasSettings';
 import { openChartSettings } from './ui/canvasDialog';
 import { ObjectTree, TREE_ICONS } from './ui/objectTree';
-import { CHART_TYPE_LABELS, nextChartType, parseChartStyleChange, type ChartStyle } from './chart/chartStyle';
+import { CHART_TYPE_LABELS, isBrickType, nextChartType, parseChartStyleChange, type ChartStyle } from './chart/chartStyle';
+import { sourceForType } from './chart/bricks';
 import { applyChartType, applyPriceScale, registerChartTypes } from './chart/chartStyleRender';
 import { SOURCES, cachedSymbols, getSource, loadSymbols } from './data/sources';
 import { starButton } from './ui/indicatorFavs';
@@ -383,7 +384,7 @@ export class App {
     this.features = createFeatures({ app: this, chart: this.chart, storage: this.storage, root: this.root, styles: chartStyles, topbar: this.topbar, shared: this.shared });
     this.chart.setDataLoader(
       this.features.wrapLoader(createDataLoader({
-        resolve: () => ({ source: getSource(this.layout.source), symbol: this.layout.symbol, timeframe: this.layout.timeframe }),
+        resolve: () => ({ source: sourceForType(getSource(this.layout.source), this.chartStyle().type), symbol: this.layout.symbol, timeframe: this.layout.timeframe }),
         onError: (message) => this.toast(message, 'error'),
         onLoading: (loading) => {
           this.el.loading.hidden = !loading;
@@ -2739,6 +2740,7 @@ export class App {
     const current = this.chartStyle();
     const next = { ...current, ...change };
     if (next.type !== current.type) applyChartType(this.chart, next.type);
+    const reload = next.type !== current.type && (isBrickType(next.type) || isBrickType(current.type));
     if (next.scale !== current.scale) {
       applyPriceScale(this.chart, next.scale);
       this.lockPriceSoon();
@@ -2748,6 +2750,8 @@ export class App {
     if (change.scale !== undefined) delete this.layout.compareScale;
     this.persistLayout();
     this.styleControl.refresh();
+    // 렌코 and the like are other bars: load them (or the real bars again).
+    if (reload) this.chart.resetData();
     return next;
   }
 

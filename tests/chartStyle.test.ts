@@ -113,7 +113,7 @@ describe('chart style values', () => {
     expect(parseChartStyleChange({ type: 'bars' })).toEqual({ type: 'bars' });
     expect(parseChartStyleChange({ scale: 'percent', type: null })).toEqual({ scale: 'percent' });
     expect(parseChartStyleChange({ type: 'area', scale: 'log' })).toEqual({ type: 'area', scale: 'log' });
-    expect(() => parseChartStyleChange({ type: 'Candles' })).toThrow('Unknown chart type Candles. Use one of candles, hollow_candles, bars, line, area, heikin_ashi.');
+    expect(() => parseChartStyleChange({ type: 'Candles' })).toThrow('Unknown chart type Candles. Use one of candles, hollow_candles, bars, line, area, heikin_ashi, renko, line_break, kagi, pnf.');
     expect(() => parseChartStyleChange({ scale: 2 })).toThrow('Unknown scale 2. Use one of normal, log, percent.');
     expect(() => parseChartStyleChange({})).toThrow('Give a chart type, a scale or both');
   });
@@ -133,7 +133,7 @@ describe('chart style persistence', () => {
     expect(layout.scale).toBeUndefined();
     store.saveLayout({ ...layout, chartType: 'heikin_ashi', scale: 'log' });
     expect(new LayoutStore(storage, 'test').loadLayout()).toMatchObject({ chartType: 'heikin_ashi', scale: 'log' });
-    const bad = sanitizeLayout({ chartType: 'renko', scale: 'linear' });
+    const bad = sanitizeLayout({ chartType: 'tick', scale: 'linear' });
     expect(bad.chartType).toBeUndefined();
     expect(bad.scale).toBeUndefined();
   });

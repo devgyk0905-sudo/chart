@@ -12,6 +12,10 @@ export const CHART_TYPE_ICONS: Record<ChartType, string> = {
   line: svg('<path d="M3 17l5-6 4 3 4-7 5 4"/>'),
   area: svg('<path d="M3 17l5-6 4 3 4-7 5 4v9H3z" fill="currentColor" fill-opacity=".25" stroke="none"/><path d="M3 17l5-6 4 3 4-7 5 4"/>'),
   heikin_ashi: svg('<path d="M5 12v9M12 8v10M19 3v11"/><rect x="3.5" y="14" width="3" height="5" fill="currentColor"/><rect x="10.5" y="10" width="3" height="6" fill="currentColor"/><rect x="17.5" y="5" width="3" height="6" fill="currentColor"/>'),
+  renko: svg('<rect x="3" y="14" width="5" height="5"/><rect x="9" y="9" width="5" height="5"/><rect x="15" y="4" width="5" height="5" fill="currentColor"/>'),
+  line_break: svg('<rect x="3" y="12" width="4" height="8"/><rect x="10" y="6" width="4" height="10" fill="currentColor"/><rect x="17" y="3" width="4" height="7" fill="currentColor"/>'),
+  kagi: svg('<path d="M4 18V9h5v6h5V5h5v9"/>'),
+  pnf: svg('<path d="M4 4l4 4M8 4l-4 4M4 10l4 4M8 10l-4 4"/><circle cx="16" cy="12" r="2.5"/><circle cx="16" cy="18" r="2.5"/>'),
 };
 
 const SCALE_SHORT = { normal: '일반', log: '로그', percent: '%' } as const;

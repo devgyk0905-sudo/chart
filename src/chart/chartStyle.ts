@@ -8,7 +8,13 @@
  */
 import type { KLineData } from 'klinecharts';
 
-export const CHART_TYPES = ['candles', 'hollow_candles', 'bars', 'line', 'area', 'heikin_ashi'] as const;
+export const CHART_TYPES = ['candles', 'hollow_candles', 'bars', 'line', 'area', 'heikin_ashi', 'renko', 'line_break', 'kagi', 'pnf'] as const;
+
+/** Types drawn from bars made by price movement (bricks.ts), not one per time bar. */
+export const BRICK_TYPES = ['renko', 'line_break', 'kagi', 'pnf'] as const;
+export function isBrickType(t: string): t is (typeof BRICK_TYPES)[number] {
+  return (BRICK_TYPES as readonly string[]).includes(t);
+}
 export type ChartType = (typeof CHART_TYPES)[number];
 
 export const PRICE_SCALES = ['normal', 'log', 'percent'] as const;
@@ -28,6 +34,10 @@ export const CHART_TYPE_LABELS: Record<ChartType, string> = {
   line: '라인',
   area: '영역',
   heikin_ashi: '하이킨아시',
+  renko: '렌코',
+  line_break: '라인 브레이크',
+  kagi: '카기',
+  pnf: '포인트 & 피겨',
 };
 
 export const PRICE_SCALE_LABELS: Record<PriceScale, string> = {

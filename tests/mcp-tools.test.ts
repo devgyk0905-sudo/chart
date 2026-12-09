@@ -55,7 +55,7 @@ describe('tool schemas', () => {
     expect(schemas.get_backtest.safeParse({ trades: 2.5 }).success).toBe(false);
     expect(schemas.run_script.safeParse({ code: 'plot(close)', inputs: { Symbol: ['ETHUSDT'] } }).success).toBe(false);
     expect(schemas.run_script.safeParse({ code: 'plot(close)', inputs: { Length: Number.NaN } }).success).toBe(false);
-    expect(schemas.set_chart_style.safeParse({ type: 'renko' }).success).toBe(false);
+    expect(schemas.set_chart_style.safeParse({ type: 'tick' }).success).toBe(false);
     expect(schemas.set_chart_style.safeParse({ scale: 'logarithmic' }).success).toBe(false);
     expect(schemas.set_chart_style.safeParse({ type: 'line', pane: 0 }).success).toBe(false);
     expect(schemas.get_share_link.safeParse({ include: { everything: true } }).success).toBe(false);

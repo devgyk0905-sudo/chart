@@ -134,7 +134,7 @@
     },
     {
       "name": "set_chart_style",
-      "description": "Changes how a chart draws its bars (candles, hollow_candles, bars, line, area or heikin_ashi) and its price scale (normal, log or percent). Data from the other tools stays the real OHLC."
+      "description": "Changes how a chart draws its bars (candles, hollow_candles, bars, line, area, heikin_ashi, renko, line_break, kagi or pnf) and its price scale (normal, log or percent). Data from the other tools stays the real OHLC."
     },
     {
       "name": "get_share_link",

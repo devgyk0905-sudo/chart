@@ -29,7 +29,7 @@ export const EXCHANGES = ['binance', 'coinbase', 'bybit', 'okx', 'kraken', 'bits
 export const ALERT_CONDITIONS = ['crosses', 'crosses_up', 'crosses_down', 'touches'] as const;
 
 /** Chart types and price scales, matching src/chart/chartStyle.ts. */
-export const CHART_TYPES = ['candles', 'hollow_candles', 'bars', 'line', 'area', 'heikin_ashi'] as const;
+export const CHART_TYPES = ['candles', 'hollow_candles', 'bars', 'line', 'area', 'heikin_ashi', 'renko', 'line_break', 'kagi', 'pnf'] as const;
 export const PRICE_SCALES = ['normal', 'log', 'percent'] as const;
 
 /** Order size and commission types of strategy(), matching src/script/strategySettings.ts. */
@@ -352,7 +352,7 @@ export const TOOLS: readonly ToolDef[] = [
     name: 'set_chart_style',
     title: 'Set chart style',
     description:
-      'Changes how a chart draws its bars (candles, hollow_candles, bars, line, area or heikin_ashi) and its price scale (normal, log or percent). Data from the other tools stays the real OHLC.',
+      'Changes how a chart draws its bars (candles, hollow_candles, bars, line, area, heikin_ashi, renko, line_break, kagi or pnf) and its price scale (normal, log or percent). Data from the other tools stays the real OHLC.',
     method: 'set_chart_style',
   },
   {

@@ -385,7 +385,7 @@ describe('bridge handlers', () => {
 
   it('rejects unknown chart types and scales', async () => {
     const { handlers, main } = setup();
-    await expect(call(handlers, 'set_chart_style', { type: 'renko' })).rejects.toThrow('Unknown chart type renko. Use one of candles, hollow_candles, bars, line, area, heikin_ashi.');
+    await expect(call(handlers, 'set_chart_style', { type: 'tick' })).rejects.toThrow('Unknown chart type tick. Use one of candles, hollow_candles, bars, line, area, heikin_ashi, renko, line_break, kagi, pnf.');
     await expect(call(handlers, 'set_chart_style', { scale: 'logarithmic' })).rejects.toThrow(/Unknown scale logarithmic/);
     await expect(call(handlers, 'set_chart_style', {})).rejects.toThrow(/chart type, a scale or both/);
     await expect(call(handlers, 'set_chart_style', { type: 'line', pane: 3 })).rejects.toThrow(/Chart 3 is not showing/);

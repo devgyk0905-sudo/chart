@@ -1,3 +1,5 @@
+import { sourceForType } from '../chart/bricks';
+import { isBrickType } from '../chart/chartStyle';
 import { dispose, init, type Chart, type DeepPartial, type Styles } from 'klinecharts';
 import { DEFAULT_CHART_STYLE, type ChartStyle } from '../chart/chartStyle';
 import { applyChartType, applyPriceScale } from '../chart/chartStyleRender';
@@ -109,7 +111,7 @@ export class SecondaryPane implements PaneHandle {
     );
     this.switching = new SwitchingLoader(
       createDataLoader({
-        resolve: () => ({ source: getSource(this.config.source), symbol: this.config.symbol, timeframe: this.config.timeframe }),
+        resolve: () => ({ source: sourceForType(getSource(this.config.source), this.chartStyle().type), symbol: this.config.symbol, timeframe: this.config.timeframe }),
         onError: (message) => deps.toast(`Chart ${index}: ${message}`, 'error'),
         onLiveCandle: (candle) => deps.onLiveCandle(this, candle),
         held: (source) => keyGate().holds(source.id),
@@ -199,6 +201,7 @@ export class SecondaryPane implements PaneHandle {
     const next = { ...current, ...change };
     this.config = { ...this.config, chartType: next.type, scale: next.scale };
     if (this.chartRef && next.type !== current.type) applyChartType(this.chartRef, next.type);
+    if (this.chartRef && next.type !== current.type && (isBrickType(next.type) || isBrickType(current.type))) this.chartRef.resetData();
     if (this.chartRef && next.scale !== current.scale) applyPriceScale(this.chartRef, next.scale);
     this.styleControl.refresh();
     this.deps.onConfigChange();
