@@ -32,7 +32,10 @@ export interface ComparePanel {
 const pct = (v: number | null) => (v === null ? '' : `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`);
 
 export function createComparePanel(deps: ComparePanelDeps): ComparePanel {
-  const modal = createModal('종목 비교', { className: 'modal-small modal-compare' });
+  const modal = createModal('종목 비교', {
+    className: 'modal-small modal-compare',
+    help: '지금 차트 위에 다른 종목을 함께 그려 움직임을 비교합니다. 가격 단위가 달라도 비교할 수 있게 가격 축이 퍼센트(시작점 대비 변동률)로 바뀝니다. 예: 비트코인 차트에 이더리움을 겹쳐 누가 더 올랐는지 보기.',
+  });
   const list = h('div', { class: 'cmp-list' });
   // Close first: the search dialog was created earlier, so it would open underneath this one.
   const addBtn = h('button', { class: 'btn btn-primary', type: 'button', onclick: () => (modal.close(), deps.search()) }, '종목 추가');

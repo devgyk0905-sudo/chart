@@ -17,6 +17,11 @@ import { h, ICONS } from '../ui/dom';
 import type { ActiveIndicator } from '../ui/indicatorPanel';
 import type { PaneConfig } from './config';
 import { KO_LOCALE } from '../chart/locale';
+import { ScriptManager } from '../script/manager';
+import { symbolContext } from '../script/render';
+import { libraryScripts } from '../script/library';
+import { EXAMPLES } from '../script/examples';
+import { favorites } from '../ui/indicatorFavs';
 
 const CANDLE_PANE = 'candle_pane';
 
@@ -44,6 +49,9 @@ export interface SecondaryPaneDeps {
   theme: () => Theme;
   /** The main chart's style overrides for a theme, so every pane looks the same. */
   styles: (theme: Theme) => DeepPartial<Styles>;
+  background?: () => string;
+  /** The main chart canvas's light or dark, which the text colours follow. */
+  canvasTheme?: () => Theme;
   onConfigChange: () => void;
   onSymbolChange: (pane: SecondaryPane) => void;
   onTimeframeChange: (pane: SecondaryPane) => void;
@@ -82,19 +90,12 @@ export class SecondaryPane implements PaneHandle {
       { class: 'mc-select', 'aria-label': `Timeframe for chart ${index}`, onchange: () => this.setTimeframe(this.tfSelect.value as TimeframeId) },
       ...TIMEFRAMES.map((tf) => h('option', { value: tf.id }, tf.label)),
     ) as HTMLSelectElement;
-    const indSelect = h(
-      'select',
-      {
-        class: 'mc-select mc-ind',
-        'aria-label': `${index}번 차트에 지표 추가`,
-        onchange: () => {
-          if (indSelect.value) this.addIndicator(indSelect.value);
-          indSelect.value = '';
-        },
-      },
-      h('option', { value: '' }, '+ 지표'),
-      ...INDICATORS.map((d) => h('option', { value: d.name }, `${d.name}  ${d.label}`)),
-    ) as HTMLSelectElement;
+    // + 지표: a list in three parts — 즐겨찾기, 내 스크립트, 제공 지표.
+    const indSelect = h('button', { class: 'mc-select mc-ind', type: 'button', 'aria-label': `${index}번 차트에 지표 추가`, 'aria-haspopup': 'menu' }, '+ 지표 ▾') as HTMLButtonElement;
+    indSelect.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.toggleIndicatorMenu(indSelect);
+    });
     this.chips = h('div', { class: 'mc-chips' });
     this.styleControl = createChartStyleControl({
       get: () => this.chartStyle(),
@@ -137,6 +138,103 @@ export class SecondaryPane implements PaneHandle {
     return { ...this.config, indicators: this.active.map((i) => ({ name: i.name, params: [...i.params] })) };
   }
 
+  private menu: HTMLElement | null = null;
+  private scripts: ScriptManager | null = null;
+
+  private closeIndicatorMenu(): void {
+    this.menu?.remove();
+    this.menu = null;
+  }
+
+  private toggleIndicatorMenu(anchor: HTMLElement): void {
+    if (this.menu) return this.closeIndicatorMenu();
+    const search = h('input', { class: 'mc-menu-search', type: 'text', placeholder: '지표 검색', 'aria-label': '지표 검색' }) as HTMLInputElement;
+    const body = h('div', { class: 'mc-menu-body' });
+    const row = (label: string, sub: string, run: () => void) =>
+      h('button', { class: 'mc-menu-item', type: 'button', onclick: () => (this.closeIndicatorMenu(), run()) }, h('span', { class: 'mc-menu-name' }, label), sub ? h('span', { class: 'muted small' }, sub) : null);
+    const render = () => {
+      const q = search.value.trim().toLowerCase();
+      const ok = (...t: string[]) => !q || t.some((x) => x.toLowerCase().includes(q));
+      const favKeys = favorites();
+      const mine = libraryScripts();
+      const fav: HTMLElement[] = [];
+      for (const k of favKeys) {
+        if (k.startsWith('b:')) {
+          const d = getIndicatorDef(k.slice(2));
+          if (d && ok(d.name, d.label)) fav.push(row(d.name, d.label, () => this.addIndicatorOnce(d.name)));
+        } else if (k.startsWith('m:')) {
+          const x = mine.find((m) => m.title === k.slice(2));
+          if (x && ok(x.title)) fav.push(row(x.title, '스크립트', () => this.addScriptOnce(x.title, x.source)));
+        } else if (k.startsWith('e:')) {
+          const x = EXAMPLES.find((m) => m.name === k.slice(2));
+          if (x && ok(x.name)) fav.push(row(x.name, '예제', () => this.addScriptOnce(x.name, x.source)));
+        }
+      }
+      const scripts = mine.filter((x) => ok(x.title)).map((x) => row(x.title, '', () => this.addScriptOnce(x.title, x.source)));
+      const builtIn = INDICATORS.filter((d) => ok(d.name, d.label)).map((d) => row(d.name, d.label, () => this.addIndicatorOnce(d.name)));
+      const part = (title: string, items: HTMLElement[]) => (items.length ? [h('div', { class: 'mc-menu-title' }, title), ...items] : []);
+      body.replaceChildren(...part('★ 즐겨찾기', fav), ...part('내 스크립트', scripts), ...part('제공 지표', builtIn));
+      if (!body.children.length) body.append(h('div', { class: 'muted small mc-menu-empty' }, '맞는 지표가 없습니다'));
+    };
+    search.addEventListener('input', render);
+    render();
+    const menu = h('div', { class: 'mc-menu', role: 'menu' }, search, body);
+    menu.addEventListener('pointerdown', (e) => e.stopPropagation());
+    document.body.append(menu);
+    const r = anchor.getBoundingClientRect();
+    menu.style.left = `${Math.min(r.left, window.innerWidth - menu.offsetWidth - 8)}px`;
+    menu.style.top = `${r.bottom + 4}px`;
+    menu.style.maxHeight = `${Math.max(200, window.innerHeight - r.bottom - 16)}px`;
+    this.menu = menu;
+    search.focus();
+    const close = () => {
+      this.closeIndicatorMenu();
+      document.removeEventListener('pointerdown', close);
+    };
+    setTimeout(() => document.addEventListener('pointerdown', close));
+    menu.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') close();
+    });
+  }
+
+  /** One of each indicator per chart; adding it again only says so. */
+  private addIndicatorOnce(name: string): void {
+    if (this.active.some((i) => i.name === name)) {
+      this.deps.toast(`${getIndicatorDef(name)?.label ?? name}은(는) 이미 이 차트에 있습니다`);
+      return;
+    }
+    this.addIndicator(name);
+  }
+
+  /** Scripts on this chart, run by its own script manager (made when first needed). */
+  private scriptManager(): ScriptManager | null {
+    if (this.scripts || !this.chartRef) return this.scripts;
+    this.scripts = new ScriptManager({
+      chart: () => this.chartRef!,
+      candlePaneId: CANDLE_PANE,
+      symbol: () => symbolContext(this.config.symbol, getTimeframe(this.config.timeframe)?.ms ?? 3_600_000, this.meta?.pricePrecision ?? 2, this.config.source),
+      persist: (records) => {
+        this.config = { ...this.config, ...(records.length ? { scripts: records } : { scripts: undefined }) };
+        this.renderHead();
+        this.deps.onConfigChange();
+      },
+      toast: (m, k) => this.deps.toast(m, k),
+    });
+    return this.scripts;
+  }
+
+  private addScriptOnce(title: string, source: string): void {
+    const m = this.scriptManager();
+    if (!m) return;
+    if (m.list().some((x) => x.title === title || x.source.trim() === source.trim())) {
+      this.deps.toast(`${title}은(는) 이미 이 차트에 있습니다`);
+      return;
+    }
+    const r = m.add(source);
+    if (!r.ok) this.deps.toast(`${title}: ${r.error ?? '추가하지 못했습니다'}`, 'error');
+    this.renderHead();
+  }
+
   chart(): Chart {
     if (!this.chartRef) throw new Error(`Chart ${this.index} is not ready`);
     return this.chartRef;
@@ -173,11 +271,13 @@ export class SecondaryPane implements PaneHandle {
     chart.setDataLoader(this.switching);
     const saved = this.config.indicators;
     for (const ind of saved) this.addIndicator(ind.name, ind.params.length ? ind.params : undefined, false);
+    if (this.config.scripts?.length) this.scriptManager()?.restore(this.config.scripts);
     this.renderHead();
   }
 
   dispose(): void {
     this.disposed = true;
+    this.closeIndicatorMenu();
     this.offRelease();
     this.keyCover.dispose();
     if (this.chartRef) dispose(this.chartEl);
@@ -185,10 +285,12 @@ export class SecondaryPane implements PaneHandle {
     this.el.remove();
   }
 
-  applyTheme(theme: Theme): void {
+  applyTheme(pageTheme: Theme): void {
     if (!this.chartRef) return;
+    const theme = this.deps.canvasTheme?.() ?? pageTheme;
     this.chartRef.setStyles(theme);
     this.chartRef.setStyles(this.deps.styles(theme));
+    this.chartEl.style.background = this.deps.background?.() ?? '';
     applyChartType(this.chartRef, this.chartStyle().type);
   }
 
@@ -295,7 +397,15 @@ export class SecondaryPane implements PaneHandle {
           'span',
           { class: 'mc-chip' },
           ind.params.length ? `${ind.name} ${ind.params.join(',')}` : ind.name,
-          h('button', { class: 'mc-chip-x', title: `Remove ${ind.name}`, 'aria-label': `Remove ${ind.name}`, onclick: () => this.removeIndicator(ind.id) }, '×'),
+          h('button', { class: 'mc-chip-x', title: `${ind.name} 지우기`, 'aria-label': `${ind.name} 지우기`, onclick: () => this.removeIndicator(ind.id) }, '×'),
+        ),
+      ),
+      ...(this.scripts?.list() ?? []).map((sc) =>
+        h(
+          'span',
+          { class: 'mc-chip' },
+          sc.shortTitle || sc.title,
+          h('button', { class: 'mc-chip-x', title: `${sc.title} 지우기`, 'aria-label': `${sc.title} 지우기`, onclick: () => (this.scripts?.remove(sc.id), this.renderHead()) }, '×'),
         ),
       ),
     );

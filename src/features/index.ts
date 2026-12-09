@@ -63,6 +63,9 @@ export interface FeatureDeps {
   storage: KeyValueStorage;
   root: HTMLElement;
   styles: (theme: Theme) => DeepPartial<Styles>;
+  /** The main chart's canvas colour, for the split screen's other charts. */
+  background?: () => string;
+  canvasTheme?: () => Theme;
   /** Moves top bar buttons into the More menu on narrow screens. */
   topbar: Pick<TopbarFit, 'add'>;
   /** A chart opened from a share link, shown until the user keeps it or goes back. */
@@ -330,6 +333,8 @@ export function createFeatures(deps: FeatureDeps): Features {
         storage: deps.storage,
         theme,
         styles: deps.styles,
+        background: deps.background,
+        canvasTheme: deps.canvasTheme,
         toast: (m, k) => app.toast(m, k),
         onLiveCandle: (pane, candle) => onPaneCandle(pane, candle),
       });

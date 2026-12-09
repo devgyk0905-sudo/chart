@@ -50,7 +50,7 @@ export function createIndicatorPanel(options: IndicatorPanelOptions) {
         { class: 'ind-col' },
         h('div', { class: 'search-row' }, h('span', { class: 'search-icon', html: ICONS.search }), filter),
         ...(options.newScript
-          ? [h('button', { class: 'btn btn-ghost ind-new-script', title: '스크립트(Pine v5 문법)로 지표를 직접 작성합니다', onclick: () => { modal.close(); options.newScript!(); } }, '+ 새 스크립트 만들기')]
+          ? [h('button', { class: 'btn btn-ghost ind-new-script', title: '스크립트(Pine v5 문법)로 지표를 직접 작성합니다', onclick: () => { modal.close(); options.newScript!(); } }, '+ 스크립트 추가 (직접 작성)')]
           : []),
         catalog,
       ),

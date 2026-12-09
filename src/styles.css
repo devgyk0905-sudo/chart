@@ -3067,3 +3067,136 @@ input.switch:checked::after {
 .al-add-filter {
   justify-self: start;
 }
+
+.cs-beta {
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  vertical-align: 1px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+}
+.cs-beta-note {
+  grid-column: 1 / -1;
+  margin: 0 0 4px;
+}
+
+/* The gear's list opened by a right-click on the chart */
+.scale-menu.at-pointer {
+  position: fixed;
+  right: auto;
+  bottom: auto;
+  z-index: 300;
+}
+
+/* (?) beside a window title */
+.modal-help {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-left: 6px;
+  margin-right: auto;
+  padding: 0;
+  border: 1px solid var(--muted);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: help;
+}
+.modal-help-tip {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 10;
+  width: 260px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+  text-align: left;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-2px);
+  transition: opacity 0.12s, transform 0.12s;
+}
+.modal-help:hover .modal-help-tip,
+.modal-help.open .modal-help-tip {
+  opacity: 1;
+  transform: none;
+}
+
+/* Split screen: + 지표 list (즐겨찾기 / 내 스크립트 / 제공 지표) */
+.mc-menu {
+  position: fixed;
+  z-index: 300;
+  display: flex;
+  flex-direction: column;
+  width: 260px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+}
+.mc-menu-search {
+  margin: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+.mc-menu-body {
+  overflow-y: auto;
+  padding: 0 4px 6px;
+}
+.mc-menu-title {
+  margin: 6px 6px 2px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.mc-menu-title:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.mc-menu-item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.mc-menu-item:hover {
+  background: var(--hover);
+}
+.mc-menu-name {
+  font-weight: 600;
+}
+.mc-menu-empty {
+  padding: 8px;
+}

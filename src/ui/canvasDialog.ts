@@ -135,6 +135,7 @@ export function openChartSettings(current: CanvasSettings, scale: PriceScale): P
     // 기능: switches take effect at once (they are not part of OK / 취소).
     const featuresTab = (): HTMLElement[] => [
       h('div', { class: 'cs-sec' }, '기능 켜기·끄기'),
+      h('p', { class: 'muted small cs-beta-note' }, '베타 기능입니다. 정확하지 않거나 바뀔 수 있습니다.'),
       ...FEATURE_FLAGS.map((f) =>
         h(
           'label',
@@ -160,7 +161,8 @@ export function openChartSettings(current: CanvasSettings, scale: PriceScale): P
       for (const b of nav.children) b.classList.toggle('on', (b as HTMLElement).dataset.tab === id);
       panel.replaceChildren(...(tabs.find((t) => t[0] === id)?.[2]() ?? []));
     };
-    for (const [id, label] of tabs) nav.append(h('button', { class: 'cs-tab', dataset: { tab: id }, onclick: () => show(id) }, label));
+    // 기능 is still settling: a 베타 tag beside it.
+    for (const [id, label] of tabs) nav.append(h('button', { class: 'cs-tab', dataset: { tab: id }, onclick: () => show(id) }, label, id === 'features' ? h('span', { class: 'cs-beta' }, '베타') : null));
 
     modal.body.append(
       h('div', { class: 'cs-body' }, nav, panel),

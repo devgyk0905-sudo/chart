@@ -18,6 +18,8 @@ export interface LayoutManagerOptions {
   storage: KeyValueStorage;
   theme: () => Theme;
   styles: (theme: Theme) => DeepPartial<Styles>;
+  background?: () => string;
+  canvasTheme?: () => Theme;
   toast: (message: string, kind?: 'info' | 'error') => void;
   onLiveCandle: (pane: PaneHandle, candle: Candle) => void;
 }
@@ -74,6 +76,10 @@ export class LayoutManager {
     new MutationObserver(() => {
       for (const p of this.panes) p.applyTheme(options.theme());
     }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    // The main chart's canvas settings changed: the others follow.
+    window.addEventListener('scandle:canvas', () => {
+      for (const p of this.panes) p.applyTheme(options.theme());
+    });
   }
 
   onChange(listener: () => void): () => void {
@@ -168,6 +174,8 @@ export class LayoutManager {
         storage: this.options.storage,
         theme: this.options.theme,
         styles: this.options.styles,
+        background: this.options.background,
+        canvasTheme: this.options.canvasTheme,
         onConfigChange: () => this.persist(),
         onSymbolChange: (p) => void this.propagateFrom(p, 'symbol'),
         onTimeframeChange: (p) => void this.propagateFrom(p, 'timeframe'),

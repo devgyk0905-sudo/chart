@@ -14,12 +14,19 @@ export function topModal(): Modal | undefined {
   return openModals[openModals.length - 1];
 }
 
-export function createModal(title: string, options: { className?: string; onClose?: () => void } = {}): Modal {
+export function createModal(title: string, options: { className?: string; onClose?: () => void; help?: string } = {}): Modal {
   const body = h('div', { class: 'modal-body' });
   const dialog = h(
     'div',
     { class: `modal ${options.className ?? ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
-    h('div', { class: 'modal-head' }, h('h2', {}, title), h('button', { class: 'icon-btn', title: '닫기 (Esc)', 'aria-label': '닫기', html: ICONS.close, onclick: () => modal.close() })),
+    h(
+      'div',
+      { class: 'modal-head' },
+      h('h2', {}, title),
+      // (?) beside the title: what this window is for, on hover or tap.
+      options.help ? h('button', { class: 'modal-help', type: 'button', 'aria-label': `${title} 설명`, onclick: (e: Event) => (e.currentTarget as HTMLElement).classList.toggle('open') }, '?', h('span', { class: 'modal-help-tip', role: 'tooltip' }, options.help)) : null,
+      h('button', { class: 'icon-btn', title: '닫기 (Esc)', 'aria-label': '닫기', html: ICONS.close, onclick: () => modal.close() }),
+    ),
     body,
   );
   const root = h('div', { class: 'modal-backdrop', hidden: true }, dialog);

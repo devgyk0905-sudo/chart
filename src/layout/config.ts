@@ -1,3 +1,4 @@
+import { sanitizeScripts, type ScriptRecord } from '../script/persist';
 import { isChartType, isPriceScale, type ChartType, type PriceScale } from '../chart/chartStyle';
 import { APP } from '../config';
 import { isTimeframeId, type TimeframeId } from '../data/timeframes';
@@ -14,6 +15,8 @@ export interface PaneConfig {
   chartType?: ChartType;
   /** Price axis scale; normal when left out. */
   scale?: PriceScale;
+  /** Scripts on this chart (as on the main chart). */
+  scripts?: ScriptRecord[];
 }
 
 export interface SyncOptions {
@@ -71,6 +74,8 @@ function sanitizePane(raw: unknown, fallback: PaneConfig): PaneConfig {
   };
   if (isChartType(r.chartType)) pane.chartType = r.chartType;
   if (isPriceScale(r.scale)) pane.scale = r.scale;
+  const scripts = sanitizeScripts(r.scripts);
+  if (scripts.length) pane.scripts = scripts;
   return pane;
 }
 

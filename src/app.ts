@@ -125,6 +125,16 @@ function shortcutLabel(code: string): string {
   return `Alt+${code.replace(/^Key|^Digit/, '')}`;
 }
 
+/** Plain-object deep merge (b over a); arrays and other values are replaced. */
+function deepMerge(a: Record<string, unknown>, b: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...a };
+  for (const [k, v] of Object.entries(b)) {
+    const cur = out[k];
+    out[k] = v && typeof v === 'object' && !Array.isArray(v) && cur && typeof cur === 'object' && !Array.isArray(cur) ? deepMerge(cur as Record<string, unknown>, v as Record<string, unknown>) : v;
+  }
+  return out;
+}
+
 export class App {
   private readonly store: LayoutStore;
   private layout: Layout;
@@ -300,7 +310,14 @@ export class App {
     });
     this.indicatorPanel = createIndicatorPanel({
       list: () => this.indicators,
-      add: (name) => this.addIndicator(name),
+      add: (name) => {
+        // One of each on a chart: adding it again only says so (settings change its parameters).
+        if (this.indicators.some((i) => i.name === name)) {
+          this.toast(`${getIndicatorDef(name)?.label ?? name}은(는) 이미 차트에 있습니다`);
+          return;
+        }
+        this.addIndicator(name);
+      },
       remove: (id) => this.removeIndicator(id),
       update: (id, params) => this.updateIndicator(id, params),
       extraActive: (rerender) =>
@@ -383,7 +400,8 @@ export class App {
     this.meta = await this.lookupMeta(this.layout.source, this.layout.symbol);
     this.chart.setSymbol(this.symbolInfo());
     this.chart.setPeriod(getTimeframe(this.layout.timeframe)!.period);
-    this.features = createFeatures({ app: this, chart: this.chart, storage: this.storage, root: this.root, styles: chartStyles, topbar: this.topbar, shared: this.shared });
+    // The other charts of a split screen take the main chart's canvas (background, grid, candles).
+    this.features = createFeatures({ app: this, chart: this.chart, storage: this.storage, root: this.root, styles: (t) => this.paneStyles(t), background: () => this.el.chart.style.background, canvasTheme: () => this.canvasTheme(), topbar: this.topbar, shared: this.shared });
     this.chart.setDataLoader(
       this.features.wrapLoader(createDataLoader({
         resolve: () => ({ source: sourceForType(getSource(this.layout.source), this.chartStyle().type), symbol: this.layout.symbol, timeframe: this.layout.timeframe }),
@@ -2259,11 +2277,29 @@ export class App {
    * apply in both themes (a dark canvas can stay dark with a light page); unsaved defaults are the
    * dark theme's.
    */
+  /** Light or dark by the canvas colour the user sees (a saved dark canvas in light mode is dark). */
+  private canvasTheme(): Theme {
+    const bg = this.el.chart.style.background;
+    const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(bg) ?? null;
+    const hex = /^#([0-9a-f]{6})$/i.exec(bg);
+    const [r, g, b] = m ? [Number(m[1]), Number(m[2]), Number(m[3])] : hex ? [0, 2, 4].map((i) => parseInt(hex[1].slice(i, i + 2), 16)) : [NaN, NaN, NaN];
+    if (!Number.isFinite(r)) return this.layout.theme ?? 'dark';
+    return 0.299 * r + 0.587 * g + 0.114 * b < 128 ? 'dark' : 'light';
+  }
+
+  /** Styles for the split screen's other charts: the theme's, then the main chart's canvas. */
+  private paneStyles(theme: Theme): DeepPartial<Styles> {
+    const base = chartStyles(theme) as Record<string, unknown>;
+    const dark = theme === 'dark' || hasSavedCanvas();
+    return (dark ? deepMerge(base, canvasStyles(this.canvas) as Record<string, unknown>) : base) as DeepPartial<Styles>;
+  }
+
   private applyCanvas(): void {
     const dark = (this.layout.theme ?? 'dark') === 'dark' || hasSavedCanvas();
     this.el.chart.style.background = dark ? this.canvas.background : '';
     if (!this.chart) return;
     if (dark) this.chart.setStyles(canvasStyles(this.canvas));
+    window.dispatchEvent(new CustomEvent('scandle:canvas'));
     const position = this.canvas.scaleLeft ? 'left' : 'right';
     const panes = new Set<string>(['candle_pane', ...this.chart.getIndicators().map((i) => i.paneId)]);
     for (const paneId of panes) this.chart.overrideYAxis({ paneId, position });
@@ -2338,6 +2374,19 @@ export class App {
           this.closeScaleMenu();
           return;
         }
+        this.openScaleMenu();
+      },
+    });
+    return gear;
+  }
+
+  /**
+   * The gear's list (scale, scale side, chart settings). From the gear it opens in the corner;
+   * from a right-click on the chart (`at`) it opens at the pointer, as TradingView's chart menu.
+   */
+  private openScaleMenu(at?: { x: number; y: number }): void {
+    this.closeScaleMenu();
+    {
         const cur = this.chartStyle().scale;
         const item = (label: string, on: boolean, key: string, act: () => void) =>
           h('button', { class: `sm-item${on ? ' on' : ''}`, onclick: () => (this.closeScaleMenu(), act()) }, h('span', { class: 'sm-check' }, on ? '✓' : ''), h('span', { class: 'sm-label' }, label), h('span', { class: 'sm-key' }, key));
@@ -2360,12 +2409,22 @@ export class App {
           item('차트 설정…', false, '', () => void this.openChartSettings()),
         );
         menu.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-        this.el.chart.parentElement?.append(menu);
+        if (at) {
+          menu.classList.add('at-pointer');
+          document.body.append(menu);
+          const r = menu.getBoundingClientRect();
+          menu.style.left = `${Math.min(at.x, window.innerWidth - r.width - 8)}px`;
+          menu.style.top = `${Math.min(at.y, window.innerHeight - r.height - 8)}px`;
+        } else this.el.chart.parentElement?.append(menu);
         this.scaleMenu = menu;
         setTimeout(() => document.addEventListener('pointerdown', () => this.closeScaleMenu(), { once: true }), 0);
-      },
-    });
-    return gear;
+        const esc = (ev: KeyboardEvent) => {
+          if (ev.key !== 'Escape') return;
+          this.closeScaleMenu();
+          document.removeEventListener('keydown', esc, true);
+        };
+        document.addEventListener('keydown', esc, true);
+    }
   }
 
   /** The candle pane's price axes (more than one when a compared symbol has its own). */
@@ -2397,6 +2456,12 @@ export class App {
    */
   private installFreePan(): void {
     const el = this.el.chart;
+    // Right-click on the chart: the gear's list at the pointer (a drawing's own menu comes first).
+    el.addEventListener('contextmenu', (e) => {
+      if (this.pendingDrawing || (e.target as HTMLElement).closest('.sel-bar, .scale-menu, input, textarea')) return;
+      e.preventDefault();
+      this.openScaleMenu({ x: e.clientX, y: e.clientY });
+    });
     // Modifier keys for drawing drags (Ctrl: copy, Shift: one axis, Alt: no channel snapping).
     const keys = (e: KeyboardEvent | MouseEvent) => {
       dragKeys.shift = e.shiftKey;
@@ -3230,10 +3295,7 @@ export class App {
       this.objectTree.refresh();
     });
 
-    this.scriptsBtn.addEventListener('click', () => void this.toggleScriptEditor());
-    const indicatorsBtn = this.root.querySelector('.topbar .tb-btn');
-    if (indicatorsBtn) indicatorsBtn.after(this.scriptsBtn);
-    this.topbar.add({ id: 'scripts', el: this.scriptsBtn });
+    // The script editor opens from 지표 (+ 스크립트 추가, ✎) and Alt+S; no toolbar button.
     // 차트 스냅샷: Ctrl+Alt+S downloads, Ctrl+Shift+S copies (as in TradingView).
     document.addEventListener('keydown', (e) => {
       if (e.code !== 'KeyS' || !(e.ctrlKey || e.metaKey) || topModal() || isTypingTarget(e.target)) return;
@@ -3292,6 +3354,10 @@ export class App {
   private scriptCatalog(q: string, rerender: () => void, part: 'mine' | 'examples' | 'favs', favKeys: string[] = []): Node[] {
     const match = (t: string) => !q || t.toLowerCase().includes(q);
     const addSource = (source: string, title: string) => {
+      if (this.scripts?.list().some((x) => x.source.trim() === source.trim() || x.title === title)) {
+        this.toast(`${title}은(는) 이미 차트에 있습니다`);
+        return;
+      }
       const r = this.scripts?.add(source);
       if (r && !r.ok) this.toast(`${title}: ${r.error ?? '추가하지 못했습니다'}`, 'error');
       else this.toast(`${title} 추가`);
@@ -3332,7 +3398,7 @@ export class App {
       for (const key of favKeys) {
         if (key.startsWith('m:')) {
           const x = libraryScripts().find((s) => s.title === key.slice(2));
-          if (x && match(x.title)) out.push(item(x.title, '스크립트', x.source, false, key));
+          if (x && match(x.title)) out.push(item(x.title, '', x.source, false, key));
         } else if (key.startsWith('e:')) {
           const x = EXAMPLES.find((s) => s.name === key.slice(2));
           if (x && match(x.name)) out.push(item(x.name, '예제', x.source, false, key));
@@ -3343,7 +3409,7 @@ export class App {
     const mine = part === 'mine' ? libraryScripts().filter((x) => match(x.title)) : [];
     const examples = part === 'examples' ? EXAMPLES.filter((x) => match(x.name)) : [];
     const out: Node[] = [];
-    if (mine.length) out.push(h('div', { class: 'catalog-group' }, h('div', { class: 'catalog-title muted' }, '내 스크립트'), ...mine.map((x) => item(x.title, '스크립트', x.source, true, `m:${x.title}`))));
+    if (mine.length) out.push(h('div', { class: 'catalog-group' }, h('div', { class: 'catalog-title muted' }, '내 스크립트'), ...mine.map((x) => item(x.title, '', x.source, true, `m:${x.title}`))));
     if (examples.length) out.push(h('div', { class: 'catalog-group' }, h('div', { class: 'catalog-title muted' }, '스크립트 예제'), ...examples.map((x) => item(x.name, '예제', x.source, false, `e:${x.name}`))));
     return out;
   }
