@@ -3052,3 +3052,18 @@ input.switch:checked::after {
   background: color-mix(in srgb, #e3a008 25%, transparent);
   color: #e3a008;
 }
+
+/* Alerts: 다중 조건 rows */
+.al-filter {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.al-filter .al-label {
+  color: var(--accent);
+}
+.al-add-filter {
+  justify-self: start;
+}

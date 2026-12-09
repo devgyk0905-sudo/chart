@@ -213,3 +213,38 @@ describe('sanitizeAlert and describeAlert', () => {
     expect(describeAlert(i)).toBe('BTCUSDT RSI(14) rsi1 30 하향 돌파');
   });
 });
+
+describe('다중 조건 (also)', () => {
+  const tick = (time: number, price: number): Tick => ({ time, price, high: price, low: price });
+  it('fires only when every extra condition holds too', () => {
+    const engine = new AlertEngine(new MemoryStorage(), () => 1000);
+    let rsi = 40;
+    const ctx = { lineValue: () => rsi };
+    engine.add({
+      source: 'binance',
+      symbol: 'BTCUSDT',
+      kind: 'price',
+      condition: 'crosses_up',
+      frequency: 'every',
+      level: 100,
+      also: [
+        { op: 'above', level: 50, indicator: { name: 'RSI', line: 'rsi1', params: [14] } },
+        { op: 'below', level: 200 },
+      ],
+    });
+    engine.onTick('binance', 'BTCUSDT', tick(1, 90), ctx);
+    // Crosses 100 but RSI is 40: no.
+    expect(engine.onTick('binance', 'BTCUSDT', tick(1, 105), ctx)).toHaveLength(0);
+    engine.onTick('binance', 'BTCUSDT', tick(2, 95), ctx);
+    rsi = 60;
+    const fired = engine.onTick('binance', 'BTCUSDT', tick(2, 105), ctx);
+    expect(fired).toHaveLength(1);
+    expect(fired[0].text).toContain('그리고 RSI(14) rsi1 > 50');
+    expect(fired[0].text).toContain('그리고 가격 < 200');
+  });
+
+  it('keeps valid extra conditions when loading and drops broken ones', () => {
+    const a = sanitizeAlert({ id: 'x', source: 's', symbol: 'S', kind: 'price', condition: 'crosses', level: 1, also: [{ op: 'above', level: 2 }, { op: 'sideways', level: 3 }, { op: 'below' }] });
+    expect(a?.also).toEqual([{ op: 'above', level: 2 }]);
+  });
+});

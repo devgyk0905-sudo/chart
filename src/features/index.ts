@@ -172,6 +172,17 @@ export function createFeatures(deps: FeatureDeps): Features {
         .map((p) => ({ timestamp: p.timestamp as number, value: p.value as number }));
       return points.length ? { name: overlay.name, points, id: overlay.id } : null;
     },
+    lineValue: (ref) => {
+      const active = pane.indicators();
+      const match =
+        active.find((i) => i.id === ref.id && i.name === ref.name) ??
+        active.find((i) => i.name === ref.name && JSON.stringify(i.params) === JSON.stringify(ref.params ?? i.params));
+      if (!match) return null;
+      const ind = pane.chart().getIndicators({ id: match.id })[0];
+      const result = (ind?.result ?? []) as Array<Record<string, unknown>>;
+      const value = result[result.length - 1]?.[ref.line];
+      return typeof value === 'number' ? value : null;
+    },
     indicatorValue: (alert: Alert) => {
       const ref = alert.indicator;
       if (!ref) return null;

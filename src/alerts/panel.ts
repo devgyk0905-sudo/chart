@@ -82,6 +82,37 @@ export function createAlertsPanel(options: AlertsPanelOptions) {
   ]);
   const message = h('input', { class: 'text-input al-input', type: 'text', maxlength: 200, placeholder: '메시지 (선택)', 'aria-label': '메시지' }) as HTMLInputElement;
   const list = h('div', { class: 'al-list' });
+  // 다중 조건: "그리고 RSI > 50" rows; the alert fires only when all of them hold too.
+  const filtersBox = h('div', { class: 'al-filters' });
+  const subjects = (): Array<[string, string]> => {
+    const out: Array<[string, string]> = [['price', '가격']];
+    const chart = options.chart();
+    for (const i of options.indicators()) {
+      const ind = chart.getIndicators({ id: i.id })[0];
+      for (const f of ind?.figures ?? []) out.push([`${i.id}|${f.key}`, `${i.params.length ? `${i.name} ${i.params.join(', ')}` : i.name} · ${f.key}`]);
+    }
+    return out;
+  };
+  const addFilterRow = () => {
+    if (filtersBox.children.length >= 3) return options.toast('조건은 3개까지 더할 수 있습니다', 'error');
+    const subject = select('조건 대상', subjects());
+    const op = select('비교', [
+      ['above', '보다 위'],
+      ['below', '보다 아래'],
+    ]);
+    const value = h('input', { class: 'text-input al-input', type: 'number', step: 'any', placeholder: '값', 'aria-label': '값' }) as HTMLInputElement;
+    const rowEl = h(
+      'div',
+      { class: 'al-filter' },
+      h('span', { class: 'al-label' }, '그리고'),
+      subject,
+      op,
+      value,
+      h('button', { class: 'icon-btn tiny', type: 'button', title: '조건 빼기', 'aria-label': '조건 빼기', onclick: () => rowEl.remove(), html: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>' }),
+    );
+    filtersBox.append(rowEl);
+  };
+  const addFilterBtn = h('button', { class: 'btn small btn-ghost al-add-filter', type: 'button', title: '이 조건도 함께 맞을 때만 울리게 합니다', onclick: addFilterRow }, '+ 그리고 조건 추가');
   const permissionNote = h('p', { class: 'muted small al-note' });
   const renderPermission = () => {
     const state = notificationPermission();
@@ -163,6 +194,20 @@ export function createAlertsPanel(options: AlertsPanelOptions) {
       frequency: frequency.value,
     };
     if (message.value.trim()) params.message = message.value.trim();
+    const also: Array<Record<string, unknown>> = [];
+    for (const rowEl of filtersBox.children) {
+      const [subject, op] = rowEl.querySelectorAll('select') as unknown as [HTMLSelectElement, HTMLSelectElement];
+      const input = rowEl.querySelector('input') as HTMLInputElement;
+      const v = Number(input.value);
+      if (input.value.trim() === '' || !Number.isFinite(v)) {
+        options.toast('추가 조건의 값을 입력하세요', 'error');
+        input.focus();
+        return;
+      }
+      const [id, lineKey] = subject.value.split('|');
+      also.push(subject.value === 'price' ? { op: op.value, level: v } : { indicator_id: id, indicator_line: lineKey, op: op.value, level: v });
+    }
+    if (also.length) params.also = also;
     if (type.value !== 'drawing') {
       const v = Number(level.value);
       if (level.value.trim() === '' || !Number.isFinite(v)) {
@@ -184,6 +229,7 @@ export function createAlertsPanel(options: AlertsPanelOptions) {
     try {
       await options.create(params);
       message.value = '';
+      filtersBox.replaceChildren();
       setTimeout(renderPermission, 1500);
       options.toast('알림을 만들었습니다');
     } catch (error) {
@@ -207,6 +253,8 @@ export function createAlertsPanel(options: AlertsPanelOptions) {
       indicatorRow,
       lineRow,
       row('조건', condition),
+      filtersBox,
+      h('div', { class: 'al-row' }, h('span', { class: 'al-label' }), addFilterBtn),
       row('조건', frequency),
       row('메시지', message),
       h('div', { class: 'modal-actions' }, h('button', { class: 'btn btn-primary', type: 'submit' }, '알림 만들기')),

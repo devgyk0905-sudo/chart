@@ -30,6 +30,17 @@ export interface IndicatorRef {
   id?: string;
 }
 
+/**
+ * An extra condition (다중 조건): the alert fires only when, at that moment, the price or an
+ * indicator line is above or below a level as well.
+ */
+export interface AlertFilter {
+  /** Missing: the price. */
+  indicator?: IndicatorRef;
+  op: 'above' | 'below';
+  level: number;
+}
+
 export interface Alert {
   id: string;
   source: string;
@@ -42,6 +53,8 @@ export interface Alert {
   drawing?: LineGeometry;
   indicator?: IndicatorRef;
   message?: string;
+  /** More conditions that must all hold when the main one fires. */
+  also?: AlertFilter[];
   active: boolean;
   createdAt: number;
   triggeredAt?: number;
@@ -51,7 +64,7 @@ export interface Alert {
 }
 
 export type NewAlert = Pick<Alert, 'source' | 'symbol' | 'kind' | 'condition' | 'frequency'> &
-  Partial<Pick<Alert, 'level' | 'drawing' | 'indicator' | 'message'>>;
+  Partial<Pick<Alert, 'level' | 'drawing' | 'indicator' | 'message' | 'also'>>;
 
 /** One live update for a symbol: the forming bar's open time, close and range so far. */
 export interface Tick {
@@ -162,8 +175,24 @@ export function drawingLabel(name: string): string {
   return DRAWING_LABELS[name] ?? name;
 }
 
+/** "그리고 RSI rsi1 > 50" for each extra condition. */
+export function describeFilters(also: readonly AlertFilter[] | undefined, precision = 2): string {
+  if (!also?.length) return '';
+  const fmt = (v: number) => Number(v.toFixed(Math.min(Math.max(precision, 0), 10))).toString();
+  return also
+    .map((f) => {
+      const what = f.indicator ? `${f.indicator.name}${f.indicator.params?.length ? `(${f.indicator.params.join(', ')})` : ''} ${f.indicator.line}` : '가격';
+      return ` 그리고 ${what} ${f.op === 'above' ? '>' : '<'} ${fmt(f.level)}`;
+    })
+    .join('');
+}
+
 /** Short human description, used in the alert list and notifications. */
 export function describeAlert(alert: Alert, precision = 2): string {
+  return describeMain(alert, precision) + describeFilters(alert.also, precision);
+}
+
+function describeMain(alert: Alert, precision: number): string {
   const fmt = (v: number | undefined) => (v === undefined ? '?' : Number(v.toFixed(Math.min(Math.max(precision, 0), 10))).toString());
   const cond = CONDITION_LABELS[alert.condition];
   switch (alert.kind) {
@@ -234,6 +263,19 @@ export function sanitizeAlert(raw: unknown): Alert | null {
       };
     }
   }
+  if (Array.isArray(r.also)) {
+    const also: AlertFilter[] = [];
+    for (const f of r.also.slice(0, 5) as Array<Record<string, unknown>>) {
+      if (!f || (f.op !== 'above' && f.op !== 'below') || !isFiniteNumber(f.level)) continue;
+      const i = f.indicator as Record<string, unknown> | undefined;
+      const ref =
+        i && typeof i.name === 'string' && typeof i.line === 'string'
+          ? { name: i.name, line: i.line, ...(Array.isArray(i.params) ? { params: i.params.filter(isFiniteNumber) } : {}), ...(typeof i.id === 'string' ? { id: i.id } : {}) }
+          : undefined;
+      also.push({ op: f.op, level: f.level, ...(ref ? { indicator: ref } : {}) });
+    }
+    if (also.length) alert.also = also;
+  }
   if (alert.kind === 'price' && alert.level === undefined) return null;
   if (alert.kind === 'drawing' && !alert.drawing) return null;
   if (alert.kind === 'indicator' && (!alert.indicator || alert.level === undefined)) return null;
@@ -246,6 +288,18 @@ export interface TickContext {
   drawing?(alert: Alert): LineGeometry | null;
   /** Latest value of the alert's indicator line, or null if it is not on the chart. */
   indicatorValue?(alert: Alert): number | null;
+  /** Latest value of any indicator line (for extra conditions), or null if it is not on the chart. */
+  lineValue?(ref: IndicatorRef): number | null;
+}
+
+/** True when every extra condition holds now; an indicator that is not on the chart fails it. */
+export function filtersHold(also: readonly AlertFilter[] | undefined, price: number, ctx: TickContext): boolean {
+  for (const f of also ?? []) {
+    const v = f.indicator ? ctx.lineValue?.(f.indicator) : price;
+    if (v === null || v === undefined || !Number.isFinite(v)) return false;
+    if (f.op === 'above' ? !(v > f.level) : !(v < f.level)) return false;
+  }
+  return true;
 }
 
 interface Observation {
@@ -372,6 +426,7 @@ export class AlertEngine {
         if (alert.kind !== 'indicator' && tick.time !== this.firstBar.get(alert.id) && touches(obs.level, tick.high, tick.low)) hit = true;
       }
       if (!hit) continue;
+      if (!filtersHold(alert.also, tick.price, ctx)) continue;
       if (alert.frequency === 'every' && alert.lastBar === tick.time) continue;
       alert.triggerCount += 1;
       alert.triggeredAt = this.now();

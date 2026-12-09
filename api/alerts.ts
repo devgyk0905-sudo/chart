@@ -43,6 +43,8 @@ interface Alert {
   level?: number;
   drawing?: { name: string; points: GeometryPoint[] };
   message?: string;
+  /** 다중 조건: only price ones can be checked here; alerts with indicator ones run in the app only. */
+  also?: Array<{ indicator?: unknown; op: 'above' | 'below'; level: number }>;
   active: boolean;
 }
 interface Seen {
@@ -257,7 +259,7 @@ async function check(ctx: Omit<Ctx, 'twelveKey'>): Promise<{ checked: number; fi
   // Twelve Data's free plan allows 800 requests a day); currencies and metals (with a "/") always.
   const due = (a: Alert) =>
     a.source === 'binance' || a.source === 'bybit' || a.source === 'bitstamp' || (a.source === 'kis' && krMarketOpen(now)) || (a.source === 'twelvedata' && (a.symbol.includes('/') || usMarketOpen(now)));
-  const watch = alerts.filter((a) => a.active && (a.kind === 'price' || a.kind === 'drawing') && due(a));
+  const watch = alerts.filter((a) => a.active && (a.kind === 'price' || a.kind === 'drawing') && !a.also?.some((f) => f.indicator) && due(a));
   const bySymbol = new Map<string, Alert[]>();
   for (const a of watch) bySymbol.set(`${a.source}:${a.symbol}`, [...(bySymbol.get(`${a.source}:${a.symbol}`) ?? []), a]);
   const writes: string[] = [];
@@ -284,11 +286,13 @@ async function check(ctx: Omit<Ctx, 'twelveKey'>): Promise<{ checked: number; fi
         const hit =
           a.condition === 'crosses_up' ? up : a.condition === 'crosses_down' ? down : a.condition === 'touches' ? up || down || (bars.low <= level && level <= bars.high) : up || down;
         const tooSoon = a.frequency === 'every' && s.firedAt !== undefined && now - s.firedAt < REPEAT_GAP;
-        if (hit && !tooSoon) {
+        const alsoHolds = (a.also ?? []).every((f) => (f.op === 'above' ? bars!.last > f.level : bars!.last < f.level));
+        if (hit && !tooSoon && alsoHolds) {
           const what = a.kind === 'drawing' ? '선' : '가격';
           const where = ({ bybit: 'Bybit', binance: 'Binance', bitstamp: 'Bitstamp', kis: '한국투자증권', twelvedata: 'Twelve Data' } as Record<string, string>)[source] ?? source;
           const name = symbolName(namesRaw, `${source}:${symbol}`);
-          await telegram(`🔔 s.candle 알림\n${name ? `${name} ` : ''}${symbol} (${where}) ${what} ${fmt(level)} ${COND[a.condition]}\n현재가 ${fmt(bars.last)}${a.message ? `\n메모: ${a.message}` : ''}`);
+          const alsoText = (a.also ?? []).map((f) => ` 그리고 가격 ${f.op === 'above' ? '>' : '<'} ${fmt(f.level)}`).join('');
+          await telegram(`🔔 s.candle 알림\n${name ? `${name} ` : ''}${symbol} (${where}) ${what} ${fmt(level)} ${COND[a.condition]}${alsoText}\n현재가 ${fmt(bars.last)}${a.message ? `\n메모: ${a.message}` : ''}`);
           fired++;
           next.firedAt = now;
           if (a.frequency === 'once') next.done = true;

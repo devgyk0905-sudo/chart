@@ -1,6 +1,6 @@
 import type { Chart, KLineData } from 'klinecharts';
 import type { BridgeMethod } from '../../packages/mcp/src/protocol';
-import { describeAlert, LINE_OVERLAYS, lineValueAt, type Alert, type AlertCondition, type AlertEngine, type LineGeometry, type NewAlert } from '../alerts/engine';
+import { describeAlert, LINE_OVERLAYS, lineValueAt, type Alert, type AlertCondition, type AlertFilter, type AlertEngine, type LineGeometry, type NewAlert } from '../alerts/engine';
 import { parseChartStyleChange, type ChartStyle } from '../chart/chartStyle';
 import type { CompareReport } from '../compare/controller';
 import type { CompareSymbol } from '../compare/series';
@@ -663,7 +663,25 @@ export function createHandlers(env: HostEnv): Record<BridgeMethod, Handler> {
       const message = str(params, 'message');
       const bars = chart.getDataList();
       const last = bars[bars.length - 1];
-      const base = { source: info.source, symbol: info.symbol, condition, frequency, ...(message ? { message } : {}) } as const;
+      // also: [{ indicator_id?, indicator_line?, op: 'above' | 'below', level }] — more conditions that must hold too.
+      const also: AlertFilter[] = [];
+      const rawAlso = (params as Record<string, unknown>).also;
+      if (Array.isArray(rawAlso)) {
+        for (const f of rawAlso.slice(0, 5) as Array<Record<string, unknown>>) {
+          const op = f?.op === 'below' ? 'below' : f?.op === 'above' ? 'above' : null;
+          const lvl = typeof f?.level === 'number' && Number.isFinite(f.level) ? f.level : null;
+          if (!op || lvl === null) throw new Error('also: each needs op (above or below) and level');
+          if (typeof f.indicator_id === 'string' && f.indicator_id) {
+            const ind = pane.indicators().find((i) => i.id === f.indicator_id);
+            if (!ind) throw new Error(`No indicator with id ${String(f.indicator_id)} on the main chart.`);
+            const { lines } = indicatorLines(chart, ind.id);
+            const lineKey = typeof f.indicator_line === 'string' ? f.indicator_line : lines[0];
+            if (!lineKey || !lines.includes(lineKey)) throw new Error(`${ind.name} has lines ${lines.join(', ')}`);
+            also.push({ op, level: lvl, indicator: { id: ind.id, name: ind.name, line: lineKey, params: ind.params } });
+          } else also.push({ op, level: lvl });
+        }
+      }
+      const base = { source: info.source, symbol: info.symbol, condition, frequency, ...(message ? { message } : {}), ...(also.length ? { also } : {}) } as const;
       let input: NewAlert;
       let seed: { value: number; level: number } | undefined;
       if (type === 'price') {
