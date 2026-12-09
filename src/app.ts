@@ -1,3 +1,5 @@
+import { ANALYSIS_INDICATORS, registerAnalysisIndicators } from './chart/analysis';
+import { FEATURE_FLAGS, isOn as isFeatureOn, watchFlags } from './features/flags';
 import { init, type Chart, type DeepPartial, type Overlay, type OverlayEvent, type Styles } from 'klinecharts';
 import { APP } from './config';
 import { createDataLoader } from './chart/loader';
@@ -412,6 +414,16 @@ export class App {
     });
 
     for (const ind of this.layout.indicators) this.addIndicator(ind.name, ind.params, false);
+    // 설정 → 기능: the automatic analysis drawings follow their switches.
+    registerAnalysisIndicators();
+    watchFlags(() => {
+      for (const f of FEATURE_FLAGS) {
+        const name = ANALYSIS_INDICATORS[f.id];
+        const has = this.chart.getIndicators({ name }).length > 0;
+        if (isFeatureOn(f.id) && !has) this.chart.createIndicator({ name, paneId: CANDLE_PANE }, true);
+        if (!isFeatureOn(f.id) && has) this.chart.removeIndicator({ name });
+      }
+    });
     this.initCompare();
     this.restoreDrawings();
     this.updateHeader();

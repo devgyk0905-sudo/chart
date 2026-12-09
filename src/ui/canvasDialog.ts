@@ -1,3 +1,4 @@
+import { FEATURE_FLAGS, isOn as isFeatureOn, setFlag as setFeature } from '../features/flags';
 import { DEFAULT_DRAG_SPEED, loadDragSpeed, saveDragSpeed } from '../chart/dragSpeed';
 import { DEFAULT_CANVAS, type CanvasSettings } from '../chart/canvasSettings';
 import type { PriceScale } from '../chart/chartStyle';
@@ -131,9 +132,28 @@ export function openChartSettings(current: CanvasSettings, scale: PriceScale): P
       ];
     };
 
+    // 기능: switches take effect at once (they are not part of OK / 취소).
+    const featuresTab = (): HTMLElement[] => [
+      h('div', { class: 'cs-sec' }, '기능 켜기·끄기'),
+      ...FEATURE_FLAGS.map((f) =>
+        h(
+          'label',
+          { class: 'cs-feature' },
+          (() => {
+            const box = h('input', { type: 'checkbox' }) as HTMLInputElement;
+            box.checked = isFeatureOn(f.id);
+            box.addEventListener('change', () => setFeature(f.id, box.checked));
+            return box;
+          })(),
+          h('span', { class: 'cs-feature-text' }, h('span', { class: 'cs-feature-name' }, f.label, f.test ? h('span', { class: 'cs-feature-test' }, '테스트') : null), h('span', { class: 'muted small' }, f.description)),
+        ),
+      ),
+      h('p', { class: 'muted small' }, '바로 적용되고, 다른 기기와 동기화됩니다.'),
+    ];
     const tabs: Array<[string, string, () => HTMLElement[]]> = [
       ['canvas', '캔버스', canvasTab],
       ['scale', '스케일', scaleTab],
+      ['features', '기능', featuresTab],
     ];
     const nav = h('nav', { class: 'cs-nav' });
     const show = (id: string) => {

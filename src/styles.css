@@ -3019,3 +3019,36 @@ input.switch:checked::after {
 .phone .result-remove {
   opacity: 1;
 }
+
+/* 설정 → 기능 */
+.cs-feature {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+}
+.cs-feature input {
+  margin-top: 3px;
+}
+.cs-feature-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cs-feature-name {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-weight: 600;
+}
+.cs-feature-test {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, #e3a008 25%, transparent);
+  color: #e3a008;
+}
