@@ -2,33 +2,98 @@
 
 ## 내 것으로 배포하기 (공유용 안내)
 
-이 저장소는 화면과 기능만 담은 틀입니다. 키·드로잉·관심종목은 들어 있지 않으며, 각자 자기 GitHub·Vercel·API 키로 따로 띄웁니다.
+이 저장소에는 화면과 기능만 들어 있습니다. 키·드로잉·관심종목은 없고, 각자 자기 GitHub·Vercel 계정과 API 키로 따로 띄웁니다. 비용은 들지 않습니다(모두 무료 요금제로 됩니다).
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fdevgyk0905-sudo%2Fchart&project-name=s-candle&repository-name=s-candle&env=SCANDLE_PASSCODE&envDescription=%EB%82%B4%20%EC%84%9C%EB%B2%84(%ED%95%9C%ED%88%AC%20%EC%A4%91%EA%B3%84%C2%B7%ED%81%B4%EB%9D%BC%EC%9A%B0%EB%93%9C%20%EB%8F%99%EA%B8%B0%ED%99%94)%EB%A5%BC%20%EC%93%B8%20%EB%95%8C%20%EB%84%A3%EB%8A%94%20%EC%A0%91%EC%86%8D%20%EB%B9%84%EB%B0%80%EB%B2%88%ED%98%B8)
+> 키·토큰·비밀번호는 **Vercel 환경 변수나 앱 안에만** 넣으세요. 코드나 GitHub에 올리면 안 됩니다(Fork한 저장소는 누구나 볼 수 있습니다).
 
-1. **GitHub·Vercel 계정**을 만들고, 위 버튼을 누릅니다. 내 GitHub에 저장소가 복사되고 Vercel에 배포됩니다.
-   - 버튼 대신 이 저장소를 Fork한 뒤 Vercel에서 Add New → Project로 가져와도 됩니다.
-2. 배포 중 `SCANDLE_PASSCODE`를 묻습니다. 나만 아는 비밀번호를 정해 넣습니다.
-3. **(선택) 한국투자증권 국내·미국 주식:** 한국투자증권 Open API에서 앱 키를 발급받아, Vercel 프로젝트 → Settings → Environment Variables에 `KIS_APP_KEY`, `KIS_APP_SECRET`을 넣고 Redeploy합니다. 앱의 데이터 소스 창에서 한투를 고르고 2번의 비밀번호를 넣습니다.
-4. **(선택) 클라우드 동기화(여러 기기에서 같은 차트):** Vercel 프로젝트 → Storage → Upstash Redis를 만들어 이 프로젝트에 Connect하고 Redeploy합니다. 앱 상단 ☁ 버튼에서 같은 비밀번호로 켭니다.
-6. **(선택) 텔레그램 알림(창을 닫아도 알림):**
-   - 텔레그램에서 @BotFather에게 `/newbot`을 보내 봇을 만들고 토큰을 받습니다. 만든 봇에게 아무 메시지나 한 번 보냅니다.
-   - 브라우저에서 `https://api.telegram.org/bot<토큰>/getUpdates`를 열어 `"chat":{"id":숫자}`의 숫자를 찾습니다.
-   - Vercel 환경 변수에 `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`를 넣고 Redeploy합니다. 앱 ☁ 창의 [텔레그램 시험 메시지]로 확인합니다.
-   - Vercel → Storage에서 **Upstash QStash**(무료)를 만들어 이 프로젝트에 연결하고 Redeploy합니다. 앱 ☁ 창의 [5분 예약 만들기]를 누르면 5분마다 알림을 확인하는 예약이 만들어집니다.
-5. **(선택) Twelve Data(원자재·외환 등):** twelvedata.com에서 무료 키를 받아 앱의 데이터 소스 창에 넣습니다.
+### 1단계. 계정 만들기
 
-### 업데이트 자동으로 받기
+1. [GitHub](https://github.com/signup)에 가입합니다.
+2. [Vercel](https://vercel.com/signup)에 가입합니다. **Continue with GitHub**를 고르면 두 계정이 바로 연결됩니다.
+   - 이메일로 가입했다면: Vercel 오른쪽 위 프로필 → **Account Settings** → **Authentication**에서 GitHub를 연결합니다.
 
-이 저장소에는 하루 한 번(새벽 4시 17분) 원본의 최신 코드를 받아 오는 자동 작업이 들어 있습니다. 받아 오면 Vercel이 알아서 다시 배포합니다.
+### 2단계. 내 GitHub로 가져오기 (Fork)
 
-- 처음 한 번만: 내 GitHub 저장소의 **Actions** 탭에 들어가 사용 설정 버튼이 보이면 누릅니다(Fork한 저장소는 기본으로 꺼져 있습니다).
-- 바로 받고 싶을 때: Actions → **원본 코드 받아 오기** → **Run workflow**.
-- 내 설정과 데이터(Vercel 환경 변수, Upstash, 텔레그램, API 키)는 코드에 없으므로 그대로 유지됩니다.
+1. 이 페이지 오른쪽 위 **Fork** 버튼을 누릅니다.
+2. Owner가 내 계정인지 확인하고 **Create fork**를 누릅니다.
+3. 이제 `https://github.com/내아이디/chart`에 내 사본이 생깁니다.
+
+### 3단계. Vercel에 배포하기
+
+1. [Vercel 대시보드](https://vercel.com/dashboard)에서 **Add New…** → **Project**를 누릅니다.
+2. **Import Git Repository** 목록에서 2단계에서 만든 **chart**(내 계정의 것)를 찾아 **Import**를 누릅니다.
+   - 목록에 없으면 **Adjust GitHub App Permissions**를 눌러 이 저장소 접근을 허용합니다.
+3. 다른 설정은 건드리지 말고 **Deploy**를 누릅니다.
+4. 1~2분 뒤 배포가 끝나면 `https://프로젝트이름.vercel.app` 주소가 생깁니다. 이 주소가 내 앱입니다.
+   - 바이낸스·바이비트 등 코인 차트는 여기까지만 해도 바로 됩니다.
+
+### 4단계. 업데이트 자동으로 받기
+
+Fork한 저장소에는 매일 새벽 4시 17분에 원본의 최신 코드를 받아 오는 자동 작업이 들어 있습니다. 받아 오면 Vercel이 알아서 다시 배포합니다.
+
+1. 내 GitHub 저장소(chart)의 **Actions** 탭을 엽니다.
+2. "I understand my workflows, go ahead and enable them" 같은 초록 버튼이 보이면 누릅니다(Fork한 저장소는 처음에 꺼져 있습니다).
+3. 바로 받고 싶을 때: Actions → **원본 코드 받아 오기** → **Run workflow**.
+   - 또는 저장소 첫 화면의 **Sync fork** → **Update branch**를 눌러도 됩니다.
+
+- 내 설정과 데이터(Vercel 환경 변수, Upstash, 텔레그램, API 키)는 코드에 없으므로 업데이트해도 그대로입니다.
 - 코드를 직접 고쳐 쓰면 다음 업데이트 때 원본으로 덮어써집니다.
 
-주의: 키는 반드시 Vercel 환경 변수나 앱 안에만 넣고, 코드나 GitHub에는 올리지 마세요(Fork한 저장소는 공개입니다). 바이낸스·바이비트 코인 차트는 키 없이 바로 됩니다.
+### 환경 변수 넣는 법 (아래 단계에서 공통)
 
+1. Vercel 대시보드 → 내 프로젝트 → **Settings** → **Environment Variables**.
+2. **Key**에 이름, **Value**에 값을 넣습니다. Environments는 기본값(전부 체크) 그대로 둡니다.
+3. **Save**를 누릅니다.
+4. 넣은 값은 **다시 배포해야** 적용됩니다: **Deployments** 탭 → 맨 위 배포의 **⋯** → **Redeploy**.
+
+### 5단계. 접속 비밀번호 정하기 (동기화·한투·텔레그램에 필요)
+
+- 환경 변수 `SCANDLE_PASSCODE` = 나만 아는 비밀번호(영문·숫자 조합 권장)를 넣고 Redeploy합니다.
+- 앱에서 클라우드 동기화나 한투를 켤 때 이 비밀번호를 묻습니다. 다른 사람이 내 앱 주소로 들어와도 이 비밀번호를 모르면 내 데이터·키를 쓸 수 없습니다.
+
+### 6단계. (선택) 클라우드 동기화 — PC와 휴대폰에서 같은 차트
+
+1. Vercel 프로젝트 → **Storage** 탭 → **Create Database** → **Upstash**의 **Redis**(무료)를 고릅니다.
+2. 이름은 아무거나 두고 만든 뒤, 이 프로젝트에 **Connect**합니다.
+   - 연결하면 `KV_URL`, `KV_REST_API_URL`, `KV_REST_API_TOKEN`, `KV_REST_API_READ_ONLY_TOKEN`, `REDIS_URL` 환경 변수가 **자동으로** 생깁니다. 직접 넣을 필요 없습니다.
+3. Redeploy합니다.
+4. 앱 상단의 ☁ 버튼을 눌러 5단계 비밀번호로 켭니다. 다른 기기에서도 같은 비밀번호로 켜면 드로잉·관심종목·설정이 맞춰집니다.
+
+### 7단계. (선택) 한국투자증권 — 국내·미국 주식, 지수
+
+1. 한국투자증권 계좌가 있어야 합니다.
+2. [KIS Developers](https://apiportal.koreainvestment.com)에 로그인 → **API 신청**에서 실전투자용 앱을 신청해 **앱 키(App Key)**와 **앱 시크릿(App Secret)**을 받습니다.
+3. 환경 변수 `KIS_APP_KEY`, `KIS_APP_SECRET`을 넣고 Redeploy합니다.
+4. 앱의 **데이터 소스** 창에서 한국투자를 고르고 5단계 비밀번호를 넣습니다.
+   - 이 앱은 시세 조회만 씁니다. 주문·계좌 기능은 쓰지 않습니다.
+
+### 8단계. (선택) Twelve Data — 원자재·외환·해외 지수 등
+
+1. [twelvedata.com](https://twelvedata.com)에 무료 가입 → 대시보드의 **API Keys**에서 키를 복사합니다.
+2. 이 키는 Vercel이 아니라 **앱의 데이터 소스 창**에서 Twelve Data를 고르고 붙여 넣습니다(내 브라우저에만 저장).
+   - 무료 요금제는 분당 8회 제한이 있어, 종목을 빠르게 여러 개 열면 잠시 막힐 수 있습니다.
+
+### 9단계. (선택) 텔레그램 알림 — 앱을 닫아도 알림 받기
+
+1. **봇 만들기**: 텔레그램에서 `@BotFather`에게 `/newbot`을 보내고, 안내대로 이름을 정하면 **토큰**(`123456:ABC...` 모양)을 줍니다. 만든 봇과 대화를 열어 아무 메시지나 한 번 보냅니다.
+2. **내 채팅 ID 찾기**: 브라우저에서 `https://api.telegram.org/bot<토큰>/getUpdates`를 엽니다(`<토큰>` 자리에 1의 토큰). 나오는 글에서 `"chat":{"id":숫자` 의 숫자가 채팅 ID입니다.
+3. 환경 변수 `TELEGRAM_BOT_TOKEN`(토큰), `TELEGRAM_CHAT_ID`(숫자)를 넣습니다.
+4. **5분마다 확인하는 예약 만들기**: Vercel 프로젝트 → **Storage** → **Create Database**(또는 Marketplace) → **Upstash**의 **QStash**(무료)를 만들어 이 프로젝트에 연결합니다.
+   - 연결하면 `QSTASH_TOKEN`, `QSTASH_URL`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY`가 **자동으로** 생깁니다.
+5. Redeploy합니다.
+6. 앱 ☁ 창에서 **[텔레그램 시험 메시지]**로 메시지가 오는지 확인하고, **[5분 예약 만들기]**를 한 번 누릅니다.
+   - 이 기능은 6단계(클라우드 동기화)가 켜져 있어야 합니다. 서버가 동기화된 알림 목록을 보고 확인하기 때문입니다.
+
+### 환경 변수 한눈에 보기
+
+| 이름 | 넣는 곳 | 필요한 기능 |
+| --- | --- | --- |
+| `SCANDLE_PASSCODE` | 직접 | 동기화·한투·텔레그램 공통 |
+| `KV_…`, `REDIS_URL` | Upstash Redis 연결 시 자동 | 클라우드 동기화 |
+| `KIS_APP_KEY`, `KIS_APP_SECRET` | 직접 | 한국투자증권 |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | 직접 | 텔레그램 알림 |
+| `QSTASH_…` | Upstash QStash 연결 시 자동 | 텔레그램 알림(5분 확인) |
+| Twelve Data 키 | 앱 데이터 소스 창 | 원자재·외환 |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/banner-dark.png">
