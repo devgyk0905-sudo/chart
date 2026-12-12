@@ -86,8 +86,12 @@ Fork한 저장소에는 매일 새벽 4시 17분에 원본의 최신 코드를 �
 1. **봇 만들기**: 텔레그램에서 `@BotFather`에게 `/newbot`을 보내고, 안내대로 이름을 정하면 **토큰**(`123456:ABC...` 모양)을 줍니다. 만든 봇과 대화를 열어 아무 메시지나 한 번 보냅니다.
 2. **내 채팅 ID 찾기**: 브라우저에서 `https://api.telegram.org/bot<토큰>/getUpdates`를 엽니다(`<토큰>` 자리에 1의 토큰). 나오는 글에서 `"chat":{"id":숫자` 의 숫자가 채팅 ID입니다.
 3. 환경 변수 `TELEGRAM_BOT_TOKEN`(토큰), `TELEGRAM_CHAT_ID`(숫자)를 넣습니다.
-4. **5분마다 확인하는 예약 만들기**: Vercel 프로젝트 → **Storage** → **Create Database**(또는 Marketplace) → **Upstash**의 **QStash**(무료)를 만들어 이 프로젝트에 연결합니다.
-   - 연결하면 `QSTASH_TOKEN`, `QSTASH_URL`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY`가 **자동으로** 생깁니다.
+4. **QStash 연결하기** (5분마다 알림을 확인해 주는 무료 예약 서비스):
+   1. [Vercel Marketplace의 Upstash QStash 페이지](https://vercel.com/marketplace/upstash/upstash-qstash)를 엽니다.
+      - 또는 Vercel 프로젝트 → **Storage** 탭 → **Create Database**(또는 **Browse Marketplace**) → 목록에서 **Upstash** → **QStash**를 고릅니다.
+   2. **Install**(또는 **Add Integration**)을 누르고 안내에 따라 동의합니다. 요금제는 **Free**를 고릅니다.
+   3. 연결할 프로젝트를 물으면 내 **chart** 프로젝트를 고르고 연결(**Connect**)합니다.
+   4. 연결이 끝나면 내 프로젝트 → Settings → Environment Variables에 `QSTASH_TOKEN`, `QSTASH_URL`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY`가 **자동으로** 생깁니다(이름 옆에 Upstash 아이콘이 붙습니다). 직접 넣을 필요 없습니다.
 5. Redeploy합니다.
 6. 앱 ☁ 창에서 **[텔레그램 시험 메시지]**로 메시지가 오는지 확인하고, **[5분 예약 만들기]**를 한 번 누릅니다.
    - 이 기능은 6단계(클라우드 동기화)가 켜져 있어야 합니다. 서버가 동기화된 알림 목록을 보고 확인하기 때문입니다.
